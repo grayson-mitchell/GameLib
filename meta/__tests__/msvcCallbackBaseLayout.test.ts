@@ -347,6 +347,7 @@ const REPACK_SET = [
   'LobbyDataUpdate_t',
   'LobbyEnter_t',
   'LobbyKicked_t',
+  'RemoteStorageFileReadAsyncComplete_t',
   'SteamNetConnectionStatusChangedCallback_t',
   'SteamUGCDetails_t_128x',
   'SteamUGCDetails_t_160'
@@ -397,8 +398,8 @@ describe('CALLBACK_LAYOUTS (58-02)', () => {
   }
 
   describe('Arm A: committed dump', () => {
-    it('holds the 30 structs of the phase and the 3 Workshop query structs', () => {
-      expect(Object.keys(entries)).toHaveLength(33)
+    it('holds the 30 structs of the phase, 3 Workshop query and 2 cloud call-result structs', () => {
+      expect(Object.keys(entries)).toHaveLength(35)
     })
 
     it('committed dump parses to the table literal for every struct and arch', () => {

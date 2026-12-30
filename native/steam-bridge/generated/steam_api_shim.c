@@ -196,7 +196,7 @@ Method modes:
 // BRIDGE_DISPATCH_TABLE_HASH in the generated bridge_dispatch.h to catch the
 // shim and the helper's dispatch table drifting apart -- never a silent
 // mismatch between the two generated artifacts.
-#define BRIDGE_SHIM_TABLE_HASH "130535e2795f"
+#define BRIDGE_SHIM_TABLE_HASH "0050af1c5536"
 
 // 51-06 Task 2: bounded storage for every `iface.<Family>=<Version>`
 // pair `gamelib_bridge.cfg` carries -- the backend
@@ -617,14 +617,14 @@ static int gl_mms_transport(uint16_t slot, const uint8_t *req, uint32_t reqLen, 
  * log, and a 1202 report is one round trip per 1202, bounded by the drain's
  * per-run cap. The registry calls this with no lock held. The result is
  * ignored. */
-static const int32_t gl_cb_report_ids[] = { 168, 1101, 503, 504, 505, 506, 507, 512, 513, 333, 1202, 1203, 1221, 1222, 1251, 1252, 1281, 510, 3401 };
-static volatile LONG g_gl_cb_report_n[19];
+static const int32_t gl_cb_report_ids[] = { 168, 1101, 503, 504, 505, 506, 507, 512, 513, 333, 1202, 1203, 1221, 1222, 1251, 1252, 1281, 510, 3401, 1331, 1332 };
+static volatile LONG g_gl_cb_report_n[21];
 static void gl_cb_report_dispatch(int32_t id, uint32_t ndispatched, uint32_t held) {
   uint8_t req[12];
   uint8_t retbuf[1]; uint32_t retlen = 0;
   uint32_t i;
-  for (i = 0; i < 19u; i++) if (gl_cb_report_ids[i] == id) break;
-  if (i == 19u) return;
+  for (i = 0; i < 21u; i++) if (gl_cb_report_ids[i] == id) break;
+  if (i == 21u) return;
   if (id != 1202 && InterlockedIncrement(&g_gl_cb_report_n[i]) > 4) return;
   memcpy(req, &id, 4);
   memcpy(req + 4, &ndispatched, 4);
@@ -1879,6 +1879,8 @@ static const gl_cr_row gl_cr_table[] = {
   {510, 4u},
   {504, 24u},
   {3401, 280u},
+  {1331, 4u},
+  {1332, 24u},
 };
 #define GL_CR_ROWS ((uint32_t)(sizeof(gl_cr_table) / sizeof(gl_cr_table[0])))
 
@@ -6240,6 +6242,325 @@ static void *x64_null_object_for_version(const char *version) {
 // function, so a plain prototype here is all either call site needs.
 static void *resolve_iface_by_exact_version(const char *version);
 
+/* ---- ISteamRemoteStorage (quick 261230-vn4) ----
+ * Every failure answers what the old stub answered (0 / "" and no out-value
+ * written), which is also what a game sees when the helper has cloud off.
+ * Nothing here logs; a file name only ever goes into a request frame. */
+#define GL_RS_MAX_FILE_BYTES 104857600u
+#define GL_RS_CHUNK_BYTES 57216u
+#define GL_RS_NAME_MAX_BYTES 4096u
+#define GL_RS_REQ_BYTES 61440u
+#define GL_RS_REPLY_BYTES (8u + GL_RS_CHUNK_BYTES)
+#define GL_RS_NAME_SLOTS 8u
+#define GL_RS_STREAMS 16
+#define GL_RS_STREAM_INVALID 0xffffffffffffffffULL
+#define GL_RS_SLOT_HEALTH 0
+
+/* The largest request: a write chunk with the longest name. */
+_Static_assert(20u + GL_RS_NAME_MAX_BYTES + GL_RS_CHUNK_BYTES <= GL_RS_REQ_BYTES, "frame cap");
+
+/* All guarded by g_bridge_lock. */
+static uint8_t g_rs_req[GL_RS_REQ_BYTES];
+static uint8_t g_rs_reply[GL_RS_REPLY_BYTES];
+static uint32_t g_rs_token;
+static char g_rs_names[GL_RS_NAME_SLOTS][GL_RS_NAME_MAX_BYTES + 1];
+static uint32_t g_rs_name_next;
+static struct { uint64_t h; uint32_t total; int used; int poisoned; } g_rs_streams[GL_RS_STREAMS];
+
+/* Appends [u32 len][name]. A NULL or over-long name goes as length 0, which the
+ * helper refuses: a name is never cut. */
+static uint32_t gl_rs_put_name(uint32_t off, const char *name) {
+  uint32_t n = 0;
+  if (name != NULL) {
+    size_t raw = strlen(name);
+    if (raw <= GL_RS_NAME_MAX_BYTES) n = (uint32_t)raw;
+  }
+  memcpy(g_rs_req + off, &n, 4);
+  off += 4;
+  if (n > 0) memcpy(g_rs_req + off, name, n);
+  return off + n;
+}
+
+/* Sends g_rs_req at most once: a resend could apply a write twice. A HEALTH
+ * round trip first reconnects a socket the helper closed while idle. */
+static int gl_rs_send_once_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t *outLen) {
+  uint32_t n = 0;
+  int transportFailed = 0;
+  if (!bridge_transact_locked(BRIDGE_CONTROL_ORDINAL, GL_RS_SLOT_HEALTH, NULL, 0, g_rs_reply, sizeof g_rs_reply, &n)) return 0;
+  int ok = bridge_transact_once(ord, slot, g_rs_req, reqLen, g_rs_reply, sizeof g_rs_reply, outLen, &transportFailed);
+  if (!ok && transportFailed && g_bridge_sock != INVALID_SOCKET) {
+    closesocket(g_bridge_sock);
+    g_bridge_sock = INVALID_SOCKET;
+  }
+  return ok;
+}
+
+/* A whole file in chunks under one lock hold. The helper calls Mac Steam once,
+ * only when every byte arrived; `tail` receives the final reply. */
+static int gl_rs_send_file(uint16_t ord, uint16_t slot, const char *name, const void *data, uint32_t total, void *tail, uint32_t tailLen) {
+  int done = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t token = ++g_rs_token;
+  for (uint32_t off = 0; off < total;) {
+    uint32_t chunk = total - off > GL_RS_CHUNK_BYTES ? GL_RS_CHUNK_BYTES : total - off;
+    uint32_t p = 0, got = 0;
+    memcpy(g_rs_req + p, &token, 4); p += 4;
+    memcpy(g_rs_req + p, &total, 4); p += 4;
+    memcpy(g_rs_req + p, &off, 4); p += 4;
+    p = gl_rs_put_name(p, name);
+    memcpy(g_rs_req + p, &chunk, 4); p += 4;
+    memcpy(g_rs_req + p, (const uint8_t *)data + off, chunk); p += chunk;
+    if (!gl_rs_send_once_locked(ord, slot, p, &got)) break;
+    off += chunk;
+    if (off < total) {
+      if (got != 1 || g_rs_reply[0] != 0) break;
+    } else if (got == 1 + tailLen && g_rs_reply[0] == 1) {
+      memcpy(tail, g_rs_reply + 1, tailLen);
+      done = 1;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return done;
+}
+
+static int gl_rs_file_write(uint16_t ord, uint16_t slot, const char *name, const void *data, int32_t len) {
+  uint8_t ok = 0;
+  if (name == NULL || data == NULL || len <= 0 || (uint32_t)len > GL_RS_MAX_FILE_BYTES) return 0;
+  if (!gl_rs_send_file(ord, slot, name, data, (uint32_t)len, &ok, 1)) return 0;
+  return ok != 0;
+}
+
+static uint64_t gl_rs_file_write_async(uint16_t ord, uint16_t slot, const char *name, const void *data, uint32_t len) {
+  uint64_t h = 0;
+  if (name == NULL || data == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  if (!gl_rs_send_file(ord, slot, name, data, len, &h, 8)) return 0;
+  return h;
+}
+
+/* Reads `g_rs_req` chunk by chunk (u32 offset at `offsetAt`) into a private
+ * buffer; `dst` is written only when every byte arrived. Caller holds the lock. */
+static uint32_t gl_rs_read_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst) {
+  uint8_t *tmp = NULL;
+  uint32_t total = 0, off = 0, result = 0;
+  for (;;) {
+    uint32_t got = 0, n = 0, t = 0;
+    memcpy(g_rs_req + offsetAt, &off, 4);
+    if (!bridge_transact_locked(ord, slot, g_rs_req, reqLen, g_rs_reply, sizeof g_rs_reply, &got) || got < 8) break;
+    memcpy(&t, g_rs_reply, 4);
+    memcpy(&n, g_rs_reply + 4, 4);
+    if (tmp == NULL) {
+      if (t == 0 || t > want) break;
+      total = t;
+      tmp = (uint8_t *)malloc(total);
+      if (tmp == NULL) break;
+    }
+    if (t != total || n == 0 || n > total - off || got != 8 + n) break;
+    memcpy(tmp + off, g_rs_reply + 8, n);
+    off += n;
+    if (off == total) {
+      memcpy(dst, tmp, total);
+      result = total;
+      break;
+    }
+  }
+  free(tmp);
+  return result;
+}
+
+static int32_t gl_rs_file_read(uint16_t ord, uint16_t slot, const char *name, void *data, int32_t len) {
+  if (name == NULL || data == NULL || len <= 0) return 0;
+  uint32_t want = (uint32_t)len;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t token = ++g_rs_token;
+  memcpy(g_rs_req, &token, 4);
+  memcpy(g_rs_req + 4, &want, 4);
+  uint32_t reqLen = gl_rs_put_name(12, name);
+  uint32_t got = gl_rs_read_locked(ord, slot, reqLen, 8, want, data);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return (int32_t)got;
+}
+
+static uint64_t gl_rs_file_read_async(uint16_t ord, uint16_t slot, const char *name, uint32_t offset, uint32_t len) {
+  uint64_t h = 0;
+  uint32_t got = 0;
+  if (name == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &offset, 4);
+  memcpy(g_rs_req + 4, &len, 4);
+  uint32_t reqLen = gl_rs_put_name(8, name);
+  if (gl_rs_send_once_locked(ord, slot, reqLen, &got) && got == 8) memcpy(&h, g_rs_reply, 8);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return h;
+}
+
+static int gl_rs_file_read_async_complete(uint16_t ord, uint16_t slot, uint64_t h, void *data, uint32_t len) {
+  if (data == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &h, 8);
+  memcpy(g_rs_req + 8, &len, 4);
+  uint32_t got = gl_rs_read_locked(ord, slot, 16, 12, len, data);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return got == len;
+}
+
+/* ---- write streams ----
+ * A stream commits on Close only if every chunk the game sent arrived: the shim
+ * counts the bytes and poisons the handle on any refused or failed chunk, and
+ * the helper cancels instead of closing when the counts differ. */
+static int gl_rs_stream_find_locked(uint64_t h) {
+  for (int i = 0; i < GL_RS_STREAMS; i++)
+    if (g_rs_streams[i].used && g_rs_streams[i].h == h) return i;
+  return -1;
+}
+
+static uint64_t gl_rs_stream_open(uint16_t ord, uint16_t slot, const char *name) {
+  uint64_t h = 0;
+  uint32_t got = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t reqLen = gl_rs_put_name(0, name);
+  if (gl_rs_send_once_locked(ord, slot, reqLen, &got) && got == 8) memcpy(&h, g_rs_reply, 8);
+  if (h != 0 && h != GL_RS_STREAM_INVALID) {
+    int i;
+    for (i = 0; i < GL_RS_STREAMS && g_rs_streams[i].used; i++) {}
+    if (i < GL_RS_STREAMS) {
+      g_rs_streams[i].h = h;
+      g_rs_streams[i].total = 0;
+      g_rs_streams[i].used = 1;
+      g_rs_streams[i].poisoned = 0;
+    } else {
+      h = GL_RS_STREAM_INVALID;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return h;
+}
+
+static int gl_rs_stream_chunk(uint16_t ord, uint16_t slot, uint64_t h, const void *data, int32_t len) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0 && !g_rs_streams[i].poisoned && len != 0) {
+    if (data == NULL || len < 0 || (uint32_t)len > GL_RS_MAX_FILE_BYTES - g_rs_streams[i].total) {
+      g_rs_streams[i].poisoned = 1;
+    } else {
+      uint32_t off = 0;
+      ok = 1;
+      while (ok && off < (uint32_t)len) {
+        uint32_t chunk = (uint32_t)len - off > GL_RS_CHUNK_BYTES ? GL_RS_CHUNK_BYTES : (uint32_t)len - off;
+        uint32_t got = 0;
+        memcpy(g_rs_req, &h, 8);
+        memcpy(g_rs_req + 8, &chunk, 4);
+        memcpy(g_rs_req + 12, (const uint8_t *)data + off, chunk);
+        ok = gl_rs_send_once_locked(ord, slot, 12 + chunk, &got) && got == 1 && g_rs_reply[0] != 0;
+        off += chunk;
+      }
+      if (ok) g_rs_streams[i].total += (uint32_t)len;
+      else g_rs_streams[i].poisoned = 1;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+static int gl_rs_stream_close(uint16_t ord, uint16_t slot, uint64_t h) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0) {
+    uint32_t got = 0;
+    memcpy(g_rs_req, &h, 8);
+    memcpy(g_rs_req + 8, &g_rs_streams[i].total, 4);
+    g_rs_req[12] = g_rs_streams[i].poisoned ? 1 : 0;
+    ok = gl_rs_send_once_locked(ord, slot, 13, &got) && got == 1 && g_rs_reply[0] != 0;
+    g_rs_streams[i].used = 0;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+static int gl_rs_stream_cancel(uint16_t ord, uint16_t slot, uint64_t h) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0) {
+    uint32_t got = 0;
+    memcpy(g_rs_req, &h, 8);
+    ok = gl_rs_send_once_locked(ord, slot, 8, &got) && got == 1 && g_rs_reply[0] != 0;
+    g_rs_streams[i].used = 0;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+/* ---- names and quota ---- */
+
+/* [u32 len][len bytes] copied into a ring, so a returned name stays valid until
+ * GL_RS_NAME_SLOTS - 1 further names were returned. NULL on a malformed reply. */
+static const char *gl_rs_keep_name_locked(const uint8_t *p, uint32_t avail) {
+  uint32_t n = 0;
+  if (avail < 4) return NULL;
+  memcpy(&n, p, 4);
+  if (n > GL_RS_NAME_MAX_BYTES || avail != 4 + n) return NULL;
+  char *s = g_rs_names[g_rs_name_next++ % GL_RS_NAME_SLOTS];
+  memcpy(s, p + 4, n);
+  s[n] = '\0';
+  return s;
+}
+
+static const char *gl_rs_file_name_and_size(uint16_t ord, uint16_t slot, int32_t iFile, int32_t *size) {
+  const char *name = NULL;
+  uint32_t got = 0;
+  if (iFile < 0) return "";
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &iFile, 4);
+  if (bridge_transact_locked(ord, slot, g_rs_req, 4, g_rs_reply, sizeof g_rs_reply, &got) && got >= 8) {
+    name = gl_rs_keep_name_locked(g_rs_reply + 4, got - 4);
+    if (name != NULL && size != NULL) memcpy(size, g_rs_reply, 4);
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return name != NULL ? name : "";
+}
+
+static const char *gl_rs_local_file_change(uint16_t ord, uint16_t slot, int32_t iFile, void *changeType, void *pathType) {
+  const char *name = NULL;
+  uint32_t got = 0;
+  if (iFile < 0) return "";
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &iFile, 4);
+  if (bridge_transact_locked(ord, slot, g_rs_req, 4, g_rs_reply, sizeof g_rs_reply, &got) && got >= 12) {
+    name = gl_rs_keep_name_locked(g_rs_reply + 8, got - 8);
+    if (name != NULL && changeType != NULL) memcpy(changeType, g_rs_reply, 4);
+    if (name != NULL && pathType != NULL) memcpy(pathType, g_rs_reply + 4, 4);
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return name != NULL ? name : "";
+}
+
+/* `width` is the game's out-parameter size: int32 before version 016, uint64
+ * from it. The helper always answers uint64. */
+static int gl_rs_get_quota(uint16_t ord, uint16_t slot, void *total, void *avail, size_t width) {
+  uint64_t v[2] = {0, 0};
+  uint32_t got = 0;
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  if (bridge_transact_locked(ord, slot, NULL, 0, g_rs_reply, sizeof g_rs_reply, &got) && got == 17 && g_rs_reply[0] != 0) {
+    memcpy(v, g_rs_reply + 1, 16);
+    ok = 1;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  if (!ok) return 0;
+  void *out[2] = {total, avail};
+  for (int i = 0; i < 2; i++) {
+    if (out[i] == NULL) continue;
+    if (width == 8) {
+      memcpy(out[i], &v[i], 8);
+    } else {
+      int32_t clamped = v[i] > INT32_MAX ? INT32_MAX : (int32_t)v[i];
+      memcpy(out[i], &clamped, 4);
+    }
+  }
+  return 1;
+}
 // quick 261120-rdo (D-53-09): x86 per-version null objects -- __thiscall is
 // callee-cleans, so each slot pops exactly its manifest stackBytes. See
 // emitX86NullObjects (meta/gen_vtables.ts). Not in g_iface_table: a fallback,
@@ -9061,543 +9382,6 @@ static vfn g_x86null_steamnetworking006_vtbl[22] = {
 };
 struct FakeX86Null_SteamNetworking006 { vfn *vptr; };
 static struct FakeX86Null_SteamNetworking006 g_x86null_steamnetworking006_instance = { g_x86null_steamnetworking006_vtbl };
-
-// === X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016 (x86 null object, family SteamRemoteStorage) ===
-
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 2: FileWriteAsync(const char* pchFile, const void* pvData, uint32 cubData) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteAsync", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 3: FileReadAsync(const char* pchFile, uint32 nOffset, uint32 cubToRead) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileReadAsync", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 4: FileReadAsyncComplete(uint64 hReadCall, void* pvBuffer, uint32 cubToRead) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileReadAsyncComplete", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 5: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileForget", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 6: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileDelete", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 7: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileShare(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileShare", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 8: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SetSyncPlatforms", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 9: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamOpen", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 10: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamWriteChunk", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 11: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamClose", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 12: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamCancel", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 13: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileExists", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 14: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FilePersisted", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 15: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileSize", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 16: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileTimestamp", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 17: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetSyncPlatforms", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 18: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileCount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 19: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileNameAndSize", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
-}
-
-// slot 20: GetQuota(uint64* pnTotalBytes, uint64* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetQuota", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 21: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "IsCloudEnabledForAccount", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 22: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "IsCloudEnabledForApp", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 23: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
-static void THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetCloudEnabledForApp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SetCloudEnabledForApp", 23, GAMELIB_STUBCALL_KIND_STUB);
-}
-
-// slot 24: UGCDownload(uint64 hContent, uint32 unPriority) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCDownload(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UGCDownload", 24, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 25: GetUGCDownloadProgress(uint64 hContent, int32* pnBytesDownloaded, int32* pnBytesExpected) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUGCDownloadProgress(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetUGCDownloadProgress", 25, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 26: GetUGCDetails(uint64 hContent, uint32* pnAppID, char** ppchName, int32* pnFileSizeInBytes, CSteamID* pSteamIDOwner) -> bool | __thiscall ret 24 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUGCDetails(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetUGCDetails", 26, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 27: UGCRead(uint64 hContent, void* pvData, int32 cubDataToRead, uint32 cOffset, uint32 eAction) -> int32 | __thiscall ret 24 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UGCRead", 27, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 28: GetCachedUGCCount() -> int32 | __thiscall ret 0 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetCachedUGCCount(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetCachedUGCCount", 28, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 29: GetCachedUGCHandle(int32 iCachedContent) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetCachedUGCHandle(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetCachedUGCHandle", 29, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 30: PublishWorkshopFile(const char* pchFile, const char* pchPreviewFile, uint32 nConsumerAppId, const char* pchTitle, const char* pchDescription, uint32 eVisibility, w_SteamParamStringArray_t* pTags, uint32 eWorkshopFileType) -> uint64 | __thiscall ret 32 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_PublishWorkshopFile(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6, uint32_t dummy7) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "PublishWorkshopFile", 30, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 31: CreatePublishedFileUpdateRequest(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_CreatePublishedFileUpdateRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "CreatePublishedFileUpdateRequest", 31, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 32: UpdatePublishedFileFile(uint64 updateHandle, const char* pchFile) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileFile(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileFile", 32, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 33: UpdatePublishedFilePreviewFile(uint64 updateHandle, const char* pchPreviewFile) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFilePreviewFile(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFilePreviewFile", 33, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 34: UpdatePublishedFileTitle(uint64 updateHandle, const char* pchTitle) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileTitle(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileTitle", 34, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 35: UpdatePublishedFileDescription(uint64 updateHandle, const char* pchDescription) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileDescription(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileDescription", 35, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 36: UpdatePublishedFileVisibility(uint64 updateHandle, uint32 eVisibility) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileVisibility(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileVisibility", 36, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 37: UpdatePublishedFileTags(uint64 updateHandle, w_SteamParamStringArray_t* pTags) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileTags", 37, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 38: CommitPublishedFileUpdate(uint64 updateHandle) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_CommitPublishedFileUpdate(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "CommitPublishedFileUpdate", 38, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 39: GetPublishedFileDetails(uint64 unPublishedFileId, uint32 unMaxSecondsOld) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetPublishedFileDetails(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetPublishedFileDetails", 39, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 40: DeletePublishedFile(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_DeletePublishedFile(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "DeletePublishedFile", 40, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 41: EnumerateUserPublishedFiles(uint32 unStartIndex) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserPublishedFiles(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EnumerateUserPublishedFiles", 41, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 42: SubscribePublishedFile(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SubscribePublishedFile(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SubscribePublishedFile", 42, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 43: EnumerateUserSubscribedFiles(uint32 unStartIndex) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserSubscribedFiles(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EnumerateUserSubscribedFiles", 43, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 44: UnsubscribePublishedFile(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UnsubscribePublishedFile(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UnsubscribePublishedFile", 44, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 45: UpdatePublishedFileSetChangeDescription(uint64 updateHandle, const char* pchChangeDescription) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileSetChangeDescription(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdatePublishedFileSetChangeDescription", 45, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 46: GetPublishedItemVoteDetails(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetPublishedItemVoteDetails(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetPublishedItemVoteDetails", 46, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 47: UpdateUserPublishedItemVote(uint64 unPublishedFileId, bool bVoteUp) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdateUserPublishedItemVote(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UpdateUserPublishedItemVote", 47, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 48: GetUserPublishedItemVoteDetails(uint64 unPublishedFileId) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUserPublishedItemVoteDetails(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetUserPublishedItemVoteDetails", 48, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 49: EnumerateUserSharedWorkshopFiles(CSteamID steamId, uint32 unStartIndex, w_SteamParamStringArray_t* pRequiredTags, w_SteamParamStringArray_t* pExcludedTags) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserSharedWorkshopFiles(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EnumerateUserSharedWorkshopFiles", 49, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 50: PublishVideo(uint32 eVideoProvider, const char* pchVideoAccount, const char* pchVideoIdentifier, const char* pchPreviewFile, uint32 nConsumerAppId, const char* pchTitle, const char* pchDescription, uint32 eVisibility, w_SteamParamStringArray_t* pTags) -> uint64 | __thiscall ret 36 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_PublishVideo(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6, uint32_t dummy7, uint32_t dummy8) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "PublishVideo", 50, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 51: SetUserPublishedFileAction(uint64 unPublishedFileId, uint32 eAction) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetUserPublishedFileAction(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SetUserPublishedFileAction", 51, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 52: EnumeratePublishedFilesByUserAction(uint32 eAction, uint32 unStartIndex) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumeratePublishedFilesByUserAction(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EnumeratePublishedFilesByUserAction", 52, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 53: EnumeratePublishedWorkshopFiles(uint32 eEnumerationType, uint32 unStartIndex, uint32 unCount, uint32 unDays, w_SteamParamStringArray_t* pTags, w_SteamParamStringArray_t* pUserTags) -> uint64 | __thiscall ret 24 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumeratePublishedWorkshopFiles(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EnumeratePublishedWorkshopFiles", 53, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 54: UGCDownloadToLocation(uint64 hContent, const char* pchLocation, uint32 unPriority) -> uint64 | __thiscall ret 16 (STUB)
-static uint64_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCDownloadToLocation(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "UGCDownloadToLocation", 54, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
-}
-
-// slot 55: GetLocalFileChangeCount() -> int32 | __thiscall ret 0 (STUB)
-static int32_t THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetLocalFileChangeCount", 55, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 56: GetLocalFileChange(int32 iFile, uint32* pEChangeType, uint32* pEFilePathType) -> const char* | __thiscall ret 12 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetLocalFileChange", 56, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
-}
-
-// slot 57: BeginFileWriteBatch() -> bool | __thiscall ret 0 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "BeginFileWriteBatch", 57, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-// slot 58: EndFileWriteBatch() -> bool | __thiscall ret 0 (STUB)
-static int THISCALL vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch(void *self) {
-  static volatile LONG gamelib_sc[2];
-  (void)self;
-  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EndFileWriteBatch", 58, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
-}
-
-static vfn g_x86null_steamremotestorage_interface_version016_vtbl[59] = {
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite, // slot 0
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead, // slot 1
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync, // slot 2
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync, // slot 3
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete, // slot 4
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget, // slot 5
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete, // slot 6
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileShare, // slot 7
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms, // slot 8
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen, // slot 9
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk, // slot 10
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose, // slot 11
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel, // slot 12
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists, // slot 13
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted, // slot 14
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize, // slot 15
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp, // slot 16
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms, // slot 17
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount, // slot 18
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize, // slot 19
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota, // slot 20
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount, // slot 21
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp, // slot 22
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetCloudEnabledForApp, // slot 23
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCDownload, // slot 24
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUGCDownloadProgress, // slot 25
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUGCDetails, // slot 26
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCRead, // slot 27
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetCachedUGCCount, // slot 28
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetCachedUGCHandle, // slot 29
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_PublishWorkshopFile, // slot 30
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_CreatePublishedFileUpdateRequest, // slot 31
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileFile, // slot 32
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFilePreviewFile, // slot 33
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileTitle, // slot 34
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileDescription, // slot 35
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileVisibility, // slot 36
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileTags, // slot 37
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_CommitPublishedFileUpdate, // slot 38
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetPublishedFileDetails, // slot 39
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_DeletePublishedFile, // slot 40
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserPublishedFiles, // slot 41
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SubscribePublishedFile, // slot 42
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserSubscribedFiles, // slot 43
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UnsubscribePublishedFile, // slot 44
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdatePublishedFileSetChangeDescription, // slot 45
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetPublishedItemVoteDetails, // slot 46
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UpdateUserPublishedItemVote, // slot 47
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetUserPublishedItemVoteDetails, // slot 48
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumerateUserSharedWorkshopFiles, // slot 49
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_PublishVideo, // slot 50
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetUserPublishedFileAction, // slot 51
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumeratePublishedFilesByUserAction, // slot 52
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EnumeratePublishedWorkshopFiles, // slot 53
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCDownloadToLocation, // slot 54
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount, // slot 55
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange, // slot 56
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch, // slot 57
-  (vfn)vt_X86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch, // slot 58
-};
-struct FakeX86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016 { vfn *vptr; };
-static struct FakeX86Null_STEAMREMOTESTORAGE_INTERFACE_VERSION016 g_x86null_steamremotestorage_interface_version016_instance = { g_x86null_steamremotestorage_interface_version016_vtbl };
 
 // === X86Null_SteamClient020 (x86 null object, family SteamClient) ===
 
@@ -22873,7 +22657,6 @@ static const struct GLibX86NullRow g_x86_null_table[] = {
   { "STEAMREMOTESTORAGE_INTERFACE_VERSION013", &g_x86null_steamremotestorage_interface_version013_instance },
   { "SteamClient014", &g_x86null_steamclient014_instance },
   { "SteamNetworking006", &g_x86null_steamnetworking006_instance },
-  { "STEAMREMOTESTORAGE_INTERFACE_VERSION016", &g_x86null_steamremotestorage_interface_version016_instance },
   { "SteamClient020", &g_x86null_steamclient020_instance },
   { "SteamClient021", &g_x86null_steamclient021_instance },
   { "SteamUser021", &g_x86null_steamuser021_instance },
@@ -27577,36 +27360,80 @@ static struct FakeSTEAMUSERSTATS_INTERFACE_VERSION011 g_steamuserstats_interface
 #if defined(__i386__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION005 (ordinal 11, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(11, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(11, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FileForget", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FileDelete", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 4: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -27617,92 +27444,239 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileShare(vo
   return 0LL;
 }
 
-// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "SetSyncPlatforms", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FileExists", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 7: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 7: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "FilePersisted", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 7, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 8: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetFileSize", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 9: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetFileTimestamp", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 9, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 10: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetSyncPlatforms", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 11: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 11: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetFileCount", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 11, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 12: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetFileNameAndSize", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(11, 12, iFile, pnFileSizeInBytes);
 }
 
-// slot 13: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota(void *self, int32_t * pnTotalBytes, int32_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "GetQuota", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(11, 13, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 14: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 14: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "IsCloudEnabledForAccount", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 14, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 15: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION005", "IsCloudEnabledForApp", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(11, 15, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 16: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -29146,36 +29120,80 @@ static struct FakeSteamNetworking005 g_steamnetworking005_instance = { g_steamne
 #if defined(__i386__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION010 (ordinal 15, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(15, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(15, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileForget", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileDelete", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 4: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -29186,124 +29204,263 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileShare(vo
   return 0LL;
 }
 
-// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "SetSyncPlatforms", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileWriteStreamOpen", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_stream_open(15, 6, pchFile);
 }
 
-// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk(void *self, uint64_t writeHandle, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileWriteStreamWriteChunk", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_chunk(15, 7, writeHandle, pvData, cubData);
 }
 
-// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileWriteStreamClose", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_close(15, 8, writeHandle);
 }
 
-// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileWriteStreamCancel", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_cancel(15, 9, writeHandle);
 }
 
-// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FileExists", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "FilePersisted", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetFileSize", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetFileTimestamp", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetSyncPlatforms", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 15: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetFileCount", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 15, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetFileNameAndSize", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(15, 16, iFile, pnFileSizeInBytes);
 }
 
-// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota(void *self, int32_t * pnTotalBytes, int32_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "GetQuota", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(15, 17, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "IsCloudEnabledForAccount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 18, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION010", "IsCloudEnabledForApp", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(15, 19, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 20: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -31756,60 +31913,98 @@ static struct FakeSTEAMAPPS_INTERFACE_VERSION008 g_steamapps_interface_version00
 #if defined(__x86_64__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION013 (ordinal 21, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(21, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(21, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileWriteAsync(const char* pchFile, const void* pvData, uint32 cubData) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileWriteAsync(const char* pchFile, const void* pvData, uint32 cubData) -> uint64 | __thiscall ret 12
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync(void *self, const char * pchFile, void * pvData, uint32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWriteAsync", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_file_write_async(21, 2, pchFile, pvData, cubData);
 }
 
-// slot 3: FileReadAsync(const char* pchFile, uint32 nOffset, uint32 cubToRead) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileReadAsync(const char* pchFile, uint32 nOffset, uint32 cubToRead) -> uint64 | __thiscall ret 12
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync(void *self, const char * pchFile, uint32_t nOffset, uint32_t cubToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileReadAsync", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_file_read_async(21, 3, pchFile, nOffset, cubToRead);
 }
 
-// slot 4: FileReadAsyncComplete(uint64 hReadCall, void* pvBuffer, uint32 cubToRead) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 4: FileReadAsyncComplete(uint64 hReadCall, void* pvBuffer, uint32 cubToRead) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete(void *self, uint64_t hReadCall, void * pvBuffer, uint32_t cubToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileReadAsyncComplete", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read_async_complete(21, 4, hReadCall, pvBuffer, cubToRead);
 }
 
-// slot 5: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileForget", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileDelete", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 7: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -31820,124 +32015,263 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileShare(vo
   return 0LL;
 }
 
-// slot 8: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "SetSyncPlatforms", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 9: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWriteStreamOpen", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_stream_open(21, 9, pchFile);
 }
 
-// slot 10: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk(void *self, uint64_t writeHandle, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWriteStreamWriteChunk", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_chunk(21, 10, writeHandle, pvData, cubData);
 }
 
-// slot 11: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWriteStreamClose", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_close(21, 11, writeHandle);
 }
 
-// slot 12: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileWriteStreamCancel", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_cancel(21, 12, writeHandle);
 }
 
-// slot 13: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FileExists", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 14: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 14: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "FilePersisted", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 15: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetFileSize", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 15, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 16: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetFileTimestamp", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 16, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 17: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 17: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetSyncPlatforms", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 18: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 18: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetFileCount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 18, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 19: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetFileNameAndSize", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(21, 19, iFile, pnFileSizeInBytes);
 }
 
-// slot 20: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 20: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota(void *self, int32_t * pnTotalBytes, int32_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "GetQuota", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(21, 20, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 21: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 21: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "IsCloudEnabledForAccount", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 21, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 22: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 22: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION013", "IsCloudEnabledForApp", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(21, 22, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 23: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -33155,63 +33489,100 @@ struct FakeSteamNetworking006 { vfn *vptr; };
 static struct FakeSteamNetworking006 g_steamnetworking006_instance = { g_steamnetworking006_vtbl };
 #endif
 
-#if defined(__x86_64__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION016 (ordinal 24, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(24, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(24, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileWriteAsync(const char* pchFile, const void* pvData, uint32 cubData) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileWriteAsync(const char* pchFile, const void* pvData, uint32 cubData) -> uint64 | __thiscall ret 12
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync(void *self, const char * pchFile, void * pvData, uint32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteAsync", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_file_write_async(24, 2, pchFile, pvData, cubData);
 }
 
-// slot 3: FileReadAsync(const char* pchFile, uint32 nOffset, uint32 cubToRead) -> uint64 | __thiscall ret 12 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileReadAsync(const char* pchFile, uint32 nOffset, uint32 cubToRead) -> uint64 | __thiscall ret 12
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync(void *self, const char * pchFile, uint32_t nOffset, uint32_t cubToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileReadAsync", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_file_read_async(24, 3, pchFile, nOffset, cubToRead);
 }
 
-// slot 4: FileReadAsyncComplete(uint64 hReadCall, void* pvBuffer, uint32 cubToRead) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 4: FileReadAsyncComplete(uint64 hReadCall, void* pvBuffer, uint32 cubToRead) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete(void *self, uint64_t hReadCall, void * pvBuffer, uint32_t cubToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileReadAsyncComplete", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read_async_complete(24, 4, hReadCall, pvBuffer, cubToRead);
 }
 
-// slot 5: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileForget", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileDelete", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 7: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -33222,124 +33593,263 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileShare(vo
   return 0LL;
 }
 
-// slot 8: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SetSyncPlatforms", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 9: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamOpen", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_stream_open(24, 9, pchFile);
 }
 
-// slot 10: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk(void *self, uint64_t writeHandle, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamWriteChunk", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_chunk(24, 10, writeHandle, pvData, cubData);
 }
 
-// slot 11: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamClose", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_close(24, 11, writeHandle);
 }
 
-// slot 12: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileWriteStreamCancel", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_cancel(24, 12, writeHandle);
 }
 
-// slot 13: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FileExists", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 14: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 14: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "FilePersisted", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 15: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileSize", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 15, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 16: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileTimestamp", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 16, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 17: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 17: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetSyncPlatforms", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 18: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 18: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileCount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 18, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 19: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetFileNameAndSize", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(24, 19, iFile, pnFileSizeInBytes);
 }
 
-// slot 20: GetQuota(uint64* pnTotalBytes, uint64* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 20: GetQuota(uint64* pnTotalBytes, uint64* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota(void *self, uint64_t * pnTotalBytes, uint64_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetQuota", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(24, 20, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 21: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 21: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "IsCloudEnabledForAccount", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 21, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 22: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 22: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "IsCloudEnabledForApp", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 22, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 23: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -33597,36 +34107,40 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_UGCDownloadT
   return 0LL;
 }
 
-// slot 55: GetLocalFileChangeCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 55: GetLocalFileChangeCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetLocalFileChangeCount", 55, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 55, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 56: GetLocalFileChange(int32 iFile, uint32* pEChangeType, uint32* pEFilePathType) -> const char* | __thiscall ret 12 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 56: GetLocalFileChange(int32 iFile, uint32* pEChangeType, uint32* pEFilePathType) -> const char* | __thiscall ret 12 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange(void *self, int32_t iFile, uint32_t * pEChangeType, uint32_t * pEFilePathType) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "GetLocalFileChange", 56, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_local_file_change(24, 56, iFile, pEChangeType, pEFilePathType);
 }
 
-// slot 57: BeginFileWriteBatch() -> bool | __thiscall ret 0 (STUB)
+// slot 57: BeginFileWriteBatch() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "BeginFileWriteBatch", 57, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 57, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 58: EndFileWriteBatch() -> bool | __thiscall ret 0 (STUB)
+// slot 58: EndFileWriteBatch() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "EndFileWriteBatch", 58, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(24, 58, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 static vfn g_steamremotestorage_interface_version016_vtbl[59] = {
@@ -33692,7 +34206,6 @@ static vfn g_steamremotestorage_interface_version016_vtbl[59] = {
 };
 struct FakeSTEAMREMOTESTORAGE_INTERFACE_VERSION016 { vfn *vptr; };
 static struct FakeSTEAMREMOTESTORAGE_INTERFACE_VERSION016 g_steamremotestorage_interface_version016_instance = { g_steamremotestorage_interface_version016_vtbl };
-#endif
 
 #if defined(__x86_64__)
 // === SteamClient020 (ordinal 25, family SteamClient) ===
@@ -48680,36 +49193,80 @@ static struct FakeSTEAMAPPS_INTERFACE_VERSION007 g_steamapps_interface_version00
 #if defined(__x86_64__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION012 (ordinal 62, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(62, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(62, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileForget", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileDelete", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 4: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -48720,124 +49277,263 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileShare(vo
   return 0LL;
 }
 
-// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "SetSyncPlatforms", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileWriteStreamOpen", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_stream_open(62, 6, pchFile);
 }
 
-// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk(void *self, uint64_t writeHandle, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileWriteStreamWriteChunk", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_chunk(62, 7, writeHandle, pvData, cubData);
 }
 
-// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileWriteStreamClose", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_close(62, 8, writeHandle);
 }
 
-// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileWriteStreamCancel", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_cancel(62, 9, writeHandle);
 }
 
-// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FileExists", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "FilePersisted", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetFileSize", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetFileTimestamp", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetSyncPlatforms", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 15: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetFileCount", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 15, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetFileNameAndSize", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(62, 16, iFile, pnFileSizeInBytes);
 }
 
-// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota(void *self, int32_t * pnTotalBytes, int32_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "GetQuota", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(62, 17, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "IsCloudEnabledForAccount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 18, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION012", "IsCloudEnabledForApp", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(62, 19, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 20: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -52757,36 +53453,80 @@ static struct FakeSteamNetworkingSockets012 g_steamnetworkingsockets012_instance
 #if defined(__i386__)
 // === STEAMREMOTESTORAGE_INTERFACE_VERSION008 (ordinal 74, family SteamRemoteStorage) ===
 
-// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: FileWrite(const char* pchFile, const void* pvData, int32 cubData) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite(void *self, const char * pchFile, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileWrite", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_write(74, 0, pchFile, pvData, cubData);
 }
 
-// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: FileRead(const char* pchFile, void* pvData, int32 cubDataToRead) -> int32 | __thiscall ret 12
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead(void *self, const char * pchFile, void * pvData, int32_t cubDataToRead) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileRead", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_file_read(74, 1, pchFile, pvData, cubDataToRead);
 }
 
-// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: FileForget(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileForget", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: FileDelete(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileDelete", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 4: FileShare(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
@@ -52797,124 +53537,263 @@ static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileShare(vo
   return 0LL;
 }
 
-// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: SetSyncPlatforms(const char* pchFile, uint32 eRemoteStoragePlatform) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms(void *self, const char * pchFile, uint32_t eRemoteStoragePlatform) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "SetSyncPlatforms", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4104];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  memcpy(argbuf + argOff, &eRemoteStoragePlatform, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4 (STUB)
-static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: FileWriteStreamOpen(const char* pchFile) -> uint64 | __thiscall ret 4
+static uint64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileWriteStreamOpen", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_rs_stream_open(74, 6, pchFile);
 }
 
-// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 7: FileWriteStreamWriteChunk(uint64 writeHandle, const void* pvData, int32 cubData) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk(void *self, uint64_t writeHandle, void * pvData, int32_t cubData) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileWriteStreamWriteChunk", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_chunk(74, 7, writeHandle, pvData, cubData);
 }
 
-// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 8: FileWriteStreamClose(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileWriteStreamClose", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_close(74, 8, writeHandle);
 }
 
-// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 9: FileWriteStreamCancel(uint64 writeHandle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel(void *self, uint64_t writeHandle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileWriteStreamCancel", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_stream_cancel(74, 9, writeHandle);
 }
 
-// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 10: FileExists(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FileExists", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: FilePersisted(const char* pchFile) -> bool | __thiscall ret 4
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "FilePersisted", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4 (STUB)
-static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetFileSize(const char* pchFile) -> int32 | __thiscall ret 4
+static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetFileSize", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4 (STUB)
-static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetFileTimestamp(const char* pchFile) -> int64 | __thiscall ret 4
+static int64_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetFileTimestamp", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  int64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4 (STUB)
-static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms(void *self, uint32_t dummy0) {
-  static volatile LONG gamelib_sc[2];
+// slot 14: GetSyncPlatforms(const char* pchFile) -> uint32 | __thiscall ret 4
+static uint32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms(void *self, const char * pchFile) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetSyncPlatforms", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4100];
+  uint32_t argOff = 0;
+  {
+    uint32_t strLen;
+    if (pchFile == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchFile);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchFile, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 15: GetFileCount() -> int32 | __thiscall ret 0 (STUB)
+// slot 15: GetFileCount() -> int32 | __thiscall ret 0
 static int32_t THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetFileCount", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 15, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01) (STUB)
-static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 16: GetFileNameAndSize(int32 iFile, int32* pnFileSizeInBytes) -> const char* | __thiscall ret 8 (STRING RETURN -- shim-owned buffer, CR-01)
+static const char * THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize(void *self, int32_t iFile, int32_t * pnFileSizeInBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetFileNameAndSize", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return "";
+  return gl_rs_file_name_and_size(74, 16, iFile, pnFileSizeInBytes);
 }
 
-// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 17: GetQuota(int32* pnTotalBytes, int32* puAvailableBytes) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota(void *self, int32_t * pnTotalBytes, int32_t * puAvailableBytes) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "GetQuota", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  return gl_rs_get_quota(74, 17, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));
 }
 
-// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0 (STUB)
+// slot 18: IsCloudEnabledForAccount() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "IsCloudEnabledForAccount", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 18, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0 (STUB)
+// slot 19: IsCloudEnabledForApp() -> bool | __thiscall ret 0
 static int THISCALL vt_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp(void *self) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMREMOTESTORAGE_INTERFACE_VERSION008", "IsCloudEnabledForApp", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  const uint8_t *argbuf = NULL;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(74, 19, argbuf, 0, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 20: SetCloudEnabledForApp(bool bEnabled) -> void | __thiscall ret 4 (STUB)
@@ -55096,9 +55975,7 @@ static const GIfaceTableEntry g_iface_table[] = {
 #if defined(__x86_64__)
   { "SteamNetworking006", "SteamNetworking", &g_steamnetworking006_instance },
 #endif
-#if defined(__x86_64__)
   { "STEAMREMOTESTORAGE_INTERFACE_VERSION016", "SteamRemoteStorage", &g_steamremotestorage_interface_version016_instance },
-#endif
 #if defined(__x86_64__)
   { "SteamClient020", "SteamClient", &g_steamclient020_instance },
 #endif
@@ -68945,9 +69822,7 @@ void *SteamAPI_SteamClient_v014(void) { return &g_steamclient014_instance; }
 #if defined(__x86_64__)
 void *SteamAPI_SteamNetworking_v006(void) { return &g_steamnetworking006_instance; }
 #endif
-#if defined(__x86_64__)
 void *SteamAPI_SteamRemoteStorage_v016(void) { return &g_steamremotestorage_interface_version016_instance; }
-#endif
 #if defined(__x86_64__)
 void *SteamAPI_SteamClient_v020(void) { return &g_steamclient020_instance; }
 #endif

@@ -465,6 +465,25 @@ struct SteamUGCQueryCompleted_t {
 };
 #pragma pack(pop)
 
+// ISteamRemoteStorage call results (quick 261230-vn4), in the callback pack.
+#ifdef GL_SMALLPACK
+#pragma pack(push, 4)
+#else
+#pragma pack(push, 8)
+#endif
+struct RemoteStorageFileWriteAsyncComplete_t {
+  enum { k_iCallback = 1300 + 31 };
+  EResult m_eResult;
+};
+struct RemoteStorageFileReadAsyncComplete_t {
+  enum { k_iCallback = 1300 + 32 };
+  SteamAPICall_t m_hFileReadAsync;
+  EResult m_eResult;
+  uint32 m_nOffset;
+  uint32 m_cubRead;
+};
+#pragma pack(pop)
+
 // ---- callback ids: a wrong id fails compilation of this fixture ------------
 static_assert(UserStatsReceived_t::k_iCallback == 1101, "id");
 static_assert(LobbyInvite_t::k_iCallback == 503, "id");
@@ -484,6 +503,8 @@ static_assert(SteamNetworkingMessagesSessionFailed_t::k_iCallback == 1252, "id")
 static_assert(SteamRelayNetworkStatus_t::k_iCallback == 1281, "id");
 static_assert(SteamAPICallCompleted_t::k_iCallback == 703, "id");
 static_assert(SteamUGCQueryCompleted_t::k_iCallback == 3401, "id");
+static_assert(RemoteStorageFileWriteAsyncComplete_t::k_iCallback == 1331, "id");
+static_assert(RemoteStorageFileReadAsyncComplete_t::k_iCallback == 1332, "id");
 static_assert(GameLobbyJoinRequested_t::k_iCallback == 333, "id");
 static_assert(GameRichPresenceJoinRequested_t::k_iCallback == 337, "id");
 
@@ -526,3 +547,5 @@ GL_FORCE(gameserveritem_t);
 GL_FORCE(SteamUGCDetails_t_128x);
 GL_FORCE(SteamUGCDetails_t_160);
 GL_FORCE(SteamUGCQueryCompleted_t);
+GL_FORCE(RemoteStorageFileWriteAsyncComplete_t);
+GL_FORCE(RemoteStorageFileReadAsyncComplete_t);

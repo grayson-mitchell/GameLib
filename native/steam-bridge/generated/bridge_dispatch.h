@@ -5,7 +5,7 @@
  * native/steam-bridge/generated/steam_api_shim.c marshals the shim side
  * of. #include'd from native/steam-bridge/helper/bridge_helper.c.
  *
- * Interfaces covered: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, SteamMatchMaking009, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, SteamNetworking006, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, STEAMUGC_INTERFACE_VERSION016, STEAMUGC_INTERFACE_VERSION017, STEAMUGC_INTERFACE_VERSION020, SteamUtils009, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, SteamUser020.
+ * Interfaces covered: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, STEAMREMOTESTORAGE_INTERFACE_VERSION005, SteamMatchMaking009, STEAMREMOTESTORAGE_INTERFACE_VERSION010, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, STEAMREMOTESTORAGE_INTERFACE_VERSION013, SteamNetworking006, STEAMREMOTESTORAGE_INTERFACE_VERSION016, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, STEAMUGC_INTERFACE_VERSION016, STEAMUGC_INTERFACE_VERSION017, STEAMUGC_INTERFACE_VERSION020, SteamUtils009, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, STEAMREMOTESTORAGE_INTERFACE_VERSION012, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, STEAMREMOTESTORAGE_INTERFACE_VERSION008, SteamUser020.
  */
 #ifndef GAMELIB_BRIDGE_DISPATCH_H
 #define GAMELIB_BRIDGE_DISPATCH_H
@@ -132,7 +132,7 @@ Method modes:
 // tuples BRIDGE_SHIM_TABLE_HASH (steam_api_shim.c) embeds -- a drift
 // between the two means the shim and this dispatch table disagree about
 // what is on the wire.
-#define BRIDGE_DISPATCH_TABLE_HASH "130535e2795f"
+#define BRIDGE_DISPATCH_TABLE_HASH "0050af1c5536"
 
 // Response scratch -- bridge_dispatch() never writes past respCap, which
 // the caller (bridge_helper.c) sizes to this constant.
@@ -224,6 +224,42 @@ int gl_nets_close_connection(void *self, const uint8_t *args, uint32_t argLen, u
 // 58-06: hand-written in bridge_helper.c; returns 0 for ok.
 int gl_nets_destroy_poll_group(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
 
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_name_and_size(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_read(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_read_async(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_read_async_complete(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_write(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_file_write_async(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_get_quota(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_local_file_change(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_stream_cancel(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_stream_chunk(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_stream_close(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
+// 58-06: hand-written in bridge_helper.c; returns 0 for ok.
+int gl_rs_stream_open(void *self, const uint8_t *args, uint32_t argLen, uint8_t *resp, uint32_t respCap, uint32_t *respLen);
+
 #define BD_ORDINAL_SteamUser023 1
 static BDAccessorFn_t g_bd_accessor_steamuser023;
 static void *g_bd_self_steamuser023;
@@ -254,9 +290,15 @@ static void *g_bd_self_steamapps_interface_version005;
 #define BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION011 10
 static BDAccessorFn_t g_bd_accessor_steamuserstats_interface_version011;
 static void *g_bd_self_steamuserstats_interface_version011;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 11
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version005;
+static void *g_bd_self_steamremotestorage_interface_version005;
 #define BD_ORDINAL_SteamMatchMaking009 12
 static BDAccessorFn_t g_bd_accessor_steammatchmaking009;
 static void *g_bd_self_steammatchmaking009;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 15
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version010;
+static void *g_bd_self_steamremotestorage_interface_version010;
 #define BD_ORDINAL_SteamUser019 17
 static BDAccessorFn_t g_bd_accessor_steamuser019;
 static void *g_bd_self_steamuser019;
@@ -269,9 +311,15 @@ static void *g_bd_self_steamutils008;
 #define BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 20
 static BDAccessorFn_t g_bd_accessor_steamapps_interface_version008;
 static void *g_bd_self_steamapps_interface_version008;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 21
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version013;
+static void *g_bd_self_steamremotestorage_interface_version013;
 #define BD_ORDINAL_SteamNetworking006 23
 static BDAccessorFn_t g_bd_accessor_steamnetworking006;
 static void *g_bd_self_steamnetworking006;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 24
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version016;
+static void *g_bd_self_steamremotestorage_interface_version016;
 #define BD_ORDINAL_SteamUser021 27
 static BDAccessorFn_t g_bd_accessor_steamuser021;
 static void *g_bd_self_steamuser021;
@@ -308,6 +356,9 @@ static void *g_bd_self_steamutils007;
 #define BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 61
 static BDAccessorFn_t g_bd_accessor_steamapps_interface_version007;
 static void *g_bd_self_steamapps_interface_version007;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 62
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version012;
+static void *g_bd_self_steamremotestorage_interface_version012;
 #define BD_ORDINAL_SteamMatchMakingServers003 69
 static BDAccessorFn_t g_bd_accessor_steammatchmakingservers003;
 static void *g_bd_self_steammatchmakingservers003;
@@ -323,6 +374,9 @@ static void *g_bd_self_steamnetworkingmessages002;
 #define BD_ORDINAL_SteamNetworkingSockets012 73
 static BDAccessorFn_t g_bd_accessor_steamnetworkingsockets012;
 static void *g_bd_self_steamnetworkingsockets012;
+#define BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 74
+static BDAccessorFn_t g_bd_accessor_steamremotestorage_interface_version008;
+static void *g_bd_self_steamremotestorage_interface_version008;
 #define BD_ORDINAL_SteamUser020 75
 static BDAccessorFn_t g_bd_accessor_steamuser020;
 static void *g_bd_self_steamuser020;
@@ -558,6 +612,51 @@ static BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_GetAchievementName_t g_bd_fl
 #define BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats 21
 typedef int (*BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats_t)(void *, int);
 static BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats_t g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget 2
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete 3
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists 6
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted 7
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize 8
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp 9
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms 10
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount 11
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize 12
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota 13
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota_t)(void *, int32_t *, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount 14
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp 15
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp;
 #define BD_SLOT_SteamMatchMaking009_GetFavoriteGameCount 0
 typedef int32_t (*BDFlatFn_SteamMatchMaking009_GetFavoriteGameCount_t)(void *);
 static BDFlatFn_SteamMatchMaking009_GetFavoriteGameCount_t g_bd_flat_SteamMatchMaking009_GetFavoriteGameCount;
@@ -672,6 +771,63 @@ static BDFlatFn_SteamMatchMaking009_SetLobbyOwner_t g_bd_flat_SteamMatchMaking00
 #define BD_SLOT_SteamMatchMaking009_SetLinkedLobby 37
 typedef int (*BDFlatFn_SteamMatchMaking009_SetLinkedLobby_t)(void *, uint64_t, uint64_t);
 static BDFlatFn_SteamMatchMaking009_SetLinkedLobby_t g_bd_flat_SteamMatchMaking009_SetLinkedLobby;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget 2
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete 3
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen 6
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk 7
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk_t)(void *, uint64_t, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose 8
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel 9
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists 10
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted 11
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize 12
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp 13
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms 14
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount 15
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize 16
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota 17
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota_t)(void *, int32_t *, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount 18
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp 19
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp;
 #define BD_SLOT_SteamUser019_GetHSteamUser 0
 typedef int32_t (*BDFlatFn_SteamUser019_GetHSteamUser_t)(void *);
 static BDFlatFn_SteamUser019_GetHSteamUser_t g_bd_flat_SteamUser019_GetHSteamUser;
@@ -765,6 +921,72 @@ static BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_GetAppOwner_t g_bd_flat_STEAMAPPS
 #define BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId 23
 typedef int32_t (*BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId_t)(void *);
 static BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId_t g_bd_flat_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync 2
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync_t)(void *, const char *, void *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync 3
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync_t)(void *, const char *, uint32_t, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete 4
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete_t)(void *, uint64_t, void *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete 6
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms 8
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen 9
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk 10
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk_t)(void *, uint64_t, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose 11
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel 12
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists 13
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted 14
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize 15
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp 16
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms 17
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount 18
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize 19
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota 20
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota_t)(void *, int32_t *, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount 21
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp 22
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp;
 #define BD_SLOT_SteamNetworking006_SendP2PPacket 0
 typedef int (*BDFlatFn_SteamNetworking006_SendP2PPacket_t)(void *, uint64_t, const void *, uint32_t, uint32_t, int32_t);
 static BDFlatFn_SteamNetworking006_SendP2PPacket_t g_bd_flat_SteamNetworking006_SendP2PPacket;
@@ -819,6 +1041,84 @@ static BDFlatFn_SteamNetworking006_GetSocketConnectionType_t g_bd_flat_SteamNetw
 #define BD_SLOT_SteamNetworking006_GetMaxPacketSize 21
 typedef int32_t (*BDFlatFn_SteamNetworking006_GetMaxPacketSize_t)(void *, uint32_t);
 static BDFlatFn_SteamNetworking006_GetMaxPacketSize_t g_bd_flat_SteamNetworking006_GetMaxPacketSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync 2
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync_t)(void *, const char *, void *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync 3
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync_t)(void *, const char *, uint32_t, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete 4
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete_t)(void *, uint64_t, void *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete 6
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms 8
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen 9
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk 10
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk_t)(void *, uint64_t, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose 11
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel 12
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists 13
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted 14
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize 15
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp 16
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms 17
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount 18
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize 19
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota 20
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota_t)(void *, uint64_t *, uint64_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount 21
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp 22
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount 55
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange 56
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange_t)(void *, int32_t, uint32_t *, uint32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch 57
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch 58
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch;
 #define BD_SLOT_SteamUser021_GetHSteamUser 0
 typedef int32_t (*BDFlatFn_SteamUser021_GetHSteamUser_t)(void *);
 static BDFlatFn_SteamUser021_GetHSteamUser_t g_bd_flat_SteamUser021_GetHSteamUser;
@@ -1455,6 +1755,63 @@ static BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner_t g_bd_flat_STEAMAPPS
 #define BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId 23
 typedef int32_t (*BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId_t)(void *);
 static BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId_t g_bd_flat_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget 2
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete 3
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen 6
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk 7
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk_t)(void *, uint64_t, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose 8
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel 9
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists 10
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted 11
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize 12
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp 13
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms 14
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount 15
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize 16
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota 17
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota_t)(void *, int32_t *, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount 18
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp 19
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp;
 #define BD_SLOT_SteamMatchMakingServers003_RequestInternetServerList 0
 typedef void * (*BDFlatFn_SteamMatchMakingServers003_RequestInternetServerList_t)(void *, uint32_t, void *, uint32_t, void *);
 static BDFlatFn_SteamMatchMakingServers003_RequestInternetServerList_t g_bd_flat_SteamMatchMakingServers003_RequestInternetServerList;
@@ -1749,6 +2106,63 @@ static BDFlatFn_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup_t g_bd_flat
 #define BD_SLOT_SteamNetworkingSockets012_ResetIdentity 40
 typedef void (*BDFlatFn_SteamNetworkingSockets012_ResetIdentity_t)(void *, const void *);
 static BDFlatFn_SteamNetworkingSockets012_ResetIdentity_t g_bd_flat_SteamNetworkingSockets012_ResetIdentity;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite 0
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead 1
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead_t)(void *, const char *, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget 2
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete 3
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms 5
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_t)(void *, const char *, uint32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen 6
+typedef uint64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk 7
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk_t)(void *, uint64_t, void *, int32_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose 8
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel 9
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel_t)(void *, uint64_t);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists 10
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted 11
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize 12
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp 13
+typedef int64_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms 14
+typedef uint32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_t)(void *, const char *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount 15
+typedef int32_t (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize 16
+typedef const char * (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize_t)(void *, int32_t, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota 17
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota_t)(void *, int32_t *, int32_t *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount 18
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount;
+#define BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp 19
+typedef int (*BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp_t)(void *);
+static BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp_t g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp;
 #define BD_SLOT_SteamUser020_GetHSteamUser 0
 typedef int32_t (*BDFlatFn_SteamUser020_GetHSteamUser_t)(void *);
 static BDFlatFn_SteamUser020_GetHSteamUser_t g_bd_flat_SteamUser020_GetHSteamUser;
@@ -1771,6 +2185,16 @@ static BDFlatFn_SteamUser020_CancelAuthTicket_t g_bd_flat_SteamUser020_CancelAut
 // GetAppID.
 static int g_bd_identity_only = 0;
 static uint32_t g_bd_report_appid = 0;
+
+// quick 261230-vn4 (D-04): off unless bridge_helper.c's argv said
+// `--cloud ready`. The limits below are the shim's GL_RS_* values.
+static int g_bd_cloud_ready = 0;
+void bridge_dispatch_set_cloud_ready(int on) {
+  g_bd_cloud_ready = on ? 1 : 0;
+}
+#define BD_RS_MAX_FILE_BYTES 104857600u
+#define BD_RS_CHUNK_BYTES 57216u
+#define BD_RS_NAME_MAX_BYTES 4096u
 
 void bridge_dispatch_set_identity_only(int on, uint32_t reportAppId) {
   g_bd_identity_only = on ? 1 : 0;
@@ -1908,6 +2332,23 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION011_GetNumAchievements = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_GetNumAchievements_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_GetNumAchievements");
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION011_GetAchievementName = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_GetAchievementName_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_GetAchievementName");
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_ResetAllStats");
+  g_bd_accessor_steamremotestorage_interface_version005 = bd_probe_accessor(dylibHandle, log, "SteamAPI_SteamRemoteStorage_v", "SteamRemoteStorage", 32, 5);
+  g_bd_self_steamremotestorage_interface_version005 = g_bd_accessor_steamremotestorage_interface_version005 ? g_bd_accessor_steamremotestorage_interface_version005() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
   g_bd_accessor_steammatchmaking009 = bd_probe_accessor(dylibHandle, log, "SteamAPI_SteamMatchmaking_v", "SteamMatchmaking", 25, 9);
   g_bd_self_steammatchmaking009 = g_bd_accessor_steammatchmaking009 ? g_bd_accessor_steammatchmaking009() : NULL;
   g_bd_flat_SteamMatchMaking009_GetFavoriteGameCount = (BDFlatFn_SteamMatchMaking009_GetFavoriteGameCount_t)dlsym(dylibHandle, "SteamAPI_ISteamMatchmaking_GetFavoriteGameCount");
@@ -1948,6 +2389,27 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_SteamMatchMaking009_GetLobbyOwner = (BDFlatFn_SteamMatchMaking009_GetLobbyOwner_t)dlsym(dylibHandle, "SteamAPI_ISteamMatchmaking_GetLobbyOwner");
   g_bd_flat_SteamMatchMaking009_SetLobbyOwner = (BDFlatFn_SteamMatchMaking009_SetLobbyOwner_t)dlsym(dylibHandle, "SteamAPI_ISteamMatchmaking_SetLobbyOwner");
   g_bd_flat_SteamMatchMaking009_SetLinkedLobby = (BDFlatFn_SteamMatchMaking009_SetLinkedLobby_t)dlsym(dylibHandle, "SteamAPI_ISteamMatchmaking_SetLinkedLobby");
+  g_bd_accessor_steamremotestorage_interface_version010 = g_bd_accessor_steamremotestorage_interface_version005;
+  g_bd_self_steamremotestorage_interface_version010 = g_bd_accessor_steamremotestorage_interface_version010 ? g_bd_accessor_steamremotestorage_interface_version010() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
   g_bd_accessor_steamuser019 = g_bd_accessor_steamuser023;
   g_bd_self_steamuser019 = g_bd_accessor_steamuser019 ? g_bd_accessor_steamuser019() : NULL;
   g_bd_flat_SteamUser019_GetHSteamUser = (BDFlatFn_SteamUser019_GetHSteamUser_t)dlsym(dylibHandle, "SteamAPI_ISteamUser_GetHSteamUser");
@@ -1987,6 +2449,30 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION008_BIsAppInstalled = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_BIsAppInstalled_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_BIsAppInstalled");
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION008_GetAppOwner = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_GetAppOwner_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_GetAppOwner");
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_GetAppBuildId");
+  g_bd_accessor_steamremotestorage_interface_version013 = g_bd_accessor_steamremotestorage_interface_version005;
+  g_bd_self_steamremotestorage_interface_version013 = g_bd_accessor_steamremotestorage_interface_version013 ? g_bd_accessor_steamremotestorage_interface_version013() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteAsync");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileReadAsync");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileReadAsyncComplete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
   g_bd_accessor_steamnetworking006 = bd_probe_accessor(dylibHandle, log, "SteamAPI_SteamNetworking_v", "SteamNetworking", 22, 6);
   g_bd_self_steamnetworking006 = g_bd_accessor_steamnetworking006 ? g_bd_accessor_steamnetworking006() : NULL;
   g_bd_flat_SteamNetworking006_SendP2PPacket = (BDFlatFn_SteamNetworking006_SendP2PPacket_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworking_SendP2PPacket");
@@ -2007,6 +2493,34 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_SteamNetworking006_RetrieveData = (BDFlatFn_SteamNetworking006_RetrieveData_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworking_RetrieveData");
   g_bd_flat_SteamNetworking006_GetSocketConnectionType = (BDFlatFn_SteamNetworking006_GetSocketConnectionType_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworking_GetSocketConnectionType");
   g_bd_flat_SteamNetworking006_GetMaxPacketSize = (BDFlatFn_SteamNetworking006_GetMaxPacketSize_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworking_GetMaxPacketSize");
+  g_bd_accessor_steamremotestorage_interface_version016 = g_bd_accessor_steamremotestorage_interface_version005;
+  g_bd_self_steamremotestorage_interface_version016 = g_bd_accessor_steamremotestorage_interface_version016 ? g_bd_accessor_steamremotestorage_interface_version016() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteAsync");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileReadAsync");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileReadAsyncComplete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetLocalFileChangeCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetLocalFileChange");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_BeginFileWriteBatch");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_EndFileWriteBatch");
   g_bd_accessor_steamuser021 = g_bd_accessor_steamuser023;
   g_bd_self_steamuser021 = g_bd_accessor_steamuser021 ? g_bd_accessor_steamuser021() : NULL;
   g_bd_flat_SteamUser021_GetHSteamUser = (BDFlatFn_SteamUser021_GetHSteamUser_t)dlsym(dylibHandle, "SteamAPI_ISteamUser_GetHSteamUser");
@@ -2243,6 +2757,27 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_BIsAppInstalled");
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_GetAppOwner");
   g_bd_flat_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId = (BDFlatFn_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId_t)dlsym(dylibHandle, "SteamAPI_ISteamApps_GetAppBuildId");
+  g_bd_accessor_steamremotestorage_interface_version012 = g_bd_accessor_steamremotestorage_interface_version005;
+  g_bd_self_steamremotestorage_interface_version012 = g_bd_accessor_steamremotestorage_interface_version012 ? g_bd_accessor_steamremotestorage_interface_version012() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
   g_bd_accessor_steammatchmakingservers003 = bd_probe_accessor(dylibHandle, log, "SteamAPI_SteamMatchmakingServers_v", "SteamMatchmakingServers", 19, 3);
   g_bd_self_steammatchmakingservers003 = g_bd_accessor_steammatchmakingservers003 ? g_bd_accessor_steammatchmakingservers003() : NULL;
   g_bd_flat_SteamMatchMakingServers003_RequestInternetServerList = (BDFlatFn_SteamMatchMakingServers003_RequestInternetServerList_t)dlsym(dylibHandle, "SteamAPI_ISteamMatchmakingServers_RequestInternetServerList");
@@ -2351,6 +2886,27 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_SteamNetworkingSockets012_SetConnectionPollGroup = (BDFlatFn_SteamNetworkingSockets012_SetConnectionPollGroup_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworkingSockets_SetConnectionPollGroup");
   g_bd_flat_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup = (BDFlatFn_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnPollGroup");
   g_bd_flat_SteamNetworkingSockets012_ResetIdentity = (BDFlatFn_SteamNetworkingSockets012_ResetIdentity_t)dlsym(dylibHandle, "SteamAPI_ISteamNetworkingSockets_ResetIdentity");
+  g_bd_accessor_steamremotestorage_interface_version008 = g_bd_accessor_steamremotestorage_interface_version005;
+  g_bd_self_steamremotestorage_interface_version008 = g_bd_accessor_steamremotestorage_interface_version008 ? g_bd_accessor_steamremotestorage_interface_version008() : NULL;
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWrite");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileRead");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileForget");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileDelete");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FileExists");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_FilePersisted");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileTimestamp");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileCount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_GetQuota");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount");
+  g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp = (BDFlatFn_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp_t)dlsym(dylibHandle, "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp");
   g_bd_accessor_steamuser020 = g_bd_accessor_steamuser023;
   g_bd_self_steamuser020 = g_bd_accessor_steamuser020 ? g_bd_accessor_steamuser020() : NULL;
   g_bd_flat_SteamUser020_GetHSteamUser = (BDFlatFn_SteamUser020_GetHSteamUser_t)dlsym(dylibHandle, "SteamAPI_ISteamUser_GetHSteamUser");
@@ -2363,7 +2919,7 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
 
 // 53-06 (D-53-13): game-originated call trace tables. Not a wire tuple,
 // so BRIDGE_DISPATCH_TABLE_HASH is unaffected.
-#define BD_CALL_COUNT 479
+#define BD_CALL_COUNT 599
 static int bd_call_index(uint16_t ordinal, uint16_t slot) {
   switch (((uint32_t)ordinal << 16) | (uint32_t)slot) {
     case (((uint32_t)BD_ORDINAL_SteamUser023 << 16) | (uint32_t)BD_SLOT_SteamUser023_GetHSteamUser): return 0;
@@ -2443,408 +2999,528 @@ static int bd_call_index(uint16_t ordinal, uint16_t slot) {
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION011 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION011_GetNumAchievements): return 74;
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION011 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION011_GetAchievementName): return 75;
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION011 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION011_ResetAllStats): return 76;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetFavoriteGameCount): return 77;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetFavoriteGame): return 78;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddFavoriteGame): return 79;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RemoveFavoriteGame): return 80;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RequestLobbyList): return 81;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListStringFilter): return 82;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListNumericalFilter): return 83;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListNearValueFilter): return 84;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListFilterSlotsAvailable): return 85;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListDistanceFilter): return 86;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListResultCountFilter): return 87;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListCompatibleMembersFilter): return 88;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyByIndex): return 89;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_CreateLobby): return 90;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_JoinLobby): return 91;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_LeaveLobby): return 92;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_InviteUserToLobby): return 93;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetNumLobbyMembers): return 94;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberByIndex): return 95;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyData): return 96;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyData): return 97;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyDataCount): return 98;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyDataByIndex): return 99;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_DeleteLobbyData): return 100;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberData): return 101;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyMemberData): return 102;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SendLobbyChatMsg): return 103;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyChatEntry): return 104;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RequestLobbyData): return 105;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyGameServer): return 106;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyGameServer): return 107;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyMemberLimit): return 108;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberLimit): return 109;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyType): return 110;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyJoinable): return 111;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyOwner): return 112;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyOwner): return 113;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLinkedLobby): return 114;
-    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_GetHSteamUser): return 115;
-    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_BLoggedOn): return 116;
-    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_GetSteamID): return 117;
-    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetPersonaName): return 118;
-    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetPersonaState): return 119;
-    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetFriendPersonaName): return 120;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSecondsSinceAppActive): return 121;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSecondsSinceComputerActive): return 122;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetConnectedUniverse): return 123;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetServerRealTime): return 124;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetIPCountry): return 125;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetCurrentBatteryPower): return 126;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetAppID): return 127;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsOverlayEnabled): return 128;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSteamUILanguage): return 129;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsSteamRunningInVR): return 130;
-    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsSteamInBigPictureMode): return 131;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribed): return 132;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsLowViolence): return 133;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsCybercafe): return 134;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsVACBanned): return 135;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetCurrentGameLanguage): return 136;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAvailableGameLanguages): return 137;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribedApp): return 138;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsDlcInstalled): return 139;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetEarliestPurchaseUnixTime): return 140;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribedFromFreeWeekend): return 141;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetDLCCount): return 142;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsAppInstalled): return 143;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAppOwner): return 144;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId): return 145;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_SendP2PPacket): return 146;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsP2PPacketAvailable): return 147;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_ReadP2PPacket): return 148;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_AcceptP2PSessionWithUser): return 149;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CloseP2PSessionWithUser): return 150;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CloseP2PChannelWithUser): return 151;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetP2PSessionState): return 152;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_AllowP2PPacketRelay): return 153;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CreateP2PConnectionSocket): return 154;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_DestroySocket): return 155;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_DestroyListenSocket): return 156;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_SendDataOnSocket): return 157;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsDataAvailableOnSocket): return 158;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_RetrieveDataFromSocket): return 159;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsDataAvailable): return 160;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_RetrieveData): return 161;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetSocketConnectionType): return 162;
-    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetMaxPacketSize): return 163;
-    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetHSteamUser): return 164;
-    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_BLoggedOn): return 165;
-    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetSteamID): return 166;
-    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetAuthSessionTicket): return 167;
-    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_CancelAuthTicket): return 168;
-    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetPersonaName): return 169;
-    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetPersonaState): return 170;
-    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetFriendPersonaName): return 171;
-    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_ActivateGameOverlayInviteDialog): return 172;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSecondsSinceAppActive): return 173;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSecondsSinceComputerActive): return 174;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetConnectedUniverse): return 175;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetServerRealTime): return 176;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetIPCountry): return 177;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetCurrentBatteryPower): return 178;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetAppID): return 179;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsOverlayEnabled): return 180;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSteamUILanguage): return 181;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsSteamRunningInVR): return 182;
-    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsSteamInBigPictureMode): return 183;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetStat_2): return 184;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetStat): return 185;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetStat_2): return 186;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetStat): return 187;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_UpdateAvgRateStat): return 188;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievement): return 189;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetAchievement): return 190;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_ClearAchievement): return 191;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementAndUnlockTime): return 192;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_StoreStats): return 193;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementDisplayAttribute): return 194;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_IndicateAchievementProgress): return 195;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetNumAchievements): return 196;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementName): return 197;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_ResetAllStats): return 198;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetStat_2): return 199;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetStat): return 200;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetStat_2): return 201;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetStat): return 202;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_UpdateAvgRateStat): return 203;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievement): return 204;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetAchievement): return 205;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ClearAchievement): return 206;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementAndUnlockTime): return 207;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_StoreStats): return 208;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementDisplayAttribute): return 209;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_IndicateAchievementProgress): return 210;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetNumAchievements): return 211;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName): return 212;
-    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats): return 213;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest): return 214;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2): return 215;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest): return 216;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest): return 217;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest): return 218;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult): return 219;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags): return 220;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag): return 221;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName): return 222;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL): return 223;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata): return 224;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren): return 225;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic): return 226;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews): return 227;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview): return 228;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags): return 229;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2): return 230;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag): return 231;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest): return 232;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag): return 233;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup): return 234;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag): return 235;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs): return 236;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags): return 237;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription): return 238;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata): return 239;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren): return 240;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews): return 241;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly): return 242;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats): return 243;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetLanguage): return 244;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse): return 245;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter): return 246;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag): return 247;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetSearchText): return 248;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays): return 249;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange): return 250;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange): return 251;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag): return 252;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest): return 253;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2): return 254;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest): return 255;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest): return 256;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest): return 257;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult): return 258;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags): return 259;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag): return 260;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName): return 261;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL): return 262;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata): return 263;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren): return 264;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic): return 265;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews): return 266;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview): return 267;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags): return 268;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2): return 269;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag): return 270;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors): return 271;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest): return 272;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag): return 273;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup): return 274;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag): return 275;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs): return 276;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags): return 277;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription): return 278;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata): return 279;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren): return 280;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews): return 281;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly): return 282;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats): return 283;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetLanguage): return 284;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse): return 285;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter): return 286;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag): return 287;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetSearchText): return 288;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays): return 289;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange): return 290;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange): return 291;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag): return 292;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest): return 293;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2): return 294;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest): return 295;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest): return 296;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest): return 297;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult): return 298;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags): return 299;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag): return 300;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName): return 301;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL): return 302;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata): return 303;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren): return 304;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic): return 305;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews): return 306;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview): return 307;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags): return 308;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2): return 309;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag): return 310;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions): return 311;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData): return 312;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors): return 313;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest): return 314;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag): return 315;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup): return 316;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag): return 317;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs): return 318;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags): return 319;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription): return 320;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata): return 321;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren): return 322;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews): return 323;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly): return 324;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats): return 325;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetLanguage): return 326;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse): return 327;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery): return 328;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter): return 329;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag): return 330;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetSearchText): return 331;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays): return 332;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange): return 333;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange): return 334;
-    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag): return 335;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceAppActive): return 336;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceComputerActive): return 337;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetConnectedUniverse): return 338;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetServerRealTime): return 339;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetIPCountry): return 340;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetCurrentBatteryPower): return 341;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetAppID): return 342;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsOverlayEnabled): return 343;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSteamUILanguage): return 344;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamRunningInVR): return 345;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamInBigPictureMode): return 346;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetHSteamUser): return 347;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_BLoggedOn): return 348;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetSteamID): return 349;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetAuthSessionTicket): return 350;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_CancelAuthTicket): return 351;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceAppActive): return 352;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceComputerActive): return 353;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetConnectedUniverse): return 354;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetServerRealTime): return 355;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetIPCountry): return 356;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetCurrentBatteryPower): return 357;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetAppID): return 358;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsOverlayEnabled): return 359;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSteamUILanguage): return 360;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsSteamRunningInVR): return 361;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribed): return 362;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsLowViolence): return 363;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsCybercafe): return 364;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsVACBanned): return 365;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetCurrentGameLanguage): return 366;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAvailableGameLanguages): return 367;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedApp): return 368;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsDlcInstalled): return 369;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetEarliestPurchaseUnixTime): return 370;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedFromFreeWeekend): return 371;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetDLCCount): return 372;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled): return 373;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner): return 374;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId): return 375;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestInternetServerList): return 376;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestLANServerList): return 377;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFriendsServerList): return 378;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFavoritesServerList): return 379;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestHistoryServerList): return 380;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestSpectatorServerList): return 381;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ReleaseRequest): return 382;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerDetails): return 383;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelQuery): return 384;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshQuery): return 385;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_IsRefreshing): return 386;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerCount): return 387;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshServer): return 388;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PingServer): return 389;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PlayerDetails): return 390;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerRules): return 391;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerFriends): return 392;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelServerQuery): return 393;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketIP): return 394;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectByIPAddress): return 395;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketP2P): return 396;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectP2P): return 397;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_AcceptConnection): return 398;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseConnection): return 399;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseListenSocket): return 400;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionUserData): return 401;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionUserData): return 402;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionName): return 403;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionName): return 404;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SendMessageToConnection): return 405;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_FlushMessagesOnConnection): return 406;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnConnection): return 407;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionInfo): return 408;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionRealTimeStatus): return 409;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetDetailedConnectionStatus): return 410;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetListenSocketAddress): return 411;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateSocketPair): return 412;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConfigureConnectionLanes): return 413;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetIdentity): return 414;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_InitAuthentication): return 415;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetAuthenticationStatus): return 416;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreatePollGroup): return 417;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_DestroyPollGroup): return 418;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionPollGroup): return 419;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnPollGroup): return 420;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ResetIdentity): return 421;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRelayNetworkStatus): return 422;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalPingLocation): return 423;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeBetweenTwoLocations): return 424;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeFromLocalHost): return 425;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ConvertPingLocationToString): return 426;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ParsePingLocationString): return 427;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_CheckPingDataUpToDate): return 428;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPingToDataCenter): return 429;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetDirectPingToPOP): return 430;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPCount): return 431;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPList): return 432;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalTimestamp): return 433;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetIPv4FakeIPType): return 434;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRealIdentityForFakeIP): return 435;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_SetConfigValue): return 436;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValue): return 437;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValueInfo): return 438;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_IterateGenericEditableConfigValues): return 439;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_SendMessageToUser): return 440;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_ReceiveMessagesOnChannel): return 441;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_AcceptSessionWithUser): return 442;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseSessionWithUser): return 443;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseChannelWithUser): return 444;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_GetSessionConnectionInfo): return 445;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketIP): return 446;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectByIPAddress): return 447;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketP2P): return 448;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectP2P): return 449;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_AcceptConnection): return 450;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseConnection): return 451;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseListenSocket): return 452;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionUserData): return 453;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionUserData): return 454;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionName): return 455;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionName): return 456;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SendMessageToConnection): return 457;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_FlushMessagesOnConnection): return 458;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnConnection): return 459;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionInfo): return 460;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionRealTimeStatus): return 461;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetDetailedConnectionStatus): return 462;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetListenSocketAddress): return 463;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateSocketPair): return 464;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConfigureConnectionLanes): return 465;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetIdentity): return 466;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_InitAuthentication): return 467;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetAuthenticationStatus): return 468;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreatePollGroup): return 469;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_DestroyPollGroup): return 470;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionPollGroup): return 471;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup): return 472;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ResetIdentity): return 473;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetHSteamUser): return 474;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_BLoggedOn): return 475;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetSteamID): return 476;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetAuthSessionTicket): return 477;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_CancelAuthTicket): return 478;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite): return 77;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead): return 78;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget): return 79;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete): return 80;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms): return 81;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists): return 82;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted): return 83;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize): return 84;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp): return 85;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms): return 86;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount): return 87;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize): return 88;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota): return 89;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount): return 90;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION005 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp): return 91;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetFavoriteGameCount): return 92;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetFavoriteGame): return 93;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddFavoriteGame): return 94;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RemoveFavoriteGame): return 95;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RequestLobbyList): return 96;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListStringFilter): return 97;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListNumericalFilter): return 98;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListNearValueFilter): return 99;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListFilterSlotsAvailable): return 100;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListDistanceFilter): return 101;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListResultCountFilter): return 102;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_AddRequestLobbyListCompatibleMembersFilter): return 103;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyByIndex): return 104;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_CreateLobby): return 105;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_JoinLobby): return 106;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_LeaveLobby): return 107;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_InviteUserToLobby): return 108;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetNumLobbyMembers): return 109;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberByIndex): return 110;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyData): return 111;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyData): return 112;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyDataCount): return 113;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyDataByIndex): return 114;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_DeleteLobbyData): return 115;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberData): return 116;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyMemberData): return 117;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SendLobbyChatMsg): return 118;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyChatEntry): return 119;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_RequestLobbyData): return 120;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyGameServer): return 121;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyGameServer): return 122;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyMemberLimit): return 123;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyMemberLimit): return 124;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyType): return 125;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyJoinable): return 126;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_GetLobbyOwner): return 127;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLobbyOwner): return 128;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMaking009 << 16) | (uint32_t)BD_SLOT_SteamMatchMaking009_SetLinkedLobby): return 129;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite): return 130;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead): return 131;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget): return 132;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete): return 133;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms): return 134;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen): return 135;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk): return 136;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose): return 137;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel): return 138;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists): return 139;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted): return 140;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize): return 141;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp): return 142;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms): return 143;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount): return 144;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize): return 145;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota): return 146;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount): return 147;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION010 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp): return 148;
+    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_GetHSteamUser): return 149;
+    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_BLoggedOn): return 150;
+    case (((uint32_t)BD_ORDINAL_SteamUser019 << 16) | (uint32_t)BD_SLOT_SteamUser019_GetSteamID): return 151;
+    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetPersonaName): return 152;
+    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetPersonaState): return 153;
+    case (((uint32_t)BD_ORDINAL_SteamFriends015 << 16) | (uint32_t)BD_SLOT_SteamFriends015_GetFriendPersonaName): return 154;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSecondsSinceAppActive): return 155;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSecondsSinceComputerActive): return 156;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetConnectedUniverse): return 157;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetServerRealTime): return 158;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetIPCountry): return 159;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetCurrentBatteryPower): return 160;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetAppID): return 161;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsOverlayEnabled): return 162;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_GetSteamUILanguage): return 163;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsSteamRunningInVR): return 164;
+    case (((uint32_t)BD_ORDINAL_SteamUtils008 << 16) | (uint32_t)BD_SLOT_SteamUtils008_IsSteamInBigPictureMode): return 165;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribed): return 166;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsLowViolence): return 167;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsCybercafe): return 168;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsVACBanned): return 169;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetCurrentGameLanguage): return 170;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAvailableGameLanguages): return 171;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribedApp): return 172;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsDlcInstalled): return 173;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetEarliestPurchaseUnixTime): return 174;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsSubscribedFromFreeWeekend): return 175;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetDLCCount): return 176;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_BIsAppInstalled): return 177;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAppOwner): return 178;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION008_GetAppBuildId): return 179;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite): return 180;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead): return 181;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync): return 182;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync): return 183;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete): return 184;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget): return 185;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete): return 186;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms): return 187;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen): return 188;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk): return 189;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose): return 190;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel): return 191;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists): return 192;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted): return 193;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize): return 194;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp): return 195;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms): return 196;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount): return 197;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize): return 198;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota): return 199;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount): return 200;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp): return 201;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_SendP2PPacket): return 202;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsP2PPacketAvailable): return 203;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_ReadP2PPacket): return 204;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_AcceptP2PSessionWithUser): return 205;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CloseP2PSessionWithUser): return 206;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CloseP2PChannelWithUser): return 207;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetP2PSessionState): return 208;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_AllowP2PPacketRelay): return 209;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_CreateP2PConnectionSocket): return 210;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_DestroySocket): return 211;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_DestroyListenSocket): return 212;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_SendDataOnSocket): return 213;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsDataAvailableOnSocket): return 214;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_RetrieveDataFromSocket): return 215;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_IsDataAvailable): return 216;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_RetrieveData): return 217;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetSocketConnectionType): return 218;
+    case (((uint32_t)BD_ORDINAL_SteamNetworking006 << 16) | (uint32_t)BD_SLOT_SteamNetworking006_GetMaxPacketSize): return 219;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite): return 220;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead): return 221;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync): return 222;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync): return 223;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete): return 224;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget): return 225;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete): return 226;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms): return 227;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen): return 228;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk): return 229;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose): return 230;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel): return 231;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists): return 232;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted): return 233;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize): return 234;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp): return 235;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms): return 236;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount): return 237;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize): return 238;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota): return 239;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount): return 240;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp): return 241;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount): return 242;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange): return 243;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch): return 244;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch): return 245;
+    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetHSteamUser): return 246;
+    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_BLoggedOn): return 247;
+    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetSteamID): return 248;
+    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_GetAuthSessionTicket): return 249;
+    case (((uint32_t)BD_ORDINAL_SteamUser021 << 16) | (uint32_t)BD_SLOT_SteamUser021_CancelAuthTicket): return 250;
+    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetPersonaName): return 251;
+    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetPersonaState): return 252;
+    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_GetFriendPersonaName): return 253;
+    case (((uint32_t)BD_ORDINAL_SteamFriends017 << 16) | (uint32_t)BD_SLOT_SteamFriends017_ActivateGameOverlayInviteDialog): return 254;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSecondsSinceAppActive): return 255;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSecondsSinceComputerActive): return 256;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetConnectedUniverse): return 257;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetServerRealTime): return 258;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetIPCountry): return 259;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetCurrentBatteryPower): return 260;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetAppID): return 261;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsOverlayEnabled): return 262;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_GetSteamUILanguage): return 263;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsSteamRunningInVR): return 264;
+    case (((uint32_t)BD_ORDINAL_SteamUtils010 << 16) | (uint32_t)BD_SLOT_SteamUtils010_IsSteamInBigPictureMode): return 265;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetStat_2): return 266;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetStat): return 267;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetStat_2): return 268;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetStat): return 269;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_UpdateAvgRateStat): return 270;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievement): return 271;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_SetAchievement): return 272;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_ClearAchievement): return 273;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementAndUnlockTime): return 274;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_StoreStats): return 275;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementDisplayAttribute): return 276;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_IndicateAchievementProgress): return 277;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetNumAchievements): return 278;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_GetAchievementName): return 279;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION012_ResetAllStats): return 280;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetStat_2): return 281;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetStat): return 282;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetStat_2): return 283;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetStat): return 284;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_UpdateAvgRateStat): return 285;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievement): return 286;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_SetAchievement): return 287;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ClearAchievement): return 288;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementAndUnlockTime): return 289;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_StoreStats): return 290;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementDisplayAttribute): return 291;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_IndicateAchievementProgress): return 292;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetNumAchievements): return 293;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName): return 294;
+    case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats): return 295;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest): return 296;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2): return 297;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest): return 298;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest): return 299;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest): return 300;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult): return 301;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags): return 302;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag): return 303;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName): return 304;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL): return 305;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata): return 306;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren): return 307;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic): return 308;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews): return 309;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview): return 310;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags): return 311;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2): return 312;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag): return 313;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest): return 314;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag): return 315;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup): return 316;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag): return 317;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs): return 318;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags): return 319;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription): return 320;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata): return 321;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren): return 322;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews): return 323;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly): return 324;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats): return 325;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetLanguage): return 326;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse): return 327;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter): return 328;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag): return 329;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetSearchText): return 330;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays): return 331;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange): return 332;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange): return 333;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag): return 334;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest): return 335;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2): return 336;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest): return 337;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest): return 338;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest): return 339;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult): return 340;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags): return 341;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag): return 342;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName): return 343;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL): return 344;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata): return 345;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren): return 346;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic): return 347;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews): return 348;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview): return 349;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags): return 350;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2): return 351;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag): return 352;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors): return 353;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest): return 354;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag): return 355;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup): return 356;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag): return 357;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs): return 358;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags): return 359;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription): return 360;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata): return 361;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren): return 362;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews): return 363;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly): return 364;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats): return 365;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetLanguage): return 366;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse): return 367;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter): return 368;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag): return 369;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetSearchText): return 370;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays): return 371;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange): return 372;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange): return 373;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag): return 374;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest): return 375;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2): return 376;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest): return 377;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest): return 378;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest): return 379;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult): return 380;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags): return 381;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag): return 382;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName): return 383;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL): return 384;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata): return 385;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren): return 386;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic): return 387;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews): return 388;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview): return 389;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags): return 390;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2): return 391;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag): return 392;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions): return 393;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData): return 394;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors): return 395;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest): return 396;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag): return 397;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup): return 398;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag): return 399;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs): return 400;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags): return 401;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription): return 402;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata): return 403;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren): return 404;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews): return 405;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly): return 406;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats): return 407;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetLanguage): return 408;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse): return 409;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery): return 410;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter): return 411;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag): return 412;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetSearchText): return 413;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays): return 414;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange): return 415;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange): return 416;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag): return 417;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceAppActive): return 418;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceComputerActive): return 419;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetConnectedUniverse): return 420;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetServerRealTime): return 421;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetIPCountry): return 422;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetCurrentBatteryPower): return 423;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetAppID): return 424;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsOverlayEnabled): return 425;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSteamUILanguage): return 426;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamRunningInVR): return 427;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamInBigPictureMode): return 428;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetHSteamUser): return 429;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_BLoggedOn): return 430;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetSteamID): return 431;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetAuthSessionTicket): return 432;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_CancelAuthTicket): return 433;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceAppActive): return 434;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceComputerActive): return 435;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetConnectedUniverse): return 436;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetServerRealTime): return 437;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetIPCountry): return 438;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetCurrentBatteryPower): return 439;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetAppID): return 440;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsOverlayEnabled): return 441;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSteamUILanguage): return 442;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsSteamRunningInVR): return 443;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribed): return 444;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsLowViolence): return 445;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsCybercafe): return 446;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsVACBanned): return 447;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetCurrentGameLanguage): return 448;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAvailableGameLanguages): return 449;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedApp): return 450;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsDlcInstalled): return 451;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetEarliestPurchaseUnixTime): return 452;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedFromFreeWeekend): return 453;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetDLCCount): return 454;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled): return 455;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner): return 456;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId): return 457;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite): return 458;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead): return 459;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget): return 460;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete): return 461;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms): return 462;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen): return 463;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk): return 464;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose): return 465;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel): return 466;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists): return 467;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted): return 468;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize): return 469;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp): return 470;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms): return 471;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount): return 472;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize): return 473;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota): return 474;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount): return 475;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION012 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp): return 476;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestInternetServerList): return 477;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestLANServerList): return 478;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFriendsServerList): return 479;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFavoritesServerList): return 480;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestHistoryServerList): return 481;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestSpectatorServerList): return 482;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ReleaseRequest): return 483;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerDetails): return 484;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelQuery): return 485;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshQuery): return 486;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_IsRefreshing): return 487;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerCount): return 488;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshServer): return 489;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PingServer): return 490;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PlayerDetails): return 491;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerRules): return 492;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerFriends): return 493;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelServerQuery): return 494;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketIP): return 495;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectByIPAddress): return 496;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketP2P): return 497;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectP2P): return 498;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_AcceptConnection): return 499;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseConnection): return 500;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseListenSocket): return 501;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionUserData): return 502;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionUserData): return 503;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionName): return 504;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionName): return 505;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SendMessageToConnection): return 506;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_FlushMessagesOnConnection): return 507;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnConnection): return 508;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionInfo): return 509;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionRealTimeStatus): return 510;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetDetailedConnectionStatus): return 511;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetListenSocketAddress): return 512;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateSocketPair): return 513;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConfigureConnectionLanes): return 514;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetIdentity): return 515;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_InitAuthentication): return 516;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetAuthenticationStatus): return 517;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreatePollGroup): return 518;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_DestroyPollGroup): return 519;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionPollGroup): return 520;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnPollGroup): return 521;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ResetIdentity): return 522;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRelayNetworkStatus): return 523;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalPingLocation): return 524;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeBetweenTwoLocations): return 525;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeFromLocalHost): return 526;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ConvertPingLocationToString): return 527;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ParsePingLocationString): return 528;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_CheckPingDataUpToDate): return 529;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPingToDataCenter): return 530;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetDirectPingToPOP): return 531;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPCount): return 532;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPList): return 533;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalTimestamp): return 534;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetIPv4FakeIPType): return 535;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRealIdentityForFakeIP): return 536;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_SetConfigValue): return 537;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValue): return 538;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValueInfo): return 539;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_IterateGenericEditableConfigValues): return 540;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_SendMessageToUser): return 541;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_ReceiveMessagesOnChannel): return 542;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_AcceptSessionWithUser): return 543;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseSessionWithUser): return 544;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseChannelWithUser): return 545;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_GetSessionConnectionInfo): return 546;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketIP): return 547;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectByIPAddress): return 548;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketP2P): return 549;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectP2P): return 550;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_AcceptConnection): return 551;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseConnection): return 552;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseListenSocket): return 553;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionUserData): return 554;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionUserData): return 555;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionName): return 556;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionName): return 557;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SendMessageToConnection): return 558;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_FlushMessagesOnConnection): return 559;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnConnection): return 560;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionInfo): return 561;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionRealTimeStatus): return 562;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetDetailedConnectionStatus): return 563;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetListenSocketAddress): return 564;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateSocketPair): return 565;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConfigureConnectionLanes): return 566;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetIdentity): return 567;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_InitAuthentication): return 568;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetAuthenticationStatus): return 569;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreatePollGroup): return 570;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_DestroyPollGroup): return 571;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionPollGroup): return 572;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup): return 573;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ResetIdentity): return 574;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite): return 575;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead): return 576;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget): return 577;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete): return 578;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms): return 579;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen): return 580;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk): return 581;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose): return 582;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel): return 583;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists): return 584;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted): return 585;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize): return 586;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp): return 587;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms): return 588;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount): return 589;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize): return 590;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota): return 591;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount): return 592;
+    case (((uint32_t)BD_ORDINAL_STEAMREMOTESTORAGE_INTERFACE_VERSION008 << 16) | (uint32_t)BD_SLOT_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp): return 593;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetHSteamUser): return 594;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_BLoggedOn): return 595;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetSteamID): return 596;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetAuthSessionTicket): return 597;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_CancelAuthTicket): return 598;
     default: return -1;
   }
 }
@@ -2927,408 +3603,528 @@ static const char *bd_call_name(int idx) {
     case 74: return "STEAMUSERSTATS_INTERFACE_VERSION011.GetNumAchievements";
     case 75: return "STEAMUSERSTATS_INTERFACE_VERSION011.GetAchievementName";
     case 76: return "STEAMUSERSTATS_INTERFACE_VERSION011.ResetAllStats";
-    case 77: return "SteamMatchMaking009.GetFavoriteGameCount";
-    case 78: return "SteamMatchMaking009.GetFavoriteGame";
-    case 79: return "SteamMatchMaking009.AddFavoriteGame";
-    case 80: return "SteamMatchMaking009.RemoveFavoriteGame";
-    case 81: return "SteamMatchMaking009.RequestLobbyList";
-    case 82: return "SteamMatchMaking009.AddRequestLobbyListStringFilter";
-    case 83: return "SteamMatchMaking009.AddRequestLobbyListNumericalFilter";
-    case 84: return "SteamMatchMaking009.AddRequestLobbyListNearValueFilter";
-    case 85: return "SteamMatchMaking009.AddRequestLobbyListFilterSlotsAvailable";
-    case 86: return "SteamMatchMaking009.AddRequestLobbyListDistanceFilter";
-    case 87: return "SteamMatchMaking009.AddRequestLobbyListResultCountFilter";
-    case 88: return "SteamMatchMaking009.AddRequestLobbyListCompatibleMembersFilter";
-    case 89: return "SteamMatchMaking009.GetLobbyByIndex";
-    case 90: return "SteamMatchMaking009.CreateLobby";
-    case 91: return "SteamMatchMaking009.JoinLobby";
-    case 92: return "SteamMatchMaking009.LeaveLobby";
-    case 93: return "SteamMatchMaking009.InviteUserToLobby";
-    case 94: return "SteamMatchMaking009.GetNumLobbyMembers";
-    case 95: return "SteamMatchMaking009.GetLobbyMemberByIndex";
-    case 96: return "SteamMatchMaking009.GetLobbyData";
-    case 97: return "SteamMatchMaking009.SetLobbyData";
-    case 98: return "SteamMatchMaking009.GetLobbyDataCount";
-    case 99: return "SteamMatchMaking009.GetLobbyDataByIndex";
-    case 100: return "SteamMatchMaking009.DeleteLobbyData";
-    case 101: return "SteamMatchMaking009.GetLobbyMemberData";
-    case 102: return "SteamMatchMaking009.SetLobbyMemberData";
-    case 103: return "SteamMatchMaking009.SendLobbyChatMsg";
-    case 104: return "SteamMatchMaking009.GetLobbyChatEntry";
-    case 105: return "SteamMatchMaking009.RequestLobbyData";
-    case 106: return "SteamMatchMaking009.SetLobbyGameServer";
-    case 107: return "SteamMatchMaking009.GetLobbyGameServer";
-    case 108: return "SteamMatchMaking009.SetLobbyMemberLimit";
-    case 109: return "SteamMatchMaking009.GetLobbyMemberLimit";
-    case 110: return "SteamMatchMaking009.SetLobbyType";
-    case 111: return "SteamMatchMaking009.SetLobbyJoinable";
-    case 112: return "SteamMatchMaking009.GetLobbyOwner";
-    case 113: return "SteamMatchMaking009.SetLobbyOwner";
-    case 114: return "SteamMatchMaking009.SetLinkedLobby";
-    case 115: return "SteamUser019.GetHSteamUser";
-    case 116: return "SteamUser019.BLoggedOn";
-    case 117: return "SteamUser019.GetSteamID";
-    case 118: return "SteamFriends015.GetPersonaName";
-    case 119: return "SteamFriends015.GetPersonaState";
-    case 120: return "SteamFriends015.GetFriendPersonaName";
-    case 121: return "SteamUtils008.GetSecondsSinceAppActive";
-    case 122: return "SteamUtils008.GetSecondsSinceComputerActive";
-    case 123: return "SteamUtils008.GetConnectedUniverse";
-    case 124: return "SteamUtils008.GetServerRealTime";
-    case 125: return "SteamUtils008.GetIPCountry";
-    case 126: return "SteamUtils008.GetCurrentBatteryPower";
-    case 127: return "SteamUtils008.GetAppID";
-    case 128: return "SteamUtils008.IsOverlayEnabled";
-    case 129: return "SteamUtils008.GetSteamUILanguage";
-    case 130: return "SteamUtils008.IsSteamRunningInVR";
-    case 131: return "SteamUtils008.IsSteamInBigPictureMode";
-    case 132: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribed";
-    case 133: return "STEAMAPPS_INTERFACE_VERSION008.BIsLowViolence";
-    case 134: return "STEAMAPPS_INTERFACE_VERSION008.BIsCybercafe";
-    case 135: return "STEAMAPPS_INTERFACE_VERSION008.BIsVACBanned";
-    case 136: return "STEAMAPPS_INTERFACE_VERSION008.GetCurrentGameLanguage";
-    case 137: return "STEAMAPPS_INTERFACE_VERSION008.GetAvailableGameLanguages";
-    case 138: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribedApp";
-    case 139: return "STEAMAPPS_INTERFACE_VERSION008.BIsDlcInstalled";
-    case 140: return "STEAMAPPS_INTERFACE_VERSION008.GetEarliestPurchaseUnixTime";
-    case 141: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribedFromFreeWeekend";
-    case 142: return "STEAMAPPS_INTERFACE_VERSION008.GetDLCCount";
-    case 143: return "STEAMAPPS_INTERFACE_VERSION008.BIsAppInstalled";
-    case 144: return "STEAMAPPS_INTERFACE_VERSION008.GetAppOwner";
-    case 145: return "STEAMAPPS_INTERFACE_VERSION008.GetAppBuildId";
-    case 146: return "SteamNetworking006.SendP2PPacket";
-    case 147: return "SteamNetworking006.IsP2PPacketAvailable";
-    case 148: return "SteamNetworking006.ReadP2PPacket";
-    case 149: return "SteamNetworking006.AcceptP2PSessionWithUser";
-    case 150: return "SteamNetworking006.CloseP2PSessionWithUser";
-    case 151: return "SteamNetworking006.CloseP2PChannelWithUser";
-    case 152: return "SteamNetworking006.GetP2PSessionState";
-    case 153: return "SteamNetworking006.AllowP2PPacketRelay";
-    case 154: return "SteamNetworking006.CreateP2PConnectionSocket";
-    case 155: return "SteamNetworking006.DestroySocket";
-    case 156: return "SteamNetworking006.DestroyListenSocket";
-    case 157: return "SteamNetworking006.SendDataOnSocket";
-    case 158: return "SteamNetworking006.IsDataAvailableOnSocket";
-    case 159: return "SteamNetworking006.RetrieveDataFromSocket";
-    case 160: return "SteamNetworking006.IsDataAvailable";
-    case 161: return "SteamNetworking006.RetrieveData";
-    case 162: return "SteamNetworking006.GetSocketConnectionType";
-    case 163: return "SteamNetworking006.GetMaxPacketSize";
-    case 164: return "SteamUser021.GetHSteamUser";
-    case 165: return "SteamUser021.BLoggedOn";
-    case 166: return "SteamUser021.GetSteamID";
-    case 167: return "SteamUser021.GetAuthSessionTicket";
-    case 168: return "SteamUser021.CancelAuthTicket";
-    case 169: return "SteamFriends017.GetPersonaName";
-    case 170: return "SteamFriends017.GetPersonaState";
-    case 171: return "SteamFriends017.GetFriendPersonaName";
-    case 172: return "SteamFriends017.ActivateGameOverlayInviteDialog";
-    case 173: return "SteamUtils010.GetSecondsSinceAppActive";
-    case 174: return "SteamUtils010.GetSecondsSinceComputerActive";
-    case 175: return "SteamUtils010.GetConnectedUniverse";
-    case 176: return "SteamUtils010.GetServerRealTime";
-    case 177: return "SteamUtils010.GetIPCountry";
-    case 178: return "SteamUtils010.GetCurrentBatteryPower";
-    case 179: return "SteamUtils010.GetAppID";
-    case 180: return "SteamUtils010.IsOverlayEnabled";
-    case 181: return "SteamUtils010.GetSteamUILanguage";
-    case 182: return "SteamUtils010.IsSteamRunningInVR";
-    case 183: return "SteamUtils010.IsSteamInBigPictureMode";
-    case 184: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetStat_2";
-    case 185: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetStat";
-    case 186: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetStat_2";
-    case 187: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetStat";
-    case 188: return "STEAMUSERSTATS_INTERFACE_VERSION012.UpdateAvgRateStat";
-    case 189: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievement";
-    case 190: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetAchievement";
-    case 191: return "STEAMUSERSTATS_INTERFACE_VERSION012.ClearAchievement";
-    case 192: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementAndUnlockTime";
-    case 193: return "STEAMUSERSTATS_INTERFACE_VERSION012.StoreStats";
-    case 194: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementDisplayAttribute";
-    case 195: return "STEAMUSERSTATS_INTERFACE_VERSION012.IndicateAchievementProgress";
-    case 196: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetNumAchievements";
-    case 197: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementName";
-    case 198: return "STEAMUSERSTATS_INTERFACE_VERSION012.ResetAllStats";
-    case 199: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetStat_2";
-    case 200: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetStat";
-    case 201: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetStat_2";
-    case 202: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetStat";
-    case 203: return "STEAMUSERSTATS_INTERFACE_VERSION013.UpdateAvgRateStat";
-    case 204: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievement";
-    case 205: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetAchievement";
-    case 206: return "STEAMUSERSTATS_INTERFACE_VERSION013.ClearAchievement";
-    case 207: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementAndUnlockTime";
-    case 208: return "STEAMUSERSTATS_INTERFACE_VERSION013.StoreStats";
-    case 209: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementDisplayAttribute";
-    case 210: return "STEAMUSERSTATS_INTERFACE_VERSION013.IndicateAchievementProgress";
-    case 211: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetNumAchievements";
-    case 212: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementName";
-    case 213: return "STEAMUSERSTATS_INTERFACE_VERSION013.ResetAllStats";
-    case 214: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUserUGCRequest";
-    case 215: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest_2";
-    case 216: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest";
-    case 217: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUGCDetailsRequest";
-    case 218: return "STEAMUGC_INTERFACE_VERSION016.SendQueryUGCRequest";
-    case 219: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCResult";
-    case 220: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumTags";
-    case 221: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTag";
-    case 222: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTagDisplayName";
-    case 223: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCPreviewURL";
-    case 224: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCMetadata";
-    case 225: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCChildren";
-    case 226: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCStatistic";
-    case 227: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumAdditionalPreviews";
-    case 228: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCAdditionalPreview";
-    case 229: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumKeyValueTags";
-    case 230: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag_2";
-    case 231: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag";
-    case 232: return "STEAMUGC_INTERFACE_VERSION016.ReleaseQueryUGCRequest";
-    case 233: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTag";
-    case 234: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTagGroup";
-    case 235: return "STEAMUGC_INTERFACE_VERSION016.AddExcludedTag";
-    case 236: return "STEAMUGC_INTERFACE_VERSION016.SetReturnOnlyIDs";
-    case 237: return "STEAMUGC_INTERFACE_VERSION016.SetReturnKeyValueTags";
-    case 238: return "STEAMUGC_INTERFACE_VERSION016.SetReturnLongDescription";
-    case 239: return "STEAMUGC_INTERFACE_VERSION016.SetReturnMetadata";
-    case 240: return "STEAMUGC_INTERFACE_VERSION016.SetReturnChildren";
-    case 241: return "STEAMUGC_INTERFACE_VERSION016.SetReturnAdditionalPreviews";
-    case 242: return "STEAMUGC_INTERFACE_VERSION016.SetReturnTotalOnly";
-    case 243: return "STEAMUGC_INTERFACE_VERSION016.SetReturnPlaytimeStats";
-    case 244: return "STEAMUGC_INTERFACE_VERSION016.SetLanguage";
-    case 245: return "STEAMUGC_INTERFACE_VERSION016.SetAllowCachedResponse";
-    case 246: return "STEAMUGC_INTERFACE_VERSION016.SetCloudFileNameFilter";
-    case 247: return "STEAMUGC_INTERFACE_VERSION016.SetMatchAnyTag";
-    case 248: return "STEAMUGC_INTERFACE_VERSION016.SetSearchText";
-    case 249: return "STEAMUGC_INTERFACE_VERSION016.SetRankedByTrendDays";
-    case 250: return "STEAMUGC_INTERFACE_VERSION016.SetTimeCreatedDateRange";
-    case 251: return "STEAMUGC_INTERFACE_VERSION016.SetTimeUpdatedDateRange";
-    case 252: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredKeyValueTag";
-    case 253: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUserUGCRequest";
-    case 254: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest_2";
-    case 255: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest";
-    case 256: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUGCDetailsRequest";
-    case 257: return "STEAMUGC_INTERFACE_VERSION017.SendQueryUGCRequest";
-    case 258: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCResult";
-    case 259: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumTags";
-    case 260: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTag";
-    case 261: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTagDisplayName";
-    case 262: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCPreviewURL";
-    case 263: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCMetadata";
-    case 264: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCChildren";
-    case 265: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCStatistic";
-    case 266: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumAdditionalPreviews";
-    case 267: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCAdditionalPreview";
-    case 268: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumKeyValueTags";
-    case 269: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag_2";
-    case 270: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag";
-    case 271: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCContentDescriptors";
-    case 272: return "STEAMUGC_INTERFACE_VERSION017.ReleaseQueryUGCRequest";
-    case 273: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTag";
-    case 274: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTagGroup";
-    case 275: return "STEAMUGC_INTERFACE_VERSION017.AddExcludedTag";
-    case 276: return "STEAMUGC_INTERFACE_VERSION017.SetReturnOnlyIDs";
-    case 277: return "STEAMUGC_INTERFACE_VERSION017.SetReturnKeyValueTags";
-    case 278: return "STEAMUGC_INTERFACE_VERSION017.SetReturnLongDescription";
-    case 279: return "STEAMUGC_INTERFACE_VERSION017.SetReturnMetadata";
-    case 280: return "STEAMUGC_INTERFACE_VERSION017.SetReturnChildren";
-    case 281: return "STEAMUGC_INTERFACE_VERSION017.SetReturnAdditionalPreviews";
-    case 282: return "STEAMUGC_INTERFACE_VERSION017.SetReturnTotalOnly";
-    case 283: return "STEAMUGC_INTERFACE_VERSION017.SetReturnPlaytimeStats";
-    case 284: return "STEAMUGC_INTERFACE_VERSION017.SetLanguage";
-    case 285: return "STEAMUGC_INTERFACE_VERSION017.SetAllowCachedResponse";
-    case 286: return "STEAMUGC_INTERFACE_VERSION017.SetCloudFileNameFilter";
-    case 287: return "STEAMUGC_INTERFACE_VERSION017.SetMatchAnyTag";
-    case 288: return "STEAMUGC_INTERFACE_VERSION017.SetSearchText";
-    case 289: return "STEAMUGC_INTERFACE_VERSION017.SetRankedByTrendDays";
-    case 290: return "STEAMUGC_INTERFACE_VERSION017.SetTimeCreatedDateRange";
-    case 291: return "STEAMUGC_INTERFACE_VERSION017.SetTimeUpdatedDateRange";
-    case 292: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredKeyValueTag";
-    case 293: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUserUGCRequest";
-    case 294: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest_2";
-    case 295: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest";
-    case 296: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUGCDetailsRequest";
-    case 297: return "STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest";
-    case 298: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCResult";
-    case 299: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumTags";
-    case 300: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTag";
-    case 301: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTagDisplayName";
-    case 302: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCPreviewURL";
-    case 303: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCMetadata";
-    case 304: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCChildren";
-    case 305: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCStatistic";
-    case 306: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumAdditionalPreviews";
-    case 307: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCAdditionalPreview";
-    case 308: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumKeyValueTags";
-    case 309: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag_2";
-    case 310: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag";
-    case 311: return "STEAMUGC_INTERFACE_VERSION020.GetNumSupportedGameVersions";
-    case 312: return "STEAMUGC_INTERFACE_VERSION020.GetSupportedGameVersionData";
-    case 313: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCContentDescriptors";
-    case 314: return "STEAMUGC_INTERFACE_VERSION020.ReleaseQueryUGCRequest";
-    case 315: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTag";
-    case 316: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTagGroup";
-    case 317: return "STEAMUGC_INTERFACE_VERSION020.AddExcludedTag";
-    case 318: return "STEAMUGC_INTERFACE_VERSION020.SetReturnOnlyIDs";
-    case 319: return "STEAMUGC_INTERFACE_VERSION020.SetReturnKeyValueTags";
-    case 320: return "STEAMUGC_INTERFACE_VERSION020.SetReturnLongDescription";
-    case 321: return "STEAMUGC_INTERFACE_VERSION020.SetReturnMetadata";
-    case 322: return "STEAMUGC_INTERFACE_VERSION020.SetReturnChildren";
-    case 323: return "STEAMUGC_INTERFACE_VERSION020.SetReturnAdditionalPreviews";
-    case 324: return "STEAMUGC_INTERFACE_VERSION020.SetReturnTotalOnly";
-    case 325: return "STEAMUGC_INTERFACE_VERSION020.SetReturnPlaytimeStats";
-    case 326: return "STEAMUGC_INTERFACE_VERSION020.SetLanguage";
-    case 327: return "STEAMUGC_INTERFACE_VERSION020.SetAllowCachedResponse";
-    case 328: return "STEAMUGC_INTERFACE_VERSION020.SetAdminQuery";
-    case 329: return "STEAMUGC_INTERFACE_VERSION020.SetCloudFileNameFilter";
-    case 330: return "STEAMUGC_INTERFACE_VERSION020.SetMatchAnyTag";
-    case 331: return "STEAMUGC_INTERFACE_VERSION020.SetSearchText";
-    case 332: return "STEAMUGC_INTERFACE_VERSION020.SetRankedByTrendDays";
-    case 333: return "STEAMUGC_INTERFACE_VERSION020.SetTimeCreatedDateRange";
-    case 334: return "STEAMUGC_INTERFACE_VERSION020.SetTimeUpdatedDateRange";
-    case 335: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredKeyValueTag";
-    case 336: return "SteamUtils009.GetSecondsSinceAppActive";
-    case 337: return "SteamUtils009.GetSecondsSinceComputerActive";
-    case 338: return "SteamUtils009.GetConnectedUniverse";
-    case 339: return "SteamUtils009.GetServerRealTime";
-    case 340: return "SteamUtils009.GetIPCountry";
-    case 341: return "SteamUtils009.GetCurrentBatteryPower";
-    case 342: return "SteamUtils009.GetAppID";
-    case 343: return "SteamUtils009.IsOverlayEnabled";
-    case 344: return "SteamUtils009.GetSteamUILanguage";
-    case 345: return "SteamUtils009.IsSteamRunningInVR";
-    case 346: return "SteamUtils009.IsSteamInBigPictureMode";
-    case 347: return "SteamUser018.GetHSteamUser";
-    case 348: return "SteamUser018.BLoggedOn";
-    case 349: return "SteamUser018.GetSteamID";
-    case 350: return "SteamUser018.GetAuthSessionTicket";
-    case 351: return "SteamUser018.CancelAuthTicket";
-    case 352: return "SteamUtils007.GetSecondsSinceAppActive";
-    case 353: return "SteamUtils007.GetSecondsSinceComputerActive";
-    case 354: return "SteamUtils007.GetConnectedUniverse";
-    case 355: return "SteamUtils007.GetServerRealTime";
-    case 356: return "SteamUtils007.GetIPCountry";
-    case 357: return "SteamUtils007.GetCurrentBatteryPower";
-    case 358: return "SteamUtils007.GetAppID";
-    case 359: return "SteamUtils007.IsOverlayEnabled";
-    case 360: return "SteamUtils007.GetSteamUILanguage";
-    case 361: return "SteamUtils007.IsSteamRunningInVR";
-    case 362: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribed";
-    case 363: return "STEAMAPPS_INTERFACE_VERSION007.BIsLowViolence";
-    case 364: return "STEAMAPPS_INTERFACE_VERSION007.BIsCybercafe";
-    case 365: return "STEAMAPPS_INTERFACE_VERSION007.BIsVACBanned";
-    case 366: return "STEAMAPPS_INTERFACE_VERSION007.GetCurrentGameLanguage";
-    case 367: return "STEAMAPPS_INTERFACE_VERSION007.GetAvailableGameLanguages";
-    case 368: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedApp";
-    case 369: return "STEAMAPPS_INTERFACE_VERSION007.BIsDlcInstalled";
-    case 370: return "STEAMAPPS_INTERFACE_VERSION007.GetEarliestPurchaseUnixTime";
-    case 371: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedFromFreeWeekend";
-    case 372: return "STEAMAPPS_INTERFACE_VERSION007.GetDLCCount";
-    case 373: return "STEAMAPPS_INTERFACE_VERSION007.BIsAppInstalled";
-    case 374: return "STEAMAPPS_INTERFACE_VERSION007.GetAppOwner";
-    case 375: return "STEAMAPPS_INTERFACE_VERSION007.GetAppBuildId";
-    case 376: return "SteamMatchMakingServers003.RequestInternetServerList";
-    case 377: return "SteamMatchMakingServers003.RequestLANServerList";
-    case 378: return "SteamMatchMakingServers003.RequestFriendsServerList";
-    case 379: return "SteamMatchMakingServers003.RequestFavoritesServerList";
-    case 380: return "SteamMatchMakingServers003.RequestHistoryServerList";
-    case 381: return "SteamMatchMakingServers003.RequestSpectatorServerList";
-    case 382: return "SteamMatchMakingServers003.ReleaseRequest";
-    case 383: return "SteamMatchMakingServers003.GetServerDetails";
-    case 384: return "SteamMatchMakingServers003.CancelQuery";
-    case 385: return "SteamMatchMakingServers003.RefreshQuery";
-    case 386: return "SteamMatchMakingServers003.IsRefreshing";
-    case 387: return "SteamMatchMakingServers003.GetServerCount";
-    case 388: return "SteamMatchMakingServers003.RefreshServer";
-    case 389: return "SteamMatchMakingServers003.PingServer";
-    case 390: return "SteamMatchMakingServers003.PlayerDetails";
-    case 391: return "SteamMatchMakingServers003.ServerRules";
-    case 392: return "SteamMatchMakingServers003.ServerFriends";
-    case 393: return "SteamMatchMakingServers003.CancelServerQuery";
-    case 394: return "SteamNetworkingSockets013.CreateListenSocketIP";
-    case 395: return "SteamNetworkingSockets013.ConnectByIPAddress";
-    case 396: return "SteamNetworkingSockets013.CreateListenSocketP2P";
-    case 397: return "SteamNetworkingSockets013.ConnectP2P";
-    case 398: return "SteamNetworkingSockets013.AcceptConnection";
-    case 399: return "SteamNetworkingSockets013.CloseConnection";
-    case 400: return "SteamNetworkingSockets013.CloseListenSocket";
-    case 401: return "SteamNetworkingSockets013.SetConnectionUserData";
-    case 402: return "SteamNetworkingSockets013.GetConnectionUserData";
-    case 403: return "SteamNetworkingSockets013.SetConnectionName";
-    case 404: return "SteamNetworkingSockets013.GetConnectionName";
-    case 405: return "SteamNetworkingSockets013.SendMessageToConnection";
-    case 406: return "SteamNetworkingSockets013.FlushMessagesOnConnection";
-    case 407: return "SteamNetworkingSockets013.ReceiveMessagesOnConnection";
-    case 408: return "SteamNetworkingSockets013.GetConnectionInfo";
-    case 409: return "SteamNetworkingSockets013.GetConnectionRealTimeStatus";
-    case 410: return "SteamNetworkingSockets013.GetDetailedConnectionStatus";
-    case 411: return "SteamNetworkingSockets013.GetListenSocketAddress";
-    case 412: return "SteamNetworkingSockets013.CreateSocketPair";
-    case 413: return "SteamNetworkingSockets013.ConfigureConnectionLanes";
-    case 414: return "SteamNetworkingSockets013.GetIdentity";
-    case 415: return "SteamNetworkingSockets013.InitAuthentication";
-    case 416: return "SteamNetworkingSockets013.GetAuthenticationStatus";
-    case 417: return "SteamNetworkingSockets013.CreatePollGroup";
-    case 418: return "SteamNetworkingSockets013.DestroyPollGroup";
-    case 419: return "SteamNetworkingSockets013.SetConnectionPollGroup";
-    case 420: return "SteamNetworkingSockets013.ReceiveMessagesOnPollGroup";
-    case 421: return "SteamNetworkingSockets013.ResetIdentity";
-    case 422: return "SteamNetworkingUtils004.GetRelayNetworkStatus";
-    case 423: return "SteamNetworkingUtils004.GetLocalPingLocation";
-    case 424: return "SteamNetworkingUtils004.EstimatePingTimeBetweenTwoLocations";
-    case 425: return "SteamNetworkingUtils004.EstimatePingTimeFromLocalHost";
-    case 426: return "SteamNetworkingUtils004.ConvertPingLocationToString";
-    case 427: return "SteamNetworkingUtils004.ParsePingLocationString";
-    case 428: return "SteamNetworkingUtils004.CheckPingDataUpToDate";
-    case 429: return "SteamNetworkingUtils004.GetPingToDataCenter";
-    case 430: return "SteamNetworkingUtils004.GetDirectPingToPOP";
-    case 431: return "SteamNetworkingUtils004.GetPOPCount";
-    case 432: return "SteamNetworkingUtils004.GetPOPList";
-    case 433: return "SteamNetworkingUtils004.GetLocalTimestamp";
-    case 434: return "SteamNetworkingUtils004.GetIPv4FakeIPType";
-    case 435: return "SteamNetworkingUtils004.GetRealIdentityForFakeIP";
-    case 436: return "SteamNetworkingUtils004.SetConfigValue";
-    case 437: return "SteamNetworkingUtils004.GetConfigValue";
-    case 438: return "SteamNetworkingUtils004.GetConfigValueInfo";
-    case 439: return "SteamNetworkingUtils004.IterateGenericEditableConfigValues";
-    case 440: return "SteamNetworkingMessages002.SendMessageToUser";
-    case 441: return "SteamNetworkingMessages002.ReceiveMessagesOnChannel";
-    case 442: return "SteamNetworkingMessages002.AcceptSessionWithUser";
-    case 443: return "SteamNetworkingMessages002.CloseSessionWithUser";
-    case 444: return "SteamNetworkingMessages002.CloseChannelWithUser";
-    case 445: return "SteamNetworkingMessages002.GetSessionConnectionInfo";
-    case 446: return "SteamNetworkingSockets012.CreateListenSocketIP";
-    case 447: return "SteamNetworkingSockets012.ConnectByIPAddress";
-    case 448: return "SteamNetworkingSockets012.CreateListenSocketP2P";
-    case 449: return "SteamNetworkingSockets012.ConnectP2P";
-    case 450: return "SteamNetworkingSockets012.AcceptConnection";
-    case 451: return "SteamNetworkingSockets012.CloseConnection";
-    case 452: return "SteamNetworkingSockets012.CloseListenSocket";
-    case 453: return "SteamNetworkingSockets012.SetConnectionUserData";
-    case 454: return "SteamNetworkingSockets012.GetConnectionUserData";
-    case 455: return "SteamNetworkingSockets012.SetConnectionName";
-    case 456: return "SteamNetworkingSockets012.GetConnectionName";
-    case 457: return "SteamNetworkingSockets012.SendMessageToConnection";
-    case 458: return "SteamNetworkingSockets012.FlushMessagesOnConnection";
-    case 459: return "SteamNetworkingSockets012.ReceiveMessagesOnConnection";
-    case 460: return "SteamNetworkingSockets012.GetConnectionInfo";
-    case 461: return "SteamNetworkingSockets012.GetConnectionRealTimeStatus";
-    case 462: return "SteamNetworkingSockets012.GetDetailedConnectionStatus";
-    case 463: return "SteamNetworkingSockets012.GetListenSocketAddress";
-    case 464: return "SteamNetworkingSockets012.CreateSocketPair";
-    case 465: return "SteamNetworkingSockets012.ConfigureConnectionLanes";
-    case 466: return "SteamNetworkingSockets012.GetIdentity";
-    case 467: return "SteamNetworkingSockets012.InitAuthentication";
-    case 468: return "SteamNetworkingSockets012.GetAuthenticationStatus";
-    case 469: return "SteamNetworkingSockets012.CreatePollGroup";
-    case 470: return "SteamNetworkingSockets012.DestroyPollGroup";
-    case 471: return "SteamNetworkingSockets012.SetConnectionPollGroup";
-    case 472: return "SteamNetworkingSockets012.ReceiveMessagesOnPollGroup";
-    case 473: return "SteamNetworkingSockets012.ResetIdentity";
-    case 474: return "SteamUser020.GetHSteamUser";
-    case 475: return "SteamUser020.BLoggedOn";
-    case 476: return "SteamUser020.GetSteamID";
-    case 477: return "SteamUser020.GetAuthSessionTicket";
-    case 478: return "SteamUser020.CancelAuthTicket";
+    case 77: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileWrite";
+    case 78: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileRead";
+    case 79: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileForget";
+    case 80: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileDelete";
+    case 81: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.SetSyncPlatforms";
+    case 82: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileExists";
+    case 83: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.FilePersisted";
+    case 84: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileSize";
+    case 85: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileTimestamp";
+    case 86: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetSyncPlatforms";
+    case 87: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileCount";
+    case 88: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileNameAndSize";
+    case 89: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetQuota";
+    case 90: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.IsCloudEnabledForAccount";
+    case 91: return "STEAMREMOTESTORAGE_INTERFACE_VERSION005.IsCloudEnabledForApp";
+    case 92: return "SteamMatchMaking009.GetFavoriteGameCount";
+    case 93: return "SteamMatchMaking009.GetFavoriteGame";
+    case 94: return "SteamMatchMaking009.AddFavoriteGame";
+    case 95: return "SteamMatchMaking009.RemoveFavoriteGame";
+    case 96: return "SteamMatchMaking009.RequestLobbyList";
+    case 97: return "SteamMatchMaking009.AddRequestLobbyListStringFilter";
+    case 98: return "SteamMatchMaking009.AddRequestLobbyListNumericalFilter";
+    case 99: return "SteamMatchMaking009.AddRequestLobbyListNearValueFilter";
+    case 100: return "SteamMatchMaking009.AddRequestLobbyListFilterSlotsAvailable";
+    case 101: return "SteamMatchMaking009.AddRequestLobbyListDistanceFilter";
+    case 102: return "SteamMatchMaking009.AddRequestLobbyListResultCountFilter";
+    case 103: return "SteamMatchMaking009.AddRequestLobbyListCompatibleMembersFilter";
+    case 104: return "SteamMatchMaking009.GetLobbyByIndex";
+    case 105: return "SteamMatchMaking009.CreateLobby";
+    case 106: return "SteamMatchMaking009.JoinLobby";
+    case 107: return "SteamMatchMaking009.LeaveLobby";
+    case 108: return "SteamMatchMaking009.InviteUserToLobby";
+    case 109: return "SteamMatchMaking009.GetNumLobbyMembers";
+    case 110: return "SteamMatchMaking009.GetLobbyMemberByIndex";
+    case 111: return "SteamMatchMaking009.GetLobbyData";
+    case 112: return "SteamMatchMaking009.SetLobbyData";
+    case 113: return "SteamMatchMaking009.GetLobbyDataCount";
+    case 114: return "SteamMatchMaking009.GetLobbyDataByIndex";
+    case 115: return "SteamMatchMaking009.DeleteLobbyData";
+    case 116: return "SteamMatchMaking009.GetLobbyMemberData";
+    case 117: return "SteamMatchMaking009.SetLobbyMemberData";
+    case 118: return "SteamMatchMaking009.SendLobbyChatMsg";
+    case 119: return "SteamMatchMaking009.GetLobbyChatEntry";
+    case 120: return "SteamMatchMaking009.RequestLobbyData";
+    case 121: return "SteamMatchMaking009.SetLobbyGameServer";
+    case 122: return "SteamMatchMaking009.GetLobbyGameServer";
+    case 123: return "SteamMatchMaking009.SetLobbyMemberLimit";
+    case 124: return "SteamMatchMaking009.GetLobbyMemberLimit";
+    case 125: return "SteamMatchMaking009.SetLobbyType";
+    case 126: return "SteamMatchMaking009.SetLobbyJoinable";
+    case 127: return "SteamMatchMaking009.GetLobbyOwner";
+    case 128: return "SteamMatchMaking009.SetLobbyOwner";
+    case 129: return "SteamMatchMaking009.SetLinkedLobby";
+    case 130: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWrite";
+    case 131: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileRead";
+    case 132: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileForget";
+    case 133: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileDelete";
+    case 134: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.SetSyncPlatforms";
+    case 135: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamOpen";
+    case 136: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamWriteChunk";
+    case 137: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamClose";
+    case 138: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamCancel";
+    case 139: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileExists";
+    case 140: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.FilePersisted";
+    case 141: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileSize";
+    case 142: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileTimestamp";
+    case 143: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetSyncPlatforms";
+    case 144: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileCount";
+    case 145: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileNameAndSize";
+    case 146: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetQuota";
+    case 147: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.IsCloudEnabledForAccount";
+    case 148: return "STEAMREMOTESTORAGE_INTERFACE_VERSION010.IsCloudEnabledForApp";
+    case 149: return "SteamUser019.GetHSteamUser";
+    case 150: return "SteamUser019.BLoggedOn";
+    case 151: return "SteamUser019.GetSteamID";
+    case 152: return "SteamFriends015.GetPersonaName";
+    case 153: return "SteamFriends015.GetPersonaState";
+    case 154: return "SteamFriends015.GetFriendPersonaName";
+    case 155: return "SteamUtils008.GetSecondsSinceAppActive";
+    case 156: return "SteamUtils008.GetSecondsSinceComputerActive";
+    case 157: return "SteamUtils008.GetConnectedUniverse";
+    case 158: return "SteamUtils008.GetServerRealTime";
+    case 159: return "SteamUtils008.GetIPCountry";
+    case 160: return "SteamUtils008.GetCurrentBatteryPower";
+    case 161: return "SteamUtils008.GetAppID";
+    case 162: return "SteamUtils008.IsOverlayEnabled";
+    case 163: return "SteamUtils008.GetSteamUILanguage";
+    case 164: return "SteamUtils008.IsSteamRunningInVR";
+    case 165: return "SteamUtils008.IsSteamInBigPictureMode";
+    case 166: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribed";
+    case 167: return "STEAMAPPS_INTERFACE_VERSION008.BIsLowViolence";
+    case 168: return "STEAMAPPS_INTERFACE_VERSION008.BIsCybercafe";
+    case 169: return "STEAMAPPS_INTERFACE_VERSION008.BIsVACBanned";
+    case 170: return "STEAMAPPS_INTERFACE_VERSION008.GetCurrentGameLanguage";
+    case 171: return "STEAMAPPS_INTERFACE_VERSION008.GetAvailableGameLanguages";
+    case 172: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribedApp";
+    case 173: return "STEAMAPPS_INTERFACE_VERSION008.BIsDlcInstalled";
+    case 174: return "STEAMAPPS_INTERFACE_VERSION008.GetEarliestPurchaseUnixTime";
+    case 175: return "STEAMAPPS_INTERFACE_VERSION008.BIsSubscribedFromFreeWeekend";
+    case 176: return "STEAMAPPS_INTERFACE_VERSION008.GetDLCCount";
+    case 177: return "STEAMAPPS_INTERFACE_VERSION008.BIsAppInstalled";
+    case 178: return "STEAMAPPS_INTERFACE_VERSION008.GetAppOwner";
+    case 179: return "STEAMAPPS_INTERFACE_VERSION008.GetAppBuildId";
+    case 180: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWrite";
+    case 181: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileRead";
+    case 182: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteAsync";
+    case 183: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileReadAsync";
+    case 184: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileReadAsyncComplete";
+    case 185: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileForget";
+    case 186: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileDelete";
+    case 187: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.SetSyncPlatforms";
+    case 188: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamOpen";
+    case 189: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamWriteChunk";
+    case 190: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamClose";
+    case 191: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamCancel";
+    case 192: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileExists";
+    case 193: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.FilePersisted";
+    case 194: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileSize";
+    case 195: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileTimestamp";
+    case 196: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetSyncPlatforms";
+    case 197: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileCount";
+    case 198: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileNameAndSize";
+    case 199: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetQuota";
+    case 200: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.IsCloudEnabledForAccount";
+    case 201: return "STEAMREMOTESTORAGE_INTERFACE_VERSION013.IsCloudEnabledForApp";
+    case 202: return "SteamNetworking006.SendP2PPacket";
+    case 203: return "SteamNetworking006.IsP2PPacketAvailable";
+    case 204: return "SteamNetworking006.ReadP2PPacket";
+    case 205: return "SteamNetworking006.AcceptP2PSessionWithUser";
+    case 206: return "SteamNetworking006.CloseP2PSessionWithUser";
+    case 207: return "SteamNetworking006.CloseP2PChannelWithUser";
+    case 208: return "SteamNetworking006.GetP2PSessionState";
+    case 209: return "SteamNetworking006.AllowP2PPacketRelay";
+    case 210: return "SteamNetworking006.CreateP2PConnectionSocket";
+    case 211: return "SteamNetworking006.DestroySocket";
+    case 212: return "SteamNetworking006.DestroyListenSocket";
+    case 213: return "SteamNetworking006.SendDataOnSocket";
+    case 214: return "SteamNetworking006.IsDataAvailableOnSocket";
+    case 215: return "SteamNetworking006.RetrieveDataFromSocket";
+    case 216: return "SteamNetworking006.IsDataAvailable";
+    case 217: return "SteamNetworking006.RetrieveData";
+    case 218: return "SteamNetworking006.GetSocketConnectionType";
+    case 219: return "SteamNetworking006.GetMaxPacketSize";
+    case 220: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWrite";
+    case 221: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileRead";
+    case 222: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteAsync";
+    case 223: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileReadAsync";
+    case 224: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileReadAsyncComplete";
+    case 225: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileForget";
+    case 226: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileDelete";
+    case 227: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.SetSyncPlatforms";
+    case 228: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamOpen";
+    case 229: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamWriteChunk";
+    case 230: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamClose";
+    case 231: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamCancel";
+    case 232: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileExists";
+    case 233: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.FilePersisted";
+    case 234: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileSize";
+    case 235: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileTimestamp";
+    case 236: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetSyncPlatforms";
+    case 237: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileCount";
+    case 238: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileNameAndSize";
+    case 239: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetQuota";
+    case 240: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.IsCloudEnabledForAccount";
+    case 241: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.IsCloudEnabledForApp";
+    case 242: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetLocalFileChangeCount";
+    case 243: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetLocalFileChange";
+    case 244: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.BeginFileWriteBatch";
+    case 245: return "STEAMREMOTESTORAGE_INTERFACE_VERSION016.EndFileWriteBatch";
+    case 246: return "SteamUser021.GetHSteamUser";
+    case 247: return "SteamUser021.BLoggedOn";
+    case 248: return "SteamUser021.GetSteamID";
+    case 249: return "SteamUser021.GetAuthSessionTicket";
+    case 250: return "SteamUser021.CancelAuthTicket";
+    case 251: return "SteamFriends017.GetPersonaName";
+    case 252: return "SteamFriends017.GetPersonaState";
+    case 253: return "SteamFriends017.GetFriendPersonaName";
+    case 254: return "SteamFriends017.ActivateGameOverlayInviteDialog";
+    case 255: return "SteamUtils010.GetSecondsSinceAppActive";
+    case 256: return "SteamUtils010.GetSecondsSinceComputerActive";
+    case 257: return "SteamUtils010.GetConnectedUniverse";
+    case 258: return "SteamUtils010.GetServerRealTime";
+    case 259: return "SteamUtils010.GetIPCountry";
+    case 260: return "SteamUtils010.GetCurrentBatteryPower";
+    case 261: return "SteamUtils010.GetAppID";
+    case 262: return "SteamUtils010.IsOverlayEnabled";
+    case 263: return "SteamUtils010.GetSteamUILanguage";
+    case 264: return "SteamUtils010.IsSteamRunningInVR";
+    case 265: return "SteamUtils010.IsSteamInBigPictureMode";
+    case 266: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetStat_2";
+    case 267: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetStat";
+    case 268: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetStat_2";
+    case 269: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetStat";
+    case 270: return "STEAMUSERSTATS_INTERFACE_VERSION012.UpdateAvgRateStat";
+    case 271: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievement";
+    case 272: return "STEAMUSERSTATS_INTERFACE_VERSION012.SetAchievement";
+    case 273: return "STEAMUSERSTATS_INTERFACE_VERSION012.ClearAchievement";
+    case 274: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementAndUnlockTime";
+    case 275: return "STEAMUSERSTATS_INTERFACE_VERSION012.StoreStats";
+    case 276: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementDisplayAttribute";
+    case 277: return "STEAMUSERSTATS_INTERFACE_VERSION012.IndicateAchievementProgress";
+    case 278: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetNumAchievements";
+    case 279: return "STEAMUSERSTATS_INTERFACE_VERSION012.GetAchievementName";
+    case 280: return "STEAMUSERSTATS_INTERFACE_VERSION012.ResetAllStats";
+    case 281: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetStat_2";
+    case 282: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetStat";
+    case 283: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetStat_2";
+    case 284: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetStat";
+    case 285: return "STEAMUSERSTATS_INTERFACE_VERSION013.UpdateAvgRateStat";
+    case 286: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievement";
+    case 287: return "STEAMUSERSTATS_INTERFACE_VERSION013.SetAchievement";
+    case 288: return "STEAMUSERSTATS_INTERFACE_VERSION013.ClearAchievement";
+    case 289: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementAndUnlockTime";
+    case 290: return "STEAMUSERSTATS_INTERFACE_VERSION013.StoreStats";
+    case 291: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementDisplayAttribute";
+    case 292: return "STEAMUSERSTATS_INTERFACE_VERSION013.IndicateAchievementProgress";
+    case 293: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetNumAchievements";
+    case 294: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementName";
+    case 295: return "STEAMUSERSTATS_INTERFACE_VERSION013.ResetAllStats";
+    case 296: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUserUGCRequest";
+    case 297: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest_2";
+    case 298: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest";
+    case 299: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUGCDetailsRequest";
+    case 300: return "STEAMUGC_INTERFACE_VERSION016.SendQueryUGCRequest";
+    case 301: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCResult";
+    case 302: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumTags";
+    case 303: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTag";
+    case 304: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTagDisplayName";
+    case 305: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCPreviewURL";
+    case 306: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCMetadata";
+    case 307: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCChildren";
+    case 308: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCStatistic";
+    case 309: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumAdditionalPreviews";
+    case 310: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCAdditionalPreview";
+    case 311: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumKeyValueTags";
+    case 312: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag_2";
+    case 313: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag";
+    case 314: return "STEAMUGC_INTERFACE_VERSION016.ReleaseQueryUGCRequest";
+    case 315: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTag";
+    case 316: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTagGroup";
+    case 317: return "STEAMUGC_INTERFACE_VERSION016.AddExcludedTag";
+    case 318: return "STEAMUGC_INTERFACE_VERSION016.SetReturnOnlyIDs";
+    case 319: return "STEAMUGC_INTERFACE_VERSION016.SetReturnKeyValueTags";
+    case 320: return "STEAMUGC_INTERFACE_VERSION016.SetReturnLongDescription";
+    case 321: return "STEAMUGC_INTERFACE_VERSION016.SetReturnMetadata";
+    case 322: return "STEAMUGC_INTERFACE_VERSION016.SetReturnChildren";
+    case 323: return "STEAMUGC_INTERFACE_VERSION016.SetReturnAdditionalPreviews";
+    case 324: return "STEAMUGC_INTERFACE_VERSION016.SetReturnTotalOnly";
+    case 325: return "STEAMUGC_INTERFACE_VERSION016.SetReturnPlaytimeStats";
+    case 326: return "STEAMUGC_INTERFACE_VERSION016.SetLanguage";
+    case 327: return "STEAMUGC_INTERFACE_VERSION016.SetAllowCachedResponse";
+    case 328: return "STEAMUGC_INTERFACE_VERSION016.SetCloudFileNameFilter";
+    case 329: return "STEAMUGC_INTERFACE_VERSION016.SetMatchAnyTag";
+    case 330: return "STEAMUGC_INTERFACE_VERSION016.SetSearchText";
+    case 331: return "STEAMUGC_INTERFACE_VERSION016.SetRankedByTrendDays";
+    case 332: return "STEAMUGC_INTERFACE_VERSION016.SetTimeCreatedDateRange";
+    case 333: return "STEAMUGC_INTERFACE_VERSION016.SetTimeUpdatedDateRange";
+    case 334: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredKeyValueTag";
+    case 335: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUserUGCRequest";
+    case 336: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest_2";
+    case 337: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest";
+    case 338: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUGCDetailsRequest";
+    case 339: return "STEAMUGC_INTERFACE_VERSION017.SendQueryUGCRequest";
+    case 340: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCResult";
+    case 341: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumTags";
+    case 342: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTag";
+    case 343: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTagDisplayName";
+    case 344: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCPreviewURL";
+    case 345: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCMetadata";
+    case 346: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCChildren";
+    case 347: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCStatistic";
+    case 348: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumAdditionalPreviews";
+    case 349: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCAdditionalPreview";
+    case 350: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumKeyValueTags";
+    case 351: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag_2";
+    case 352: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag";
+    case 353: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCContentDescriptors";
+    case 354: return "STEAMUGC_INTERFACE_VERSION017.ReleaseQueryUGCRequest";
+    case 355: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTag";
+    case 356: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTagGroup";
+    case 357: return "STEAMUGC_INTERFACE_VERSION017.AddExcludedTag";
+    case 358: return "STEAMUGC_INTERFACE_VERSION017.SetReturnOnlyIDs";
+    case 359: return "STEAMUGC_INTERFACE_VERSION017.SetReturnKeyValueTags";
+    case 360: return "STEAMUGC_INTERFACE_VERSION017.SetReturnLongDescription";
+    case 361: return "STEAMUGC_INTERFACE_VERSION017.SetReturnMetadata";
+    case 362: return "STEAMUGC_INTERFACE_VERSION017.SetReturnChildren";
+    case 363: return "STEAMUGC_INTERFACE_VERSION017.SetReturnAdditionalPreviews";
+    case 364: return "STEAMUGC_INTERFACE_VERSION017.SetReturnTotalOnly";
+    case 365: return "STEAMUGC_INTERFACE_VERSION017.SetReturnPlaytimeStats";
+    case 366: return "STEAMUGC_INTERFACE_VERSION017.SetLanguage";
+    case 367: return "STEAMUGC_INTERFACE_VERSION017.SetAllowCachedResponse";
+    case 368: return "STEAMUGC_INTERFACE_VERSION017.SetCloudFileNameFilter";
+    case 369: return "STEAMUGC_INTERFACE_VERSION017.SetMatchAnyTag";
+    case 370: return "STEAMUGC_INTERFACE_VERSION017.SetSearchText";
+    case 371: return "STEAMUGC_INTERFACE_VERSION017.SetRankedByTrendDays";
+    case 372: return "STEAMUGC_INTERFACE_VERSION017.SetTimeCreatedDateRange";
+    case 373: return "STEAMUGC_INTERFACE_VERSION017.SetTimeUpdatedDateRange";
+    case 374: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredKeyValueTag";
+    case 375: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUserUGCRequest";
+    case 376: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest_2";
+    case 377: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest";
+    case 378: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUGCDetailsRequest";
+    case 379: return "STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest";
+    case 380: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCResult";
+    case 381: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumTags";
+    case 382: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTag";
+    case 383: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTagDisplayName";
+    case 384: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCPreviewURL";
+    case 385: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCMetadata";
+    case 386: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCChildren";
+    case 387: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCStatistic";
+    case 388: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumAdditionalPreviews";
+    case 389: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCAdditionalPreview";
+    case 390: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumKeyValueTags";
+    case 391: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag_2";
+    case 392: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag";
+    case 393: return "STEAMUGC_INTERFACE_VERSION020.GetNumSupportedGameVersions";
+    case 394: return "STEAMUGC_INTERFACE_VERSION020.GetSupportedGameVersionData";
+    case 395: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCContentDescriptors";
+    case 396: return "STEAMUGC_INTERFACE_VERSION020.ReleaseQueryUGCRequest";
+    case 397: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTag";
+    case 398: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTagGroup";
+    case 399: return "STEAMUGC_INTERFACE_VERSION020.AddExcludedTag";
+    case 400: return "STEAMUGC_INTERFACE_VERSION020.SetReturnOnlyIDs";
+    case 401: return "STEAMUGC_INTERFACE_VERSION020.SetReturnKeyValueTags";
+    case 402: return "STEAMUGC_INTERFACE_VERSION020.SetReturnLongDescription";
+    case 403: return "STEAMUGC_INTERFACE_VERSION020.SetReturnMetadata";
+    case 404: return "STEAMUGC_INTERFACE_VERSION020.SetReturnChildren";
+    case 405: return "STEAMUGC_INTERFACE_VERSION020.SetReturnAdditionalPreviews";
+    case 406: return "STEAMUGC_INTERFACE_VERSION020.SetReturnTotalOnly";
+    case 407: return "STEAMUGC_INTERFACE_VERSION020.SetReturnPlaytimeStats";
+    case 408: return "STEAMUGC_INTERFACE_VERSION020.SetLanguage";
+    case 409: return "STEAMUGC_INTERFACE_VERSION020.SetAllowCachedResponse";
+    case 410: return "STEAMUGC_INTERFACE_VERSION020.SetAdminQuery";
+    case 411: return "STEAMUGC_INTERFACE_VERSION020.SetCloudFileNameFilter";
+    case 412: return "STEAMUGC_INTERFACE_VERSION020.SetMatchAnyTag";
+    case 413: return "STEAMUGC_INTERFACE_VERSION020.SetSearchText";
+    case 414: return "STEAMUGC_INTERFACE_VERSION020.SetRankedByTrendDays";
+    case 415: return "STEAMUGC_INTERFACE_VERSION020.SetTimeCreatedDateRange";
+    case 416: return "STEAMUGC_INTERFACE_VERSION020.SetTimeUpdatedDateRange";
+    case 417: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredKeyValueTag";
+    case 418: return "SteamUtils009.GetSecondsSinceAppActive";
+    case 419: return "SteamUtils009.GetSecondsSinceComputerActive";
+    case 420: return "SteamUtils009.GetConnectedUniverse";
+    case 421: return "SteamUtils009.GetServerRealTime";
+    case 422: return "SteamUtils009.GetIPCountry";
+    case 423: return "SteamUtils009.GetCurrentBatteryPower";
+    case 424: return "SteamUtils009.GetAppID";
+    case 425: return "SteamUtils009.IsOverlayEnabled";
+    case 426: return "SteamUtils009.GetSteamUILanguage";
+    case 427: return "SteamUtils009.IsSteamRunningInVR";
+    case 428: return "SteamUtils009.IsSteamInBigPictureMode";
+    case 429: return "SteamUser018.GetHSteamUser";
+    case 430: return "SteamUser018.BLoggedOn";
+    case 431: return "SteamUser018.GetSteamID";
+    case 432: return "SteamUser018.GetAuthSessionTicket";
+    case 433: return "SteamUser018.CancelAuthTicket";
+    case 434: return "SteamUtils007.GetSecondsSinceAppActive";
+    case 435: return "SteamUtils007.GetSecondsSinceComputerActive";
+    case 436: return "SteamUtils007.GetConnectedUniverse";
+    case 437: return "SteamUtils007.GetServerRealTime";
+    case 438: return "SteamUtils007.GetIPCountry";
+    case 439: return "SteamUtils007.GetCurrentBatteryPower";
+    case 440: return "SteamUtils007.GetAppID";
+    case 441: return "SteamUtils007.IsOverlayEnabled";
+    case 442: return "SteamUtils007.GetSteamUILanguage";
+    case 443: return "SteamUtils007.IsSteamRunningInVR";
+    case 444: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribed";
+    case 445: return "STEAMAPPS_INTERFACE_VERSION007.BIsLowViolence";
+    case 446: return "STEAMAPPS_INTERFACE_VERSION007.BIsCybercafe";
+    case 447: return "STEAMAPPS_INTERFACE_VERSION007.BIsVACBanned";
+    case 448: return "STEAMAPPS_INTERFACE_VERSION007.GetCurrentGameLanguage";
+    case 449: return "STEAMAPPS_INTERFACE_VERSION007.GetAvailableGameLanguages";
+    case 450: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedApp";
+    case 451: return "STEAMAPPS_INTERFACE_VERSION007.BIsDlcInstalled";
+    case 452: return "STEAMAPPS_INTERFACE_VERSION007.GetEarliestPurchaseUnixTime";
+    case 453: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedFromFreeWeekend";
+    case 454: return "STEAMAPPS_INTERFACE_VERSION007.GetDLCCount";
+    case 455: return "STEAMAPPS_INTERFACE_VERSION007.BIsAppInstalled";
+    case 456: return "STEAMAPPS_INTERFACE_VERSION007.GetAppOwner";
+    case 457: return "STEAMAPPS_INTERFACE_VERSION007.GetAppBuildId";
+    case 458: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWrite";
+    case 459: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileRead";
+    case 460: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileForget";
+    case 461: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileDelete";
+    case 462: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.SetSyncPlatforms";
+    case 463: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamOpen";
+    case 464: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamWriteChunk";
+    case 465: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamClose";
+    case 466: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamCancel";
+    case 467: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileExists";
+    case 468: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.FilePersisted";
+    case 469: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileSize";
+    case 470: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileTimestamp";
+    case 471: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetSyncPlatforms";
+    case 472: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileCount";
+    case 473: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileNameAndSize";
+    case 474: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetQuota";
+    case 475: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.IsCloudEnabledForAccount";
+    case 476: return "STEAMREMOTESTORAGE_INTERFACE_VERSION012.IsCloudEnabledForApp";
+    case 477: return "SteamMatchMakingServers003.RequestInternetServerList";
+    case 478: return "SteamMatchMakingServers003.RequestLANServerList";
+    case 479: return "SteamMatchMakingServers003.RequestFriendsServerList";
+    case 480: return "SteamMatchMakingServers003.RequestFavoritesServerList";
+    case 481: return "SteamMatchMakingServers003.RequestHistoryServerList";
+    case 482: return "SteamMatchMakingServers003.RequestSpectatorServerList";
+    case 483: return "SteamMatchMakingServers003.ReleaseRequest";
+    case 484: return "SteamMatchMakingServers003.GetServerDetails";
+    case 485: return "SteamMatchMakingServers003.CancelQuery";
+    case 486: return "SteamMatchMakingServers003.RefreshQuery";
+    case 487: return "SteamMatchMakingServers003.IsRefreshing";
+    case 488: return "SteamMatchMakingServers003.GetServerCount";
+    case 489: return "SteamMatchMakingServers003.RefreshServer";
+    case 490: return "SteamMatchMakingServers003.PingServer";
+    case 491: return "SteamMatchMakingServers003.PlayerDetails";
+    case 492: return "SteamMatchMakingServers003.ServerRules";
+    case 493: return "SteamMatchMakingServers003.ServerFriends";
+    case 494: return "SteamMatchMakingServers003.CancelServerQuery";
+    case 495: return "SteamNetworkingSockets013.CreateListenSocketIP";
+    case 496: return "SteamNetworkingSockets013.ConnectByIPAddress";
+    case 497: return "SteamNetworkingSockets013.CreateListenSocketP2P";
+    case 498: return "SteamNetworkingSockets013.ConnectP2P";
+    case 499: return "SteamNetworkingSockets013.AcceptConnection";
+    case 500: return "SteamNetworkingSockets013.CloseConnection";
+    case 501: return "SteamNetworkingSockets013.CloseListenSocket";
+    case 502: return "SteamNetworkingSockets013.SetConnectionUserData";
+    case 503: return "SteamNetworkingSockets013.GetConnectionUserData";
+    case 504: return "SteamNetworkingSockets013.SetConnectionName";
+    case 505: return "SteamNetworkingSockets013.GetConnectionName";
+    case 506: return "SteamNetworkingSockets013.SendMessageToConnection";
+    case 507: return "SteamNetworkingSockets013.FlushMessagesOnConnection";
+    case 508: return "SteamNetworkingSockets013.ReceiveMessagesOnConnection";
+    case 509: return "SteamNetworkingSockets013.GetConnectionInfo";
+    case 510: return "SteamNetworkingSockets013.GetConnectionRealTimeStatus";
+    case 511: return "SteamNetworkingSockets013.GetDetailedConnectionStatus";
+    case 512: return "SteamNetworkingSockets013.GetListenSocketAddress";
+    case 513: return "SteamNetworkingSockets013.CreateSocketPair";
+    case 514: return "SteamNetworkingSockets013.ConfigureConnectionLanes";
+    case 515: return "SteamNetworkingSockets013.GetIdentity";
+    case 516: return "SteamNetworkingSockets013.InitAuthentication";
+    case 517: return "SteamNetworkingSockets013.GetAuthenticationStatus";
+    case 518: return "SteamNetworkingSockets013.CreatePollGroup";
+    case 519: return "SteamNetworkingSockets013.DestroyPollGroup";
+    case 520: return "SteamNetworkingSockets013.SetConnectionPollGroup";
+    case 521: return "SteamNetworkingSockets013.ReceiveMessagesOnPollGroup";
+    case 522: return "SteamNetworkingSockets013.ResetIdentity";
+    case 523: return "SteamNetworkingUtils004.GetRelayNetworkStatus";
+    case 524: return "SteamNetworkingUtils004.GetLocalPingLocation";
+    case 525: return "SteamNetworkingUtils004.EstimatePingTimeBetweenTwoLocations";
+    case 526: return "SteamNetworkingUtils004.EstimatePingTimeFromLocalHost";
+    case 527: return "SteamNetworkingUtils004.ConvertPingLocationToString";
+    case 528: return "SteamNetworkingUtils004.ParsePingLocationString";
+    case 529: return "SteamNetworkingUtils004.CheckPingDataUpToDate";
+    case 530: return "SteamNetworkingUtils004.GetPingToDataCenter";
+    case 531: return "SteamNetworkingUtils004.GetDirectPingToPOP";
+    case 532: return "SteamNetworkingUtils004.GetPOPCount";
+    case 533: return "SteamNetworkingUtils004.GetPOPList";
+    case 534: return "SteamNetworkingUtils004.GetLocalTimestamp";
+    case 535: return "SteamNetworkingUtils004.GetIPv4FakeIPType";
+    case 536: return "SteamNetworkingUtils004.GetRealIdentityForFakeIP";
+    case 537: return "SteamNetworkingUtils004.SetConfigValue";
+    case 538: return "SteamNetworkingUtils004.GetConfigValue";
+    case 539: return "SteamNetworkingUtils004.GetConfigValueInfo";
+    case 540: return "SteamNetworkingUtils004.IterateGenericEditableConfigValues";
+    case 541: return "SteamNetworkingMessages002.SendMessageToUser";
+    case 542: return "SteamNetworkingMessages002.ReceiveMessagesOnChannel";
+    case 543: return "SteamNetworkingMessages002.AcceptSessionWithUser";
+    case 544: return "SteamNetworkingMessages002.CloseSessionWithUser";
+    case 545: return "SteamNetworkingMessages002.CloseChannelWithUser";
+    case 546: return "SteamNetworkingMessages002.GetSessionConnectionInfo";
+    case 547: return "SteamNetworkingSockets012.CreateListenSocketIP";
+    case 548: return "SteamNetworkingSockets012.ConnectByIPAddress";
+    case 549: return "SteamNetworkingSockets012.CreateListenSocketP2P";
+    case 550: return "SteamNetworkingSockets012.ConnectP2P";
+    case 551: return "SteamNetworkingSockets012.AcceptConnection";
+    case 552: return "SteamNetworkingSockets012.CloseConnection";
+    case 553: return "SteamNetworkingSockets012.CloseListenSocket";
+    case 554: return "SteamNetworkingSockets012.SetConnectionUserData";
+    case 555: return "SteamNetworkingSockets012.GetConnectionUserData";
+    case 556: return "SteamNetworkingSockets012.SetConnectionName";
+    case 557: return "SteamNetworkingSockets012.GetConnectionName";
+    case 558: return "SteamNetworkingSockets012.SendMessageToConnection";
+    case 559: return "SteamNetworkingSockets012.FlushMessagesOnConnection";
+    case 560: return "SteamNetworkingSockets012.ReceiveMessagesOnConnection";
+    case 561: return "SteamNetworkingSockets012.GetConnectionInfo";
+    case 562: return "SteamNetworkingSockets012.GetConnectionRealTimeStatus";
+    case 563: return "SteamNetworkingSockets012.GetDetailedConnectionStatus";
+    case 564: return "SteamNetworkingSockets012.GetListenSocketAddress";
+    case 565: return "SteamNetworkingSockets012.CreateSocketPair";
+    case 566: return "SteamNetworkingSockets012.ConfigureConnectionLanes";
+    case 567: return "SteamNetworkingSockets012.GetIdentity";
+    case 568: return "SteamNetworkingSockets012.InitAuthentication";
+    case 569: return "SteamNetworkingSockets012.GetAuthenticationStatus";
+    case 570: return "SteamNetworkingSockets012.CreatePollGroup";
+    case 571: return "SteamNetworkingSockets012.DestroyPollGroup";
+    case 572: return "SteamNetworkingSockets012.SetConnectionPollGroup";
+    case 573: return "SteamNetworkingSockets012.ReceiveMessagesOnPollGroup";
+    case 574: return "SteamNetworkingSockets012.ResetIdentity";
+    case 575: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWrite";
+    case 576: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileRead";
+    case 577: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileForget";
+    case 578: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileDelete";
+    case 579: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.SetSyncPlatforms";
+    case 580: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamOpen";
+    case 581: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamWriteChunk";
+    case 582: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamClose";
+    case 583: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamCancel";
+    case 584: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileExists";
+    case 585: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.FilePersisted";
+    case 586: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileSize";
+    case 587: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileTimestamp";
+    case 588: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetSyncPlatforms";
+    case 589: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileCount";
+    case 590: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileNameAndSize";
+    case 591: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetQuota";
+    case 592: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.IsCloudEnabledForAccount";
+    case 593: return "STEAMREMOTESTORAGE_INTERFACE_VERSION008.IsCloudEnabledForApp";
+    case 594: return "SteamUser020.GetHSteamUser";
+    case 595: return "SteamUser020.BLoggedOn";
+    case 596: return "SteamUser020.GetSteamID";
+    case 597: return "SteamUser020.GetAuthSessionTicket";
+    case 598: return "SteamUser020.CancelAuthTicket";
     default: return "";
   }
 }
@@ -4454,6 +5250,269 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       *respLen = 4;
       return 0;
     }
+    case (((uint32_t)11) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version005, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)11) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileRead == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version005, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)11) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileForget(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileDelete(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version005, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FileExists(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 7u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_FilePersisted(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileSize(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version005, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileCount(g_bd_self_steamremotestorage_interface_version005);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version005, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)11) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version005, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)11) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version005);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)11) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION005.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version005 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION005_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version005);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
     case (((uint32_t)12) << 16 | 0u): { // SteamMatchMaking009.GetFavoriteGameCount
       if (g_bd_flat_SteamMatchMaking009_GetFavoriteGameCount == NULL || g_bd_self_steammatchmaking009 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
       int32_t __ret = g_bd_flat_SteamMatchMaking009_GetFavoriteGameCount(g_bd_self_steammatchmaking009);
@@ -5082,6 +6141,301 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       *respLen = 4;
       return 0;
     }
+    case (((uint32_t)15) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileRead == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileForget(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileDelete(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version010, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamOpen
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamOpen == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_open
+        if (gl_rs_stream_open(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 7u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamWriteChunk
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamWriteChunk == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_chunk
+        if (gl_rs_stream_chunk(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamClose
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamClose == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_close
+        if (gl_rs_stream_close(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileWriteStreamCancel
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileWriteStreamCancel == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_cancel
+        if (gl_rs_stream_cancel(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FileExists(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_FilePersisted(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileSize(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version010, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileCount(g_bd_self_steamremotestorage_interface_version010);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 16u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 17u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version010, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)15) << 16 | 18u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version010);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)15) << 16 | 19u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION010.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version010 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION010_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version010);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
     case (((uint32_t)17) << 16 | 0u): { // SteamUser019.GetHSteamUser
       if (g_bd_flat_SteamUser019_GetHSteamUser == NULL || g_bd_self_steamuser019 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
       int32_t __ret = g_bd_flat_SteamUser019_GetHSteamUser(g_bd_self_steamuser019);
@@ -5369,6 +6723,325 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       *respLen = 4;
       return 0;
     }
+    case (((uint32_t)21) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileRead == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteAsync
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteAsync == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write_async
+        if (gl_rs_file_write_async(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileReadAsync
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsync == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read_async
+        if (gl_rs_file_read_async(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 4u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileReadAsyncComplete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileReadAsyncComplete == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read_async_complete
+        if (gl_rs_file_read_async_complete(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileForget(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileDelete(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version013, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamOpen
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamOpen == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_open
+        if (gl_rs_stream_open(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamWriteChunk
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamWriteChunk == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_chunk
+        if (gl_rs_stream_chunk(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamClose
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamClose == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_close
+        if (gl_rs_stream_close(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileWriteStreamCancel
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileWriteStreamCancel == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_cancel
+        if (gl_rs_stream_cancel(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FileExists(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_FilePersisted(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileSize(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 16u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 17u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version013, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 18u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileCount(g_bd_self_steamremotestorage_interface_version013);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 19u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 20u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version013, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)21) << 16 | 21u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version013);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)21) << 16 | 22u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION013.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version013 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION013_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version013);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
     case (((uint32_t)23) << 16 | 0u): { // SteamNetworking006.SendP2PPacket
       if (g_bd_flat_SteamNetworking006_SendP2PPacket == NULL || g_bd_self_steamnetworking006 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
       if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
@@ -5619,6 +7292,365 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
       uint32_t arg_hSocket; memcpy(&arg_hSocket, arg + 0u, 4);
       int32_t __ret = g_bd_flat_SteamNetworking006_GetMaxPacketSize(g_bd_self_steamnetworking006, arg_hSocket);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileRead == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteAsync
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteAsync == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write_async
+        if (gl_rs_file_write_async(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileReadAsync
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsync == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read_async
+        if (gl_rs_file_read_async(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 4u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileReadAsyncComplete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileReadAsyncComplete == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read_async_complete
+        if (gl_rs_file_read_async_complete(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileForget(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileDelete(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version016, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamOpen
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamOpen == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_open
+        if (gl_rs_stream_open(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamWriteChunk
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamWriteChunk == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_chunk
+        if (gl_rs_stream_chunk(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamClose
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamClose == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_close
+        if (gl_rs_stream_close(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileWriteStreamCancel
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileWriteStreamCancel == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_cancel
+        if (gl_rs_stream_cancel(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FileExists(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_FilePersisted(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileSize(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 16u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 17u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version016, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 18u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileCount(g_bd_self_steamremotestorage_interface_version016);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 19u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 20u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 21u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version016);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 22u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version016);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 55u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetLocalFileChangeCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChangeCount(g_bd_self_steamremotestorage_interface_version016);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 56u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.GetLocalFileChange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_GetLocalFileChange == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_local_file_change
+        if (gl_rs_local_file_change(g_bd_self_steamremotestorage_interface_version016, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)24) << 16 | 57u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.BeginFileWriteBatch
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_BeginFileWriteBatch(g_bd_self_steamremotestorage_interface_version016);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)24) << 16 | 58u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION016.EndFileWriteBatch
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch == NULL || g_bd_self_steamremotestorage_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION016_EndFileWriteBatch(g_bd_self_steamremotestorage_interface_version016);
+      __ret &= 0xff;
       if (respCap < 4) { *respLen = 0; return 1; }
       memcpy(resp, &__ret, 4);
       *respLen = 4;
@@ -9522,6 +11554,301 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       *respLen = 4;
       return 0;
     }
+    case (((uint32_t)62) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileRead == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileForget(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileDelete(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version012, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamOpen
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamOpen == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_open
+        if (gl_rs_stream_open(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 7u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamWriteChunk
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamWriteChunk == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_chunk
+        if (gl_rs_stream_chunk(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamClose
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamClose == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_close
+        if (gl_rs_stream_close(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileWriteStreamCancel
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileWriteStreamCancel == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_cancel
+        if (gl_rs_stream_cancel(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FileExists(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_FilePersisted(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileSize(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version012, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileCount(g_bd_self_steamremotestorage_interface_version012);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 16u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 17u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version012, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)62) << 16 | 18u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version012);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)62) << 16 | 19u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION012.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version012 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION012_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version012);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
     case (((uint32_t)69) << 16 | 0u): { // SteamMatchMakingServers003.RequestInternetServerList
       if (g_bd_flat_SteamMatchMakingServers003_RequestInternetServerList == NULL || g_bd_self_steammatchmakingservers003 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
       { uint32_t customLen = 0; // helperCustom gl_mms_request_list
@@ -10619,6 +12946,301 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       }
       g_bd_flat_SteamNetworkingSockets012_ResetIdentity(g_bd_self_steamnetworkingsockets012, arg_pIdentity);
       *respLen = 0; return 0;
+    }
+    case (((uint32_t)74) << 16 | 0u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWrite
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWrite == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_write
+        if (gl_rs_file_write(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 1u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileRead
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileRead == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_read
+        if (gl_rs_file_read(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 2u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileForget
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileForget(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 3u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileDelete
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileDelete(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 5u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.SetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      if (argLen < (0u + 4 + arg_pchFile_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eRemoteStoragePlatform; memcpy(&arg_eRemoteStoragePlatform, arg + (0u + 4 + arg_pchFile_len), 4);
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_SetSyncPlatforms(g_bd_self_steamremotestorage_interface_version008, arg_pchFile, arg_eRemoteStoragePlatform);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 6u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamOpen
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamOpen == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_open
+        if (gl_rs_stream_open(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 7u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamWriteChunk
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamWriteChunk == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_chunk
+        if (gl_rs_stream_chunk(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 8u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamClose
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamClose == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_close
+        if (gl_rs_stream_close(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 9u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileWriteStreamCancel
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileWriteStreamCancel == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_stream_cancel
+        if (gl_rs_stream_cancel(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 10u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FileExists
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FileExists(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 11u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.FilePersisted
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_FilePersisted(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 12u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileSize(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 13u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileTimestamp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      int64_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileTimestamp(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 14u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetSyncPlatforms
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static char g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_pchFile_buf[4096 + 1];
+      const char *arg_pchFile = NULL;
+      uint32_t arg_pchFile_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchFile_len, arg + 0u, 4);
+      if (arg_pchFile_len != 0xFFFFFFFFu) {
+        if (arg_pchFile_len > 4096 || argLen < 0u + 4 + arg_pchFile_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_pchFile_buf, arg + 0u + 4, arg_pchFile_len);
+        g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_pchFile_buf[arg_pchFile_len] = '\0';
+        arg_pchFile = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms_pchFile_buf;
+      } else {
+        arg_pchFile_len = 0;
+      }
+      if (arg_pchFile_len == 0) { *respLen = 0; return 1; }
+      uint32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetSyncPlatforms(g_bd_self_steamremotestorage_interface_version008, arg_pchFile);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 15u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileCount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int32_t __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileCount(g_bd_self_steamremotestorage_interface_version008);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 16u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetFileNameAndSize
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetFileNameAndSize == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_file_name_and_size
+        if (gl_rs_file_name_and_size(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 17u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.GetQuota
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_GetQuota == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      { uint32_t customLen = 0; // helperCustom gl_rs_get_quota
+        if (gl_rs_get_quota(g_bd_self_steamremotestorage_interface_version008, arg, argLen, resp, respCap, &customLen) != 0 || customLen > respCap) { *respLen = 0; return 1; }
+        *respLen = customLen; return 0; }
+    }
+    case (((uint32_t)74) << 16 | 18u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.IsCloudEnabledForAccount
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForAccount(g_bd_self_steamremotestorage_interface_version008);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)74) << 16 | 19u): { // STEAMREMOTESTORAGE_INTERFACE_VERSION008.IsCloudEnabledForApp
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamRemoteStorage is app-scoped -- refused in identity-only mode
+      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session
+      if (g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp == NULL || g_bd_self_steamremotestorage_interface_version008 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      int __ret = g_bd_flat_STEAMREMOTESTORAGE_INTERFACE_VERSION008_IsCloudEnabledForApp(g_bd_self_steamremotestorage_interface_version008);
+      __ret &= 0xff;
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
     }
     case (((uint32_t)75) << 16 | 0u): { // SteamUser020.GetHSteamUser
       if (g_bd_flat_SteamUser020_GetHSteamUser == NULL || g_bd_self_steamuser020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called

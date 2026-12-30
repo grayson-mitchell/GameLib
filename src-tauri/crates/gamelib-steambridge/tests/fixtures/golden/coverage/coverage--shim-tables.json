@@ -32,17 +32,22 @@
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION005",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
         ],
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION008",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
         ],
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION010",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
+        ],
+        [
+          "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+          "SteamRemoteStorage",
+          "wire"
         ],
         [
           "STEAMUGC_INTERFACE_VERSION013",
@@ -228,17 +233,17 @@
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
         ],
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
         ],
         [
           "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
           "SteamRemoteStorage",
-          "stub"
+          "wire"
         ],
         [
           "STEAMSCREENSHOTS_INTERFACE_VERSION002",
@@ -511,7 +516,6 @@
         "STEAMREMOTEPLAY_INTERFACE_VERSION002",
         "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
         "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
-        "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
         "STEAMSCREENSHOTS_INTERFACE_VERSION002",
         "STEAMSCREENSHOTS_INTERFACE_VERSION003",
         "STEAMTIMELINE_INTERFACE_V001",
@@ -598,6 +602,7 @@
         "SteamAPI_SteamRemoteStorage_v005",
         "SteamAPI_SteamRemoteStorage_v008",
         "SteamAPI_SteamRemoteStorage_v010",
+        "SteamAPI_SteamRemoteStorage_v016",
         "SteamAPI_SteamUGC_v013",
         "SteamAPI_SteamUserStats_v010",
         "SteamAPI_SteamUserStats_v011",

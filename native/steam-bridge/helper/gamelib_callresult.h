@@ -28,6 +28,9 @@
 #define GL_CR_ID_LOBBY_MATCH_LIST 510
 #define GL_CR_ID_LOBBY_CREATED 513
 #define GL_CR_ID_UGC_QUERY_COMPLETED 3401
+/* quick 261230-vn4: ISteamRemoteStorage FileWriteAsync / FileReadAsync. */
+#define GL_CR_ID_FILE_WRITE_ASYNC 1331
+#define GL_CR_ID_FILE_READ_ASYNC 1332
 /* SteamUGCQueryCompleted_t: 277 bytes of fields at the same offsets on mac and
  * x64, padded to 280 on both (CALLBACK_LAYOUTS; pinned by cbqueue.test.ts). */
 #define GL_CR_UGCQUERYCOMPLETED_SIZE 280
@@ -37,12 +40,20 @@
 static const gl_cbq_field_map gl_cr_map_510[] = {{0, 0, GL_CBQ_LOBBYMATCHLIST_MAC_SIZE}};
 static const gl_cbq_field_map gl_cr_map_3401[] = {{0, 0, GL_CR_UGCQUERYCOMPLETED_SIZE}};
 
+/* RemoteStorageFileWriteAsyncComplete_t {EResult}; ..ReadAsyncComplete_t {u64
+ * hCall, EResult, u32 offset, u32 cubRead}: the fields sit at the same offsets
+ * on mac (20 bytes) and Windows (24). */
+static const gl_cbq_field_map gl_cr_map_1331[] = {{0, 0, 4}};
+static const gl_cbq_field_map gl_cr_map_1332[] = {{0, 0, 8}, {8, 8, 4}, {12, 12, 4}, {16, 16, 4}};
+
 /* Rows: winSize, macSize, field map. 504 and 513 share the broadcast row. */
 static const gl_cbq_allow_row gl_cr_rows[] = {
     GL_CBQ_ROW(GL_CR_ID_LOBBY_MATCH_LIST, GL_CBQ_LOBBYMATCHLIST_WIN_SIZE,
                GL_CBQ_LOBBYMATCHLIST_MAC_SIZE, gl_cr_map_510),
     GL_CBQ_ROW(GL_CR_ID_UGC_QUERY_COMPLETED, GL_CR_UGCQUERYCOMPLETED_SIZE,
                GL_CR_UGCQUERYCOMPLETED_SIZE, gl_cr_map_3401),
+    GL_CBQ_ROW(GL_CR_ID_FILE_WRITE_ASYNC, 4, 4, gl_cr_map_1331),
+    GL_CBQ_ROW(GL_CR_ID_FILE_READ_ASYNC, 24, 20, gl_cr_map_1332),
 };
 
 /* Row for a call-result id (504 and 513 resolve to the broadcast row), or NULL. */
@@ -116,6 +127,15 @@ static int gl_cr_track(gl_cr_state *st, uint64_t h, int32_t id) {
   st->pend[victim].used = 1;
   st->pend_age[victim] = ++st->pend_clock;
   return 1;
+}
+
+/* Results already queued plus handles still awaited: each of the latter needs a
+ * ring slot when it completes. */
+__attribute__((unused)) static uint32_t gl_cr_inflight(const gl_cr_state *st) {
+  uint32_t n = st->count;
+  for (uint32_t i = 0; i < GL_CR_TRACK_SLOTS; i++)
+    if (st->pend[i].used) n++;
+  return n;
 }
 
 /* Expected callback id for a tracked handle, or 0. */

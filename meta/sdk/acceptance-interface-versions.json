@@ -51,6 +51,7 @@
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION005": {
     "family": "SteamRemoteStorage",
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
     "arches": ["x86"],
     "titles": ["200510"]
   },
@@ -71,11 +72,13 @@
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION010": {
     "family": "SteamRemoteStorage",
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
     "arches": ["x86"],
     "titles": ["63000"]
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION008": {
     "family": "SteamRemoteStorage",
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
     "arches": ["x86"],
     "titles": ["98800"]
   },
@@ -111,6 +114,7 @@
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION013": {
     "family": "SteamRemoteStorage",
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
     "arches": ["x64"],
     "titles": ["411300"]
   },
@@ -121,7 +125,8 @@
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION016": {
     "family": "SteamRemoteStorage",
-    "arches": ["x64"],
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
+    "arches": ["x86", "x64"],
     "titles": ["219990"]
   },
   "SteamClient020": {
@@ -354,6 +359,7 @@
   },
   "STEAMREMOTESTORAGE_INTERFACE_VERSION012": {
     "family": "SteamRemoteStorage",
+    "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
     "arches": ["x64"],
     "titles": ["284100"]
   },

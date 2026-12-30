@@ -85,7 +85,7 @@
             "SteamUser": "SteamUser023"
           },
           "stubbedInterfaces": [],
-          "shimExportSetVersion": "c1118e1117ca",
+          "shimExportSetVersion": "bc5deada3bf3",
           "scannedAt": "2026-11-29T12:00:00.000Z",
           "originalFingerprints": {
             "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll": {

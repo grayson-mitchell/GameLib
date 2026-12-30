@@ -13,7 +13,7 @@
     {
       "op": "SHIM_EXPORT_SET_VERSION",
       "input": {},
-      "result": "c1118e1117ca",
+      "result": "bc5deada3bf3",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -30,7 +30,7 @@
       "input": {
         "name": "the real inputs"
       },
-      "result": "c1118e1117ca",
+      "result": "bc5deada3bf3",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -47,7 +47,7 @@
       "input": {
         "name": "one symbol added to a copy of the x86 exports"
       },
-      "result": "a63dc1b64a4a",
+      "result": "7a2b9aace159",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -64,7 +64,7 @@
       "input": {
         "name": "one symbol added to a copy of the x64 exports"
       },
-      "result": "46e242dde0b7",
+      "result": "0f4551833525",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -81,7 +81,7 @@
       "input": {
         "name": "one served version added on x86"
       },
-      "result": "e895670657a3",
+      "result": "844c3e2fef65",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -98,7 +98,7 @@
       "input": {
         "name": "a served version changing mode"
       },
-      "result": "f823a7bc3700",
+      "result": "6d2e339baed8",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -115,7 +115,7 @@
       "input": {
         "name": "the x64 null-object flag off"
       },
-      "result": "92b04d350e59",
+      "result": "6694be07d8d0",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -132,7 +132,7 @@
       "input": {
         "name": "no x86 null-object versions (the optional field absent)"
       },
-      "result": "b6a70a34177e",
+      "result": "23fc8daa56a3",
       "rust": [],
       "emits": [],
       "bus": [],
@@ -149,7 +149,7 @@
       "input": {
         "name": "an empty x86 null-object set equals the absent field"
       },
-      "result": "b6a70a34177e",
+      "result": "23fc8daa56a3",
       "rust": [],
       "emits": [],
       "bus": [],
