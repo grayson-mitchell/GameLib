@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T21:36:28.321Z"
+last_updated: "2026-12-30T22:03:02.907Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: bebcd66efe0599ce4322831f43b3ef6a0a2782a0
+state_head: 0c28bb66fedd619a018a96ef3c0a428366d1f0cd
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-cdj: uninstall names what else a bridge bottle holds and can keep the bottle
+Last activity: 2026-12-31 — Completed quick task 261231-eq7: every Verify result is announced in app, with one wording
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3013,6 +3013,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 337 | Build the macOS onedir runners on macos-15 (macos-14 retired); workflow not dispatched | 2026-12-31 | ff5405e85b | — | — |
 | 261231-cdj | Uninstall names what else a bridge bottle holds, can keep the bottle, and refuses if it changed; live checks owed | 2026-12-31 | af9968a1e5 | live checks owed | [261231-cdj-warn-before-uninstall-deletes-a-bridge-b](./quick/261231-cdj-warn-before-uninstall-deletes-a-bridge-b/) |
 | 340 | Say Steam is updating while it still prepares the update (todo 2026-12-30-steam-preparing-an-update) | 2026-12-31 | bebcd66efe | — | — |
+| 261231-eq7 | Every Verify result shows in app, a system notification only while GameLib is not in front, and a failure with the connection down says offline; live checks owed | 2026-12-31 | 0c28bb66fe | live checks owed | [261231-eq7-verify-results-announced-in-one-consiste](./quick/261231-eq7-verify-results-announced-in-one-consiste/) |
 
 ## Deferred Items
 
