@@ -14,7 +14,7 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::steam_scripts::{run_steam_script, SteamScriptFacts};
-use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
+use gamelib_launch::prepare::dialogs::testing::{Asked, ScriptedDialogs};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::script::{ScriptStage, SCRIPT_MISSING};
 use gamelib_proc::SpecProcRunner;
@@ -75,7 +75,7 @@ fn script(dir: &Path, out: &Path) -> String {
 
 #[test]
 fn both_stored_scripts_run_with_the_games_facts_even_when_its_folder_is_gone() {
-    let place = tempfile_dir();
+    let place = tempfile_dir("both");
     let out = place.join("out.txt");
     let path = script(&place, &out);
     let s = setup(json!({ "beforeLaunchScriptPath": path, "afterLaunchScriptPath": path }));
@@ -99,27 +99,48 @@ fn a_game_with_no_script_runs_none() {
 }
 
 #[test]
-fn a_missing_before_script_fails_and_tells_the_user_and_a_missing_after_script_only_fails() {
+fn a_missing_script_of_either_stage_fails_and_tells_the_user() {
     let s = setup(json!({
         "beforeLaunchScriptPath": "/nonexistent/b.sh", "afterLaunchScriptPath": "/nonexistent/a.sh",
     }));
     let missing = Err(SCRIPT_MISSING.to_string());
     assert_eq!(run(&s, ScriptStage::After, s.rig.root()), missing);
+    assert!(asked(&s, 1)[0].message.contains("/nonexistent/a.sh"));
     assert_eq!(run(&s, ScriptStage::Before, s.rig.root()), missing);
+    assert!(asked(&s, 2)[1].message.contains("/nonexistent/b.sh"));
+}
+
+/// The dialogs asked once there are `count` of them: each is asked from a task of its own.
+fn asked(s: &Setup, count: usize) -> Vec<Asked> {
     for _ in 0..200 {
-        if !s.dialogs.asked().is_empty() {
+        if s.dialogs.asked().len() >= count {
             break;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
     let asked = s.dialogs.asked();
-    assert_eq!(asked.len(), 1);
-    assert!(asked[0].message.contains("/nonexistent/b.sh"));
+    assert_eq!(asked.len(), count, "{asked:?}");
+    asked
+}
+
+#[test]
+fn an_after_script_that_is_there_but_cannot_start_tells_the_user() {
+    let place = tempfile_dir("cannot-start");
+    let path = place.join("not-executable.sh");
+    std::fs::write(&path, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let s = setup(json!({ "afterLaunchScriptPath": path }));
+    assert!(run(&s, ScriptStage::After, s.rig.root()).is_err());
+    assert!(asked(&s, 1)[0].message.contains("not-executable.sh"));
+    std::fs::remove_dir_all(&place).unwrap();
 }
 
 /// A folder of this test's own, outside the profile.
-fn tempfile_dir() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("gamelib-steam-scripts-{}", std::process::id()));
+fn tempfile_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "gamelib-steam-scripts-{name}-{}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
 }

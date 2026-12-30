@@ -657,6 +657,10 @@
         "reportTranslationProblem": "Report a translation problem"
     },
     "launch": {
+        "afterScriptFailed": {
+            "message": "The after-exit script of {{game}} could not be started: {{path}}. Check that the file exists and can be run, or clear the After exit setting in the game's settings.",
+            "title": "After exit script did not run"
+        },
         "scriptMissing": {
             "message": "{{game}} was not started because its before-launch script could not be found: {{path}}. Choose another script or clear the Before launch setting in the game's settings.",
             "title": "Launch script not found"

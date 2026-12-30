@@ -57,7 +57,7 @@ use crate::hooks::{
 };
 use crate::prepare::check_wine::CheckWineArgs;
 use crate::prepare::launch::RunnerArg;
-use crate::runner::script::{ScriptRunArgs, ScriptStage, SCRIPT_MISSING};
+use crate::runner::script::{ScriptRunArgs, ScriptStage, SCRIPT_MISSING, SCRIPT_STOPPED};
 use crate::runner::RunnerName;
 
 /// What a launch ends with when it is not a status: a fixed text, never an error message.
@@ -353,12 +353,15 @@ pub(super) fn launch_script_args(
     })
 }
 
-/// Why a launch script did not run (90.3-03, D-02). Only a missing script has something to tell the user.
+/// Why a launch script did not run (90.3-03, D-02). The user is told of a missing before script, and of an after
+/// script that is missing or could not start.
 enum ScriptFailure {
     /// The script's absolute path names no file.
     Missing { path: String },
-    /// It exists but could not be started, or the run was stopped.
-    Failed,
+    /// It could not be started.
+    Failed { path: String },
+    /// GameLib is closing and the script was stopped with it.
+    Stopped,
 }
 
 /// `runBeforeLaunchScript` / `runAfterLaunchScript`: a game with no script of this stage is a no-op; otherwise the
@@ -400,8 +403,10 @@ async fn run_launch_script(
         .map_err(|e| {
             if e == SCRIPT_MISSING {
                 ScriptFailure::Missing { path }
+            } else if e == SCRIPT_STOPPED {
+                ScriptFailure::Stopped
             } else {
-                ScriptFailure::Failed
+                ScriptFailure::Failed { path }
             }
         })
 }
@@ -426,6 +431,34 @@ pub(super) async fn tell_script_missing(ctx: &LaunchCtx, title: &str, path: &str
     );
     let buttons = [i18n.t_unescaped("box.ok", "OK", &none)];
     crate::prepare::dialogs::ask(ctx, &heading, &message, &buttons).await;
+}
+
+/// The one dialog an after-exit script gets when it is missing or could not start. The game is over, so nothing
+/// waits for the answer: the dialog runs in a task of its own, which a shutdown ends.
+pub(crate) fn tell_after_script_failed(ctx: &LaunchCtx, title: &str, path: &str) {
+    let Some(tasks) = super::steam_scripts::background() else {
+        return;
+    };
+    let i18n = &ctx.engine.i18n;
+    let none = Map::<String, Value>::new();
+    let mut params = Map::new();
+    params.insert("game".to_string(), Value::String(title.to_string()));
+    params.insert("path".to_string(), Value::String(path.to_string()));
+    let heading = i18n.t_unescaped(
+        "gamelib:launch.afterScriptFailed.title",
+        "After exit script did not run",
+        &none,
+    );
+    let message = i18n.t_unescaped(
+        "gamelib:launch.afterScriptFailed.message",
+        "The after-exit script of {{game}} could not be started: {{path}}. Check that the file exists and can be run, or clear the After exit setting in the game's settings.",
+        &params,
+    );
+    let buttons = [i18n.t_unescaped("box.ok", "OK", &none)];
+    let ctx = ctx.clone();
+    tasks.spawn(async move {
+        crate::prepare::dialogs::ask(&ctx, &heading, &message, &buttons).await;
+    });
 }
 
 /// A hook the TS wrote with `?.` (a store may not define it) or whose rejection the TS let escape the launch:
@@ -855,7 +888,7 @@ async fn lead(
     .await;
     // The game and its after script are over: the record has nothing left to prove (88.3-07).
     session.finish();
-    if after.is_err() {
+    if let Err(failure) = after {
         ctx.log_sink.general(
             Prefix::Backend,
             Level::Warning,
@@ -863,6 +896,9 @@ async fn lead(
                 "The after script of {title} ({app_name}) could not be started; finishing the launch without it"
             ),
         );
+        if let ScriptFailure::Missing { path } | ScriptFailure::Failed { path } = failure {
+            tell_after_script_failed(ctx, &title, &path);
+        }
     }
     log.close();
     release_engine(ctx, steps, release_key.as_deref());

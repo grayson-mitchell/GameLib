@@ -32,6 +32,7 @@ use gamelib_launch::game::record::{
     RecordState, RECORD_MAX_BYTES, RECORD_VERSION,
 };
 use gamelib_launch::game::registry::RunIds;
+use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
 use gamelib_launch::runner::call_runner::{
     call_runner, call_runner_opening_app, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
@@ -926,6 +927,28 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
         ctx.engine.shutdown.drain(Duration::from_secs(2)),
         Vec::<&'static str>::new()
     );
+}
+
+/// An owed after script that is gone by the next start is lost with its record, so the user is told.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_owed_after_script_that_cannot_start_tells_the_user() {
+    let home = FakeHome::new("readopt-owed-missing-");
+    let dialogs = Arc::new(ScriptedDialogs::default());
+    let mut ctx = ctx_over(&home);
+    ctx.dialogs = Some(dialogs.clone());
+    let script = home.root().join("gone.sh");
+    let mut record = running_record("stubapp", dead_pid(), 12345);
+    record.state = RecordState::QuitKilled;
+    record.killed_at_ms = Some(now_ms());
+    record.after_script = Some(after_script(&script, "stubapp"));
+    let path = write_record(&home, &record);
+
+    start_with_host(&ctx, &script_host());
+    wait_async("the dialog", || !dialogs.asked().is_empty()).await;
+    wait_async("the record to be removed", || !path.exists()).await;
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].message.contains("gone.sh"), "{asked:?}");
 }
 
 /// 88.3 WR-01: a record written while the leader lived carries no members. When the leader later exits and

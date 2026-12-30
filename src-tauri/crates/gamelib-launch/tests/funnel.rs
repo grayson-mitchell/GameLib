@@ -73,7 +73,7 @@ use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams};
 use gamelib_launch::hooks::testing::RecordingHooks;
 use gamelib_launch::hooks::{HookError, LaunchFacts, LaunchHookReply};
 use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
-use gamelib_launch::runner::script::SCRIPT_MISSING;
+use gamelib_launch::runner::script::{SCRIPT_MISSING, SCRIPT_STOPPED};
 use gamelib_launch::runner::RunnerName;
 use serde_json::{json, Value};
 
@@ -979,13 +979,39 @@ fn a_before_script_that_fails_for_another_reason_asks_nothing() {
 }
 
 #[test]
-fn a_missing_after_script_asks_nothing_and_the_tail_runs() {
+fn an_after_script_stopped_by_the_quit_asks_nothing() {
+    let mut case = case_named("funnel--after-script-rejects");
+    case["scenario"]["scripts"]["after"] = json!({ "rejects": SCRIPT_STOPPED });
+    let dialogs = Arc::new(ScriptedDialogs::new(vec![]));
+    replay_asking(&case, &Arc::default(), |hooks| hooks, Some(dialogs.clone()));
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert!(dialogs.asked().is_empty(), "{:?}", dialogs.asked());
+}
+
+#[test]
+fn an_after_script_that_cannot_start_asks_one_dialog_and_the_tail_runs() {
+    for word in [SCRIPT_MISSING, "No such file or directory (os error 2)"] {
+        after_script_failure_is_told(word);
+    }
+}
+
+fn after_script_failure_is_told(word: &str) {
     let id = "funnel--after-script-rejects";
     let mut case = case_named(id);
-    case["scenario"]["scripts"]["after"] = json!({ "rejects": SCRIPT_MISSING });
+    case["scenario"]["scripts"]["after"] = json!({ "rejects": word });
     let dialogs = Arc::new(ScriptedDialogs::new(vec![]));
     let got = replay_asking(&case, &Arc::default(), |hooks| hooks, Some(dialogs.clone()));
-    assert!(dialogs.asked().is_empty(), "{:?}", dialogs.asked());
+    // The dialog is asked from a task of its own.
+    for _ in 0..200 {
+        if !dialogs.asked().is_empty() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1, "exactly one dialog: {asked:?}");
+    assert!(asked[0].message.contains("Alpha"), "{asked:?}");
+    assert!(asked[0].message.contains("After exit"), "{asked:?}");
     let s = got
         .events
         .iter()

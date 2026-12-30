@@ -12,10 +12,10 @@ use serde_json::Value;
 use tokio::runtime::Handle;
 
 use super::log::LaunchLog;
-use super::run::{launch_script_args, tell_script_missing};
+use super::run::{launch_script_args, tell_after_script_failed, tell_script_missing};
 use crate::ctx::LaunchCtx;
 use crate::runner::call_runner::RunnerHost;
-use crate::runner::script::{run_script_for_game, ScriptStage, SCRIPT_MISSING};
+use crate::runner::script::{run_script_for_game, ScriptStage, SCRIPT_MISSING, SCRIPT_STOPPED};
 use crate::runner::RunnerName;
 
 /// What the script needs to know about the launch besides the stored settings.
@@ -34,7 +34,7 @@ pub fn background() -> Option<Handle> {
 
 /// Runs `app_id`'s script of `stage` to its exit. `Ok` also for a game with no script of that stage and for a script
 /// that exits non-zero. `Err` is a script that could not be started or was stopped by the quit; a missing before script
-/// also shows the funnel's dialog, which is not waited for.
+/// and an after script that could not be started also show the funnel's dialog, which is not waited for.
 pub async fn run_steam_script(
     ctx: &LaunchCtx,
     host: &RunnerHost,
@@ -109,7 +109,11 @@ pub async fn run_steam_script(
             }
         ),
     );
-    if word == SCRIPT_MISSING && stage == ScriptStage::Before {
+    if stage == ScriptStage::After {
+        if word != SCRIPT_STOPPED {
+            tell_after_script_failed(ctx, &title, &path);
+        }
+    } else if word == SCRIPT_MISSING {
         if let Some(tasks) = background() {
             let ctx = ctx.clone();
             tasks.spawn(async move { tell_script_missing(&ctx, &title, &path).await });

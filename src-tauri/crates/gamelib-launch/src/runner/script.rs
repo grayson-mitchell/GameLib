@@ -52,13 +52,12 @@ impl ScriptStage {
     }
 }
 
-/// The text a script run answers when the script's absolute path names no file (90.3-03, D-02). The funnel reads
-/// it as the one failure that gets a dialog: a before script that is there but cannot start keeps today's
-/// behaviour.
+/// The text a script run answers when the script's absolute path names no file (90.3-03, D-02). For
+/// a before script it is the one failure that gets a dialog; an after script gets one for any failure to start.
 pub const SCRIPT_MISSING: &str = "launch:script:missing";
 
 /// The text a script run answers when GameLib is closing and the script was stopped with it.
-const STOPPED: &str = "the launch script was stopped because GameLib is closing";
+pub const SCRIPT_STOPPED: &str = "the launch script was stopped because GameLib is closing";
 
 /// One script run (`launch_script_run`'s first argument). Strict: an unknown key is a bad argument.
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -179,7 +178,7 @@ pub async fn run_script_for_game(
         return Err(message);
     }
     if out.cancelled {
-        return Err(STOPPED.to_string());
+        return Err(SCRIPT_STOPPED.to_string());
     }
     Ok(true)
 }
