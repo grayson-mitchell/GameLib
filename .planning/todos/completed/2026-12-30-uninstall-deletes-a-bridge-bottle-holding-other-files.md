@@ -34,3 +34,7 @@ Live checks are owed, none was run: (1) open the uninstall box for several real 
 with No; (2) in a throwaway bridge game with an extra folder in `steamapps/common`, uninstall with the bottle kept, look that the folder is
 there, reinstall; (3) add a folder while the box is open, press Yes, look for the notice and that nothing went; (4) the same box in
 "Remove all Steam installs".
+
+2026-12-31, review fixes (`cfe5dddcf4`, `266b121097`): a game lying directly in a folder of a bottle user was not named and is now; a
+damaged manifest, a part-way delete and an unfinished update no longer give a wrong answer; a bottle kept or refused for what it holds
+says so; the texts name the bottle's folder on disk instead of CrossOver. The live checks above are still owed.
