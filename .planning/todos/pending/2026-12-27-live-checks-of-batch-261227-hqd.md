@@ -46,8 +46,8 @@ The full steps are under "Owed live checks" in the four summaries; this is the l
 - [x] Steam updating (hqg): passed 2026-12-30 while downloading and while paused. Not while Steam prepares the update, see
       `2026-12-30-steam-preparing-an-update-reads-as-not-started.md`
 - [ ] Wrong account (hqg): the operator has a second account, for another day
-- [ ] A game that runs outside its folder (hqg): failed 2026-12-30 with Stellaris, both plays, see
-      `2026-12-30-steam-launch-loses-a-game-with-its-own-launcher.md`
+- [x] A game that runs outside its folder (hqg): failed 2026-12-30 with Stellaris, fixed in `9eb8f3546e`, passed 2026-12-31,
+      see `2026-12-30-steam-launch-loses-a-game-with-its-own-launcher.md` in `completed/`
 - [x] Verify: Epic, a Steam bridge game, a native Steam game, and offline (hqh 5, 7): passed 2026-12-30
 - [ ] The Verify notice over a store page (hqh 6): failed 2026-12-30, see
       `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md`

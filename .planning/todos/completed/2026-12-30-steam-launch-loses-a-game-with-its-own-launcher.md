@@ -64,5 +64,15 @@ itself after 8 s.
 
 **Live check (macOS)**, with "Launch without Steam" off for Stellaris:
 
-- [ ] Playing while the launcher is open for over 90 s, and in the game; Play after both are closed; no notice
-- [ ] An ordinary Mac game played for over 90 s and quit: how long until the button is back on Play
+- [x] Playing while the launcher is open for over 90 s, and in the game; Play after both are closed; no notice
+- [x] An ordinary Mac game played for over 90 s and quit: how long until the button is back on Play
+
+## Closed 2026-12-31: passed live on macOS
+
+- Stellaris through Steam: Playing from 10:09:12, through about 5 minutes in the launcher and into the game, until 3 s after
+  Steam removed it at 10:15:00. The operator confirmed the button; the log has no `launch-not-started`.
+- That run ended in a crash of Stellaris itself (SIGSEGV while loading planet classes, with four mods on, three of them made
+  for versions 1.6 to 2.1). Not GameLib.
+- LIMBO (48000), in Steam's list from 10:17:12 to 10:20:34: Playing, then back to Play. Confirmed by the operator.
+
+Left as they are: Stop with only the launcher open closes nothing, and the notice hides itself after 8 s.
