@@ -1,14 +1,14 @@
 //! The bottled-Steam setup, in Rust (96.3-08, STM-04, D-04; the TypeScript is `provisionBottle` in `provisionBottle.ts`):
 //! the Setup dialog's "Fall back to bottled Steam". It makes the shared `GameLibSteam` CrossOver bottle, fetches Valve's
-//! `SteamSetup.exe` once per run and starts it, non-silently, inside the bottle, so the user clicks through the real
-//! installer.
+//! `SteamSetup.exe` once per run, runs it silently (`/S`) inside the bottle, and hands the installed client to its first
+//! run ([`super::first_run`]).
 //!
 //! **The order is the TypeScript's, and it is golden.** The name is sanitized and the three refusals come before anything
 //! is written (an unsafe name, the shared GOG/Epic bottle, a non-CrossOver engine), then CrossOver is located (a ready
 //! bottle needs none), then the bottle's identity is written to its row, then a ready bottle answers `done` with nothing
 //! spawned, fetched or created. Otherwise: the create (skipped for a half-provisioned bottle, which resumes), the
-//! installer fetch, the Wine check of the reserved synthetic app, the installer's window raise loop, the installer's
-//! start. No readiness flag is stored (96.3 review IN-10): every reader asks `facts::is_ready`, which is only `true` once
+//! installer fetch, the Wine check of the reserved synthetic app, the installer's run to its end, and the first start of
+//! Steam. No readiness flag is stored (96.3 review IN-10): every reader asks `facts::is_ready`, which is only `true` once
 //! `steam.exe` is there (Pitfall 8).
 //!
 //! **Not the per-game bridge-bottle ops (Pitfall 7).** The shared Steam bottle hosts the Windows Steam client and other
@@ -25,12 +25,16 @@
 //!   hint only when its `bin` is among the engines GameLib detects (the `persistBottleWineVersion` provenance rule).
 //! - The create runs through the engine's capped `engine_bottle_create_crossover` op (120 s, it kills the wineserver and
 //!   removes only a bottle it made, and an app shutdown ends it early) instead of an uncapped `cxbottle` spawn.
+//! - The installer runs silently and is waited for (quick 261230-bsh). The TypeScript opened its window and answered at
+//!   once, so nothing knew when it was done, and nothing started Steam after it. Measured in a fresh bottle: `/S` exits 0
+//!   in about 2 s and the launcher returns only when every file is in place. There is no installer window left to raise.
 //! - The game config of the synthetic app is never written by the Wine check (nothing reads it).
 //!
 //! **The Rust shutdown contract.** The setup holds a [`REGISTRANT_NAME`] registrant for the whole call and answers
 //! `steambridge:shutting-down` once the quit began, starting nothing, and a second setup while one runs answers
 //! `steambridge:busy` (WR-04), starting nothing. The installer is a `SpawnClass::Game` wine spawn
-//! (it must outlive GameLib: the user is clicking through it), started with `wait: false`. Engine and locator calls run on
+//! (the wineserver it may start is the one Steam then runs on), waited for at most [`INSTALLER_BOUND`] and never past the
+//! quit. Engine and locator calls run on
 //! a plain OS thread (an engine op answers `wrong-thread` on a runtime worker), and every wait is bounded by the engine's
 //! own cap or the fetch's.
 //!
@@ -39,6 +43,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gamelib_core::plain_thread::on_plain_thread;
 #[cfg(unix)]
@@ -47,7 +52,7 @@ use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BO
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::raise::{raise_loop, Late, INSTALLER_SCRIPT};
+use super::first_run::{self, FirstRun};
 use super::{facts, BottledCtx};
 use crate::bottle::guard::STEAM_BOTTLE_DEFAULT_NAME;
 use crate::bottle::provision::{CROSSOVER_MISSING, CROSSOVER_REQUIRED_MESSAGE, PROVISION_ABORTED};
@@ -74,8 +79,11 @@ pub const WINE_CHECK_APP_NAME: &str = "__gamelib_steam_bottle__";
 /// The appId the installer's wine spawn is tracked under. Not an appId of any game: nothing watches the installer.
 const INSTALLER_SPAWN_ID: &str = "steam-bottle-setup";
 
-/// The context word of the installer's window raise loop (`raiseInstallerWindow(deps, 'provision-SteamSetup')`).
-const RAISE_CONTEXT: &str = "provision-SteamSetup";
+/// The NSIS switch that runs the installer with no window.
+const SILENT: &str = "/S";
+
+/// How long the installer may run. It takes seconds; the bound only ends a wait on one that hangs.
+const INSTALLER_BOUND: Duration = Duration::from_secs(5 * 60);
 
 /// The answer when a renderer-supplied `wineVersion` is not one of the detected engines (PD-10).
 pub const UNKNOWN_BIN: &str = "unknown-bin";
@@ -262,7 +270,11 @@ pub async fn provision_with(
     };
     // Held for exactly as long as the call is in flight: a quit that begins mid-setup waits for it, within its budget.
     let _registrant = bottled.shutdown.register(REGISTRANT_NAME);
-    run(session, bottled, args).await
+    let answer = run(session, bottled, args).await;
+    if !answer.done && bottled.first_run() == Some(FirstRun::Installing) {
+        bottled.set_first_run(None);
+    }
+    answer
 }
 
 async fn run(
@@ -395,6 +407,9 @@ async fn run(
         return ProvisionAnswer::done();
     }
 
+    // From here the status poll must not take a half-written `steam.exe` for a finished setup.
+    bottled.set_first_run(Some(FirstRun::Installing));
+
     // (4) Create the bottle, unless it was created already and only the installer is missing (the resume).
     if facts::is_provisioned(home, &bottle_name) {
         log::info!("Steam bottled: setup: resuming a half-provisioned bottle, no create");
@@ -451,9 +466,7 @@ async fn run(
         }
     }
 
-    // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts right before
-    // the spawn, after the settings decode, and is never waited for; the spawn is `wait: false`, so the call answers at
-    // once. A refused spawn cancels the loop, so a failed setup raises nothing (96.3 review WR-02).
+    // (7) The installer, silently, to its end.
     let settings = compose(bottled);
     if let Some(wine) = settings.corrected_wine.clone() {
         store(bottled, "wineVersion", wine);
@@ -467,7 +480,7 @@ async fn run(
         app_id: INSTALLER_SPAWN_ID.to_string(),
         generation: Generation::UNTRACKED,
         settings,
-        command_parts: vec![installer.to_string_lossy().into_owned()],
+        command_parts: vec![installer.to_string_lossy().into_owned(), SILENT.to_string()],
         start_folder: redist.to_string_lossy().into_owned(),
         wait: false,
         proton_verb: "run",
@@ -476,35 +489,55 @@ async fn run(
         forward_shim_trace: false,
         pid_sink: record_nothing,
         crash_sink: Arc::new(|| {}),
-        // The installer is what the user is clicking through, and it starts the Windows Steam client that stays, so it is
-        // a Game spawn and outlives GameLib. That is its own reason and independent of PD-02, which was decided
-        // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.
+        // A Helper's whole group ends with GameLib, and that group can hold the bottle's wineserver, which Steam's first
+        // run goes on using. Its own reason, independent of PD-02 (the Play launcher, `launch.rs`).
         spawn_class: WineSpawnClass::Game,
     };
-    let raise = raise_loop(
-        session,
-        bottled,
-        RAISE_CONTEXT,
-        INSTALLER_SCRIPT,
-        Late::same(INSTALLER_SCRIPT),
-    );
-    match session.wine.spawn(spec) {
-        Ok(child) => drop(child),
+    let child = match session.wine.spawn(spec) {
+        Ok(child) => child,
         Err(word) => {
-            raise.cancel();
             log::error!("Steam bottled: setup: the installer could not be started ({word})");
             return ProvisionAnswer::failed(launch_failed(&word));
         }
-    }
+    };
+    let token = bottled.shutdown.token();
+    let ended = token
+        .run_until_cancelled(tokio::time::timeout(INSTALLER_BOUND, child.exit))
+        .await;
+    let code = match ended {
+        None => return ProvisionAnswer::failed(SHUTTING_DOWN),
+        Some(Err(_)) => {
+            log::error!("Steam bottled: setup: the installer did not end in time");
+            return ProvisionAnswer::failed(INSTALLER_TIMED_OUT);
+        }
+        Some(Ok(exit)) => {
+            if let Some(word) = exit.error {
+                log::error!("Steam bottled: setup: the installer did not run ({word})");
+                return ProvisionAnswer::failed(launch_failed(&word));
+            }
+            exit.code
+        }
+    };
 
-    // (8) The log notes whether `steam.exe` is already there (the installer runs on, so it almost never is yet). No
-    // readiness flag is stored, because every reader asks `facts::is_ready` (96.3 review IN-10).
-    let steam_exe_ready = facts::is_ready(home, &bottle_name);
-    log::info!(
-        "Steam bottled: setup: the bottle is made and SteamSetup.exe started non-silently (steamExeReady={steam_exe_ready})"
-    );
+    // (8) The bottle is what says whether it worked, not the exit code alone.
+    if !facts::is_ready(home, &bottle_name) {
+        log::error!(
+            "Steam bottled: setup: the installer ended (code {code:?}) and left no steam.exe"
+        );
+        return ProvisionAnswer::failed(INSTALLER_LEFT_NOTHING);
+    }
+    log::info!("Steam bottled: setup: Steam is installed (code {code:?})");
+
+    // (9) Steam's own update and sign-in, followed by a task of its own: the setup answers now.
+    first_run::start(session, bottled, &bottle_name);
     ProvisionAnswer::done()
 }
+
+/// The answer when the installer ended and Steam is not there.
+const INSTALLER_LEFT_NOTHING: &str = "SteamSetup.exe ended without installing Steam";
+
+/// The answer when the installer was still running at [`INSTALLER_BOUND`].
+const INSTALLER_TIMED_OUT: &str = "SteamSetup.exe did not finish in time";
 
 /// The failure text of an installer that could not be started.
 fn launch_failed(word: &str) -> String {
@@ -588,7 +621,7 @@ mod tests {
     };
     use super::*;
     use crate::ports::BridgeEngine;
-    use crate::session::ports::{WineChild, WineLaunch};
+    use crate::session::ports::{WineChild, WineExit, WineLaunch};
 
     /// Awaits `future` on a throwaway current-thread runtime.
     fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
@@ -740,11 +773,26 @@ mod tests {
     /// What one installer spawn was asked: command parts, start folder, `wait`, spawn class.
     type SpawnRecord = (Vec<String>, String, bool, WineSpawnClass);
 
+    /// What the scripted installer does.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Installer {
+        /// Leaves `steam.exe` and exits 0.
+        Installs,
+        /// Exits with this code and leaves nothing.
+        LeavesNothing(i32),
+        /// Never ends.
+        Hangs,
+        /// Wine refuses to run it.
+        NotRun,
+    }
+
     struct Wine {
+        home: PathBuf,
         journal: Arc<Journal>,
         specs: Mutex<Vec<SpawnRecord>>,
         /// When set, every spawn is refused with this word.
         refuse: Option<String>,
+        installer: Mutex<Installer>,
     }
 
     impl WineLaunch for Wine {
@@ -759,9 +807,31 @@ mod tests {
                 spec.wait,
                 spec.spawn_class,
             ));
-            Ok(WineChild {
+            let never = || WineChild {
                 exit: Box::pin(std::future::pending()),
-            })
+            };
+            if !spec.command_parts[0].ends_with("SteamSetup.exe") {
+                return Ok(never());
+            }
+            let ended = |code, error: Option<&str>| {
+                let error = error.map(str::to_string);
+                Ok(WineChild {
+                    exit: Box::pin(std::future::ready(WineExit { code, error })),
+                })
+            };
+            match *locked(&self.installer) {
+                Installer::Hangs => Ok(never()),
+                Installer::NotRun => ended(None, Some("wine-not-run")),
+                Installer::LeavesNothing(code) => ended(Some(code), None),
+                Installer::Installs => {
+                    let bottle = spec.settings.wine_crossover_bottle.clone();
+                    let steam = gamelib_steaminstall::bridge_facts::bottle_dir(&self.home, &bottle)
+                        .join("drive_c/Program Files (x86)/Steam");
+                    fs::create_dir_all(&steam).unwrap();
+                    fs::write(steam.join("steam.exe"), "MZ").unwrap();
+                    ended(Some(0), None)
+                }
+            }
         }
     }
 
@@ -847,9 +917,11 @@ mod tests {
             journal: journal.clone(),
         });
         let wine = Arc::new(Wine {
+            home: home.path().to_path_buf(),
             journal: journal.clone(),
             specs: Mutex::new(Vec::new()),
             refuse,
+            installer: Mutex::new(Installer::Installs),
         });
         let session = SessionCtx::new(shutdown.clone())
             .with_platform(if darwin.is_some() { "darwin" } else { "linux" })
@@ -911,7 +983,7 @@ mod tests {
     }
 
     #[test]
-    fn a_fresh_setup_writes_the_row_creates_fetches_checks_and_starts_the_installer() {
+    fn a_fresh_setup_installs_steam_silently_and_then_starts_it() {
         let rig = rig(cx_global(), Vec::new(), false);
         let answer = run_setup(&rig, args(None, None));
         assert_eq!(answer, ProvisionAnswer::done());
@@ -926,24 +998,35 @@ mod tests {
                 "check __gamelib_steam_bottle__",
                 "row wineVersion",
                 "spawn",
+                "spawn",
             ]
         );
         let redist = rig.home.path().join("steam_store").join("redist");
         let specs = locked(&rig.wine.specs).clone();
+        let steam_exe = facts::steam_exe_path(rig.home.path(), "GameLibSteam").unwrap();
         assert_eq!(
             specs,
-            [(
-                vec![redist.join("SteamSetup.exe").to_string_lossy().into_owned()],
-                redist.to_string_lossy().into_owned(),
-                false,
-                WineSpawnClass::Game
-            )]
+            [
+                (
+                    vec![
+                        redist.join("SteamSetup.exe").to_string_lossy().into_owned(),
+                        "/S".to_string()
+                    ],
+                    redist.to_string_lossy().into_owned(),
+                    false,
+                    WineSpawnClass::Game
+                ),
+                // Not `-silent`: the sign-in window is what this start is for.
+                (
+                    vec![steam_exe.to_string_lossy().into_owned()],
+                    String::new(),
+                    false,
+                    WineSpawnClass::Game
+                )
+            ]
         );
-        assert_eq!(
-            rig.row.get("provisioned"),
-            None,
-            "steam.exe is not there yet"
-        );
+        assert_eq!(rig.bottled.first_run(), Some(FirstRun::Starting));
+        assert_eq!(rig.row.get("provisioned"), None, "IN-10: no flag is stored");
     }
 
     /// WR-04: a second setup while one is in flight answers busy and starts nothing, whatever bottle it names.
@@ -1260,29 +1343,75 @@ mod tests {
         assert_eq!(rig.row.get("wineVersion"), None);
     }
 
+    /// Every way the installer can fail answers an error, starts no Steam and leaves no setup state behind.
     #[tokio::test(start_paused = true)]
-    async fn a_refused_installer_spawn_cancels_the_raise_loop() {
-        let (rig, recorder) = darwin_rig(Some("spawn-refused"));
+    async fn an_installer_that_did_not_install_steam_is_an_error_and_starts_nothing_more() {
+        for (installer, want) in [
+            (
+                Installer::LeavesNothing(0),
+                INSTALLER_LEFT_NOTHING.to_string(),
+            ),
+            (
+                Installer::LeavesNothing(2),
+                INSTALLER_LEFT_NOTHING.to_string(),
+            ),
+            (Installer::NotRun, launch_failed("wine-not-run")),
+        ] {
+            let (rig, recorder) = darwin_rig(None);
+            *locked(&rig.wine.installer) = installer;
+            let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
+            assert_eq!(answer, ProvisionAnswer::failed(want));
+            assert_eq!(locked(&rig.wine.specs).len(), 1, "the installer only");
+            assert_eq!(rig.bottled.first_run(), None);
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            assert_eq!(recorder.count(), 0, "nothing raised");
+        }
+        let (rig, _) = darwin_rig(Some("spawn-refused"));
         let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
         assert_eq!(
             answer,
             ProvisionAnswer::failed(launch_failed("spawn-refused"))
         );
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        assert_eq!(recorder.count(), 0, "no run");
+        assert_eq!(rig.bottled.first_run(), None);
+    }
+
+    /// Waits until the installer is running.
+    async fn installer_running(rig: &Rig) {
+        for _ in 0..2_000 {
+            if !locked(&rig.wine.specs).is_empty() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+        panic!("the installer never started: {:?}", rig.journal.lines());
+    }
+
+    #[tokio::test]
+    async fn a_running_installer_reads_as_installing_and_a_quit_ends_the_wait() {
+        let rig = rig(cx_global(), Vec::new(), false);
+        *locked(&rig.wine.installer) = Installer::Hangs;
+        let setup = tokio::spawn({
+            let (session, bottled) = (rig.session.clone(), rig.bottled.clone());
+            async move { provision_with(&session, &bottled, args(None, None)).await }
+        });
+        installer_running(&rig).await;
+        assert_eq!(rig.bottled.first_run(), Some(FirstRun::Installing));
+        rig.shutdown.token().cancel();
+        let answer = tokio::time::timeout(Duration::from_secs(5), setup).await;
+        assert_eq!(
+            answer.expect("the quit ends it").unwrap(),
+            ProvisionAnswer::failed(SHUTTING_DOWN)
+        );
+        assert_eq!(locked(&rig.wine.specs).len(), 1, "Steam is not started");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_installer_that_spawned_is_looked_for_past_the_first_rounds() {
-        let (rig, recorder) = darwin_rig(None);
+    async fn an_installer_that_hangs_is_given_up_on_at_the_bound() {
+        let (rig, _) = darwin_rig(None);
+        *locked(&rig.wine.installer) = Installer::Hangs;
         let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
-        assert_eq!(answer, ProvisionAnswer::done());
-        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        assert!(
-            recorder.count() > super::super::raise::FIRST_ROUNDS as usize,
-            "{} runs in the minute",
-            recorder.count()
-        );
+        assert_eq!(answer, ProvisionAnswer::failed(INSTALLER_TIMED_OUT));
+        assert_eq!(rig.bottled.first_run(), None);
     }
 
     #[test]

@@ -85,7 +85,7 @@ use crate::session::registry::{Generation, Kind, Phase, Registry};
 use crate::session::SessionCtx;
 
 /// Now as Unix milliseconds (the TypeScript's `Date.now()`). A clock before 1970 reads as 0.
-fn now_unix_ms() -> i64 {
+pub(super) fn now_unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .ok()
@@ -389,7 +389,7 @@ enum Leftover {
 /// `true` while a bottled session other than `app_id`'s is live. A bottled session that has a monitor is in the monitor
 /// map under its appId; the map also holds bridged sessions, which run in their own per-game bottles, so only the ones
 /// the registry knows as bottled count.
-fn other_bottled_session_live(session: &SessionCtx, app_id: &str) -> bool {
+pub(super) fn other_bottled_session_live(session: &SessionCtx, app_id: &str) -> bool {
     let ids: Vec<String> = session
         .monitors
         .lock()

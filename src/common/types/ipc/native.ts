@@ -73,6 +73,7 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  SteamBottleFirstRun,
   SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
   SteamDirectLaunchView,
@@ -881,9 +882,12 @@ export interface NativeAsync {
   // The setup screen's progress poll, the same slice: `provisioned` is the Steam bottle's readiness on disk
   // (`cxbottle.conf` and the bottled `steam.exe`), and `bottleName` is the row's or `GameLibSteam`. No `loggedIn`
   // (17-17/WR-02). It takes no argument.
+  // `firstRun` is where a setup of this run stands, absent when none ran: `provisioned` turns true while Steam still
+  // updates itself (quick 261230-bsh).
   steamBottleStatus: () => Promise<{
     provisioned: boolean
     bottleName: string
+    firstRun?: SteamBottleFirstRun
   }>
   // The install form's chosen Wine engine (D-14), the same slice: the TypeScript seam's shape checks and words
   // (`invalid-payload`, `invalid-bin`, `invalid-name`, `invalid-type`, `invalid-lib`, `invalid-lib32`,

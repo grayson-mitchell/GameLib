@@ -12,6 +12,7 @@ import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/S
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
 import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
+import type { SteamBottleFirstRun } from 'common/types/steam'
 
 void i18next.use(initReactI18next).init({
   lng: 'en',
@@ -26,6 +27,7 @@ const resetStore = () =>
     appName: undefined,
     phase: 'consent',
     error: undefined,
+    firstRun: undefined,
     resumeInstall: undefined
   })
 
@@ -48,7 +50,11 @@ const RESUME = { forceWindowsViaBottle: true, optInDlc: ['71'] }
 
 const openAt = (
   phase: SteamBottleSetupPhase,
-  opts: { resume?: boolean; error?: string } = {}
+  opts: {
+    resume?: boolean
+    error?: string
+    firstRun?: SteamBottleFirstRun
+  } = {}
 ) =>
   act(() =>
     useSteamBottleSetup.setState({
@@ -56,6 +62,7 @@ const openAt = (
       appName: '200510',
       phase,
       error: opts.error,
+      firstRun: opts.firstRun,
       resumeInstall: opts.resume ? RESUME : undefined
     })
   )
@@ -64,7 +71,7 @@ const toastText = (container: HTMLElement) =>
   container.querySelector('.noticeStack .steamBottleSetupNotice')?.textContent
 
 const INSTALLER_BODY =
-  'Finish the Steam installer that opened. On its last screen, untick "Run Steam", then click Finish.'
+  'GameLib is installing Steam in its own bottle. This takes a minute or two.'
 const CONTINUE_LINE = 'GameLib continues your install once Steam is in place.'
 const FIRST_PLAY =
   'The first time you play, Steam updates itself and asks you to sign in. That can take a few minutes. Use the same Steam account as in GameLib.'
@@ -119,6 +126,46 @@ describe('SteamBottleSetupNotice', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(useSteamBottleSetup.getState().isOpen).toBe(false)
+  })
+
+  it.each<[SteamBottleFirstRun, string]>([
+    [{ phase: 'installing' }, INSTALLER_BODY],
+    [{ phase: 'starting' }, 'Steam is starting for the first time.'],
+    [
+      { phase: 'updating', percent: 45 },
+      'Steam is downloading its update: 45%'
+    ],
+    [
+      { phase: 'updating' },
+      'Steam is installing its update. It restarts by itself.'
+    ],
+    [
+      { phase: 'signIn' },
+      'Sign in to Steam in the window that opened. Use the same Steam account as in GameLib.'
+    ],
+    [
+      { phase: 'closing' },
+      'You are signed in. GameLib is closing Steam to finish the setup.'
+    ]
+  ])('provisioning says what the setup is doing: %j', (firstRun, body) => {
+    const { container } = mountStack()
+    openAt('provisioning', { firstRun })
+    expect(toastText(container)).toBe(`Setting up Steam${body}Close`)
+    // The bar is there only while there is a download to measure.
+    const bar = screen.queryByRole('progressbar')
+    expect(bar?.getAttribute('aria-valuenow')).toBe(
+      firstRun.percent === undefined ? undefined : String(firstRun.percent)
+    )
+  })
+
+  it('ready after a sign-in does not say one is still ahead; a skipped one does', () => {
+    const { container } = mountStack()
+    openAt('ready', { firstRun: { phase: 'done' } })
+    expect(toastText(container)).toBe(
+      'Steam is readySteam is installed in its bottle. Windows Steam games can now install and play.'
+    )
+    openAt('ready', { firstRun: { phase: 'skipped' } })
+    expect(toastText(container)).toContain(FIRST_PLAY)
   })
 
   it('error: the store error text, Try again returns to the consent step with the store open, the X closes', () => {

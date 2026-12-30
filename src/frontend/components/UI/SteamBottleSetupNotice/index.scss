@@ -12,3 +12,18 @@
   + .steamBottleSetupNoticeLine {
   margin-top: var(--space-2xs);
 }
+
+// The download of Steam's own update (quick 261230-bsh).
+.steamBottleSetupNoticeBar {
+  height: 4px;
+  margin-top: var(--space-xs);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: 2px;
+}
+
+.steamBottleSetupNoticeBarFill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 200ms linear;
+}

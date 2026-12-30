@@ -8,7 +8,8 @@
 import {
   useSteamBottleSetup,
   handleSteamBottleSetupRequiredSignal,
-  isSteamBottleSetupActiveFor
+  isSteamBottleSetupActiveFor,
+  isSteamBottleSetupFinished
 } from '../SteamBottleSetup'
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 
@@ -248,4 +249,42 @@ describe('setup phase, pending install and markReady (quick 261223-ujg)', () => 
       ).toBe(expected)
     }
   )
+})
+
+describe('isSteamBottleSetupFinished (quick 261230-bsh)', () => {
+  it.each(['installing', 'starting', 'updating', 'signIn', 'closing'] as const)(
+    'an installed Steam still in its first run (%s) is not finished',
+    (phase) => {
+      expect(
+        isSteamBottleSetupFinished({ provisioned: true, firstRun: { phase } })
+      ).toBe(false)
+    }
+  )
+
+  it.each(['done', 'skipped'] as const)('%s finishes it', (phase) => {
+    const firstRun = { phase }
+    expect(isSteamBottleSetupFinished({ provisioned: true, firstRun })).toBe(
+      true
+    )
+    // Never without the bottle itself.
+    expect(isSteamBottleSetupFinished({ provisioned: false, firstRun })).toBe(
+      false
+    )
+  })
+
+  it('with no first run known the bottle on disk is the whole answer', () => {
+    expect(isSteamBottleSetupFinished({ provisioned: true })).toBe(true)
+    expect(isSteamBottleSetupFinished({ provisioned: false })).toBe(false)
+  })
+
+  it('close() and a new session drop the last setup', () => {
+    const store = useSteamBottleSetup
+    store.getState().open('1')
+    store.getState().setFirstRun({ phase: 'signIn' })
+    store.getState().open('2')
+    expect(store.getState().firstRun).toBeUndefined()
+    store.getState().setFirstRun({ phase: 'signIn' })
+    store.getState().close()
+    expect(store.getState().firstRun).toBeUndefined()
+  })
 })

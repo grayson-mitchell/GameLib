@@ -38,7 +38,7 @@ pub const WAITING_RECHECK_MS: u64 = 15_000;
 pub const MAX_TAIL_BYTES: u64 = 65_536;
 
 /// How far before the launch a log line may be stamped and still count.
-const CUTOFF_SLACK_MS: i64 = 5_000;
+pub(super) const CUTOFF_SLACK_MS: i64 = 5_000;
 
 /// The channel of the waiting frame.
 pub const WAITING_CHANNEL: &str = "steamBottleLaunchWaiting";
@@ -209,7 +209,11 @@ pub(crate) fn stamped_ms<'a>(line: &'a str, zone: &dyn LocalZone) -> Option<(i64
 }
 
 /// The text of every stamped line of `tail` at or after `cutoff_ms`. An unstamped line never counts.
-fn lines_at_or_after<'a>(tail: &'a str, cutoff_ms: i64, zone: &dyn LocalZone) -> Vec<&'a str> {
+pub(super) fn lines_at_or_after<'a>(
+    tail: &'a str,
+    cutoff_ms: i64,
+    zone: &dyn LocalZone,
+) -> Vec<&'a str> {
     tail.split('\n')
         .filter_map(|line| stamped_ms(line, zone))
         .filter(|(ms, _)| *ms >= cutoff_ms)
@@ -237,7 +241,7 @@ fn is_other_session_line(text: &str, app_id: &str) -> bool {
 }
 
 /// The state word of the LAST `SetLoginState: <word>` of `tail`, `None` with none.
-fn latest_login_state(tail: &str) -> Option<&str> {
+pub(super) fn latest_login_state(tail: &str) -> Option<&str> {
     const KEY: &str = "SetLoginState: ";
     let mut latest = None;
     let mut consumed = 0usize;

@@ -1185,11 +1185,16 @@ fn decode_no_bottle_args(args: &[Value]) -> Result<(), ArgRejection> {
 /// provision answering while SteamSetup.exe still runs is no problem, because this poll is the first thing to see it
 /// finish, and a removed or repointed bottle answers `false` at once (G-96.3-4 / WR-07). The facts reads stay pure
 /// (Pitfall 2). `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02: bottled-Steam auth stays
-/// opaque).
+/// opaque). `firstRun` is where a setup of this run stands (quick 261230-bsh), absent when none ran: `provisioned` turns
+/// true while Steam still updates itself, so the setup screen waits for `done` or `skipped`.
 fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Value {
     let name = gamelib_steambridge::bottled::facts::steam_bottle_name(&*bottled.config);
     let ready = gamelib_steambridge::bottled::facts::is_ready(&bottled.user_home, &name);
-    json!({ "provisioned": ready, "bottleName": name })
+    let mut reply = json!({ "provisioned": ready, "bottleName": name });
+    if let Some(state) = bottled.first_run() {
+        reply["firstRun"] = state.to_json();
+    }
+    reply
 }
 
 /// The native `steamBottleStatus` handler (the setup screen's progress poll): answers [`bottle_status_reply`]. Before the
@@ -3539,6 +3544,28 @@ mod tests {
         );
         assert_eq!(unsafe_name.writes(), 0);
 
+        gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// Quick 261230-bsh: the reply carries `firstRun` while and after a setup ran, beside the unchanged `provisioned`.
+    #[test]
+    fn steam_bottle_status_carries_where_a_setup_stands() {
+        use gamelib_steambridge::bottled::FirstRun;
+        let _turn = crate::steambridge_dispatch::slot_turn();
+        gamelib_steambridge::bottled::reset_for_test();
+        let row = MapConfig::with(&[]);
+        install_bottled(&Shutdown::new(), &row, Arc::new(ScriptedEngines(vec![])));
+        let bottled = gamelib_steambridge::bottled::current().expect("installed");
+        bottled.set_first_run(Some(FirstRun::Updating(Some(45))));
+        assert_eq!(
+            native(steam_bottle_status, vec![]),
+            Ok(json!({
+                "provisioned": false,
+                "bottleName": "GameLibSteam",
+                "firstRun": { "phase": "updating", "percent": 45 }
+            }))
+        );
+        assert_eq!(row.writes(), 0, "nothing is stored");
         gamelib_steambridge::bottled::reset_for_test();
     }
 

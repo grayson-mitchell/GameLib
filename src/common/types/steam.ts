@@ -63,6 +63,21 @@ export type SteamBottleConfig = {
   // review IN-10).
 }
 
+// quick 261230-bsh: where a bottled-Steam setup of this run stands, from the silent installer to a client that is updated
+// and signed in. `percent` is the current download's, absent while Steam unpacks. `skipped`: the watch ended without a
+// sign-in (the window was closed), so the first Play asks for it.
+export interface SteamBottleFirstRun {
+  phase:
+    | 'installing'
+    | 'starting'
+    | 'updating'
+    | 'signIn'
+    | 'closing'
+    | 'done'
+    | 'skipped'
+  percent?: number
+}
+
 // quick 261223-ujg: the install an install-triggered `steamBottleSetupRequired` frame asks the
 // renderer to replay once the bottle is ready (Windows-via-bottle override and opt-in DLC list).
 export interface SteamBottleResumeInstall {

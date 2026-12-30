@@ -8,6 +8,7 @@ import {
   faXmark
 } from '@fortawesome/free-solid-svg-icons'
 
+import type { SteamBottleFirstRun } from 'common/types/steam'
 import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
 import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
@@ -23,6 +24,7 @@ import './index.scss'
 interface Shown {
   phase: Exclude<SteamBottleSetupPhase, 'consent'>
   error?: string
+  firstRun?: SteamBottleFirstRun
   resuming: boolean
 }
 
@@ -32,7 +34,7 @@ interface Shown {
 // ThemeSaveFailedNotice): provisioning is long-running, and ready and error are acknowledged by hand.
 export default function SteamBottleSetupNotice() {
   const { t } = useTranslation('gamelib')
-  const { isOpen, phase, error, resumeInstall, setPhase, close } =
+  const { isOpen, phase, error, firstRun, resumeInstall, setPhase, close } =
     useSteamBottleSetup()
   // `slot` is the toast's exit animation state, never the store's setup `phase`.
   const [slot, setSlot] = useState<NoticePhase | null>(null)
@@ -64,8 +66,8 @@ export default function SteamBottleSetupNotice() {
   // A phase change between provisioning, ready and error re-renders the same toast.
   useEffect(() => {
     if (!visible) return
-    setShown({ phase, error, resuming })
-  }, [visible, phase, error, resuming])
+    setShown({ phase, error, firstRun, resuming })
+  }, [visible, phase, error, firstRun, resuming])
 
   if (slot === null) return null
 
@@ -78,6 +80,47 @@ export default function SteamBottleSetupNotice() {
     if (slot !== 'in') return
     setPhase('consent')
   }
+
+  // What the setup is doing now, from the backend's phase (quick 261230-bsh).
+  function stepText(run?: SteamBottleFirstRun): string {
+    switch (run?.phase) {
+      case 'starting':
+        return t(
+          'steam.bottle.setupNotice.stepStarting',
+          'Steam is starting for the first time.'
+        )
+      case 'updating':
+        return run.percent === undefined
+          ? t(
+              'steam.bottle.setupNotice.stepUnpacking',
+              'Steam is installing its update. It restarts by itself.'
+            )
+          : t(
+              'steam.bottle.setupNotice.stepDownloading',
+              'Steam is downloading its update: {{percent}}%',
+              { percent: run.percent }
+            )
+      case 'signIn':
+        return t(
+          'steam.bottle.setupNotice.stepSignIn',
+          'Sign in to Steam in the window that opened. Use the same Steam account as in GameLib.'
+        )
+      case 'closing':
+      case 'done':
+        return t(
+          'steam.bottle.setupNotice.stepClosing',
+          'You are signed in. GameLib is closing Steam to finish the setup.'
+        )
+      default:
+        return t(
+          'steam.bottle.setupNotice.stepInstalling',
+          'GameLib is installing Steam in its own bottle. This takes a minute or two.'
+        )
+    }
+  }
+
+  const percent =
+    shown.phase === 'provisioning' ? shown.firstRun?.percent : undefined
 
   const dismiss = (
     <button
@@ -98,12 +141,7 @@ export default function SteamBottleSetupNotice() {
   let trailing = dismiss
 
   if (shown.phase === 'provisioning') {
-    lines = [
-      t(
-        'steam.bottle.setupNotice.provisioningBody',
-        'Finish the Steam installer that opened. On its last screen, untick "Run Steam", then click Finish.'
-      )
-    ]
+    lines = [stepText(shown.firstRun)]
     if (shown.resuming) {
       lines.push(
         t(
@@ -136,12 +174,17 @@ export default function SteamBottleSetupNotice() {
         : t(
             'steam.bottle.setupNotice.readyBodyIdle',
             'Steam is installed in its bottle. Windows Steam games can now install and play.'
-          ),
-      t(
-        'steam.bottle.setupNotice.readyFirstPlay',
-        'The first time you play, Steam updates itself and asks you to sign in. That can take a few minutes. Use the same Steam account as in GameLib.'
-      )
+          )
     ]
+    // Said only when it is still ahead: the setup normally ends updated and signed in.
+    if (shown.firstRun?.phase !== 'done') {
+      lines.push(
+        t(
+          'steam.bottle.setupNotice.readyFirstPlay',
+          'The first time you play, Steam updates itself and asks you to sign in. That can take a few minutes. Use the same Steam account as in GameLib.'
+        )
+      )
+    }
   } else {
     icon = faTriangleExclamation
     title = t('steam.bottle.setupNotice.errorTitle', 'Steam setup stopped')
@@ -185,6 +228,24 @@ export default function SteamBottleSetupNotice() {
               {line}
             </div>
           ))}
+          {percent !== undefined && (
+            <div
+              className="steamBottleSetupNoticeBar"
+              role="progressbar"
+              aria-label={t(
+                'steam.bottle.setupNotice.progressLabel',
+                'Steam update download'
+              )}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={percent}
+            >
+              <div
+                className="steamBottleSetupNoticeBarFill"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          )}
         </div>
         {trailing}
       </>

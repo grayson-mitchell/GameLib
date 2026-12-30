@@ -5053,7 +5053,7 @@
       "kind": "invoke",
       "slice": "steamlaunch",
       "args": [],
-      "returns": "{ provisioned: boolean, bottleName: string }",
+      "returns": "{ provisioned: boolean, bottleName: string, firstRun?: SteamBottleFirstRun }",
       "valid": [[]],
       "invalid": [["x"], [null], [{}]]
     },

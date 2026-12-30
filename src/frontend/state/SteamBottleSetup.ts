@@ -1,7 +1,10 @@
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 import { create } from 'zustand'
 import { Runner } from 'common/types'
-import type { SteamBottleResumeInstall } from 'common/types/steam'
+import type {
+  SteamBottleFirstRun,
+  SteamBottleResumeInstall
+} from 'common/types/steam'
 import { hasCapability } from 'common/storeCapabilities'
 
 // quick 261223-ujg: the setup phase lives here, not in the wizard component, so the page button,
@@ -18,6 +21,9 @@ interface SteamBottleSetupState {
   appName?: string
   phase: SteamBottleSetupPhase
   error?: string
+  // Where the backend says the setup stands (quick 261230-bsh). Kept into 'ready', whose text depends
+  // on whether Steam was signed in.
+  firstRun?: SteamBottleFirstRun
   // The install that triggered Setup and is replayed once the bottle is ready. Absent for a Play-
   // or uninstall-triggered Setup (their frames carry none).
   resumeInstall?: SteamBottleResumeInstall
@@ -25,6 +31,7 @@ interface SteamBottleSetupState {
   close: () => void
   setPhase: (phase: SteamBottleSetupPhase) => void
   setError: (error?: string) => void
+  setFirstRun: (firstRun?: SteamBottleFirstRun) => void
   // 'provisioning' -> 'ready', once. Returns the session for the caller to act on, or null when
   // there is nothing to mark (closed, or not provisioning): a late poll tick is then a no-op.
   markReady: () => {
@@ -46,6 +53,7 @@ export const useSteamBottleSetup = create<SteamBottleSetupState>()(
     appName: undefined,
     phase: 'consent',
     error: undefined,
+    firstRun: undefined,
     resumeInstall: undefined,
     open: (appName, resumeInstall) => {
       const current = get()
@@ -60,6 +68,7 @@ export const useSteamBottleSetup = create<SteamBottleSetupState>()(
         appName,
         phase: 'consent',
         error: undefined,
+        firstRun: undefined,
         resumeInstall
       })
     },
@@ -70,10 +79,12 @@ export const useSteamBottleSetup = create<SteamBottleSetupState>()(
         isOpen: false,
         phase: 'consent',
         error: undefined,
+        firstRun: undefined,
         resumeInstall: undefined
       }),
     setPhase: (phase) => set({ phase }),
     setError: (error) => set({ error }),
+    setFirstRun: (firstRun) => set({ firstRun }),
     markReady: () => {
       const { isOpen, appName, phase, resumeInstall } = get()
       if (!isOpen || !appName || phase !== 'provisioning') return null
@@ -82,6 +93,17 @@ export const useSteamBottleSetup = create<SteamBottleSetupState>()(
     }
   })
 )
+
+// quick 261230-bsh: `provisioned` turns true as soon as the installer is done, while Steam still updates itself and
+// waits for a sign-in. The setup is over when that first run ended, or when the backend knows of none.
+export const isSteamBottleSetupFinished = (status: {
+  provisioned: boolean
+  firstRun?: SteamBottleFirstRun
+}): boolean =>
+  status.provisioned &&
+  (!status.firstRun ||
+    status.firstRun.phase === 'done' ||
+    status.firstRun.phase === 'skipped')
 
 const normaliseResume = (
   raw: unknown

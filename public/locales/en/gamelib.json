@@ -1085,14 +1085,20 @@
                 "close": "Close",
                 "dismiss": "Dismiss",
                 "errorTitle": "Steam setup stopped",
-                "provisioningBody": "Finish the Steam installer that opened. On its last screen, untick \"Run Steam\", then click Finish.",
+                "progressLabel": "Steam update download",
                 "provisioningContinue": "GameLib continues your install once Steam is in place.",
                 "provisioningTitle": "Setting up Steam",
                 "readyBodyIdle": "Steam is installed in its bottle. Windows Steam games can now install and play.",
                 "readyBodyResumed": "Steam is installed in its bottle. GameLib has started your install.",
                 "readyFirstPlay": "The first time you play, Steam updates itself and asks you to sign in. That can take a few minutes. Use the same Steam account as in GameLib.",
                 "readyTitle": "Steam is ready",
-                "retry": "Try again"
+                "retry": "Try again",
+                "stepClosing": "You are signed in. GameLib is closing Steam to finish the setup.",
+                "stepDownloading": "Steam is downloading its update: {{percent}}%",
+                "stepInstalling": "GameLib is installing Steam in its own bottle. This takes a minute or two.",
+                "stepSignIn": "Sign in to Steam in the window that opened. Use the same Steam account as in GameLib.",
+                "stepStarting": "Steam is starting for the first time.",
+                "stepUnpacking": "Steam is installing its update. It restarts by itself."
             },
             "statusPollTimeout": "GameLib stopped hearing back about the Steam bottle setup. It may still be running — check for a Steam installer window, then try again.",
             "waiting": {

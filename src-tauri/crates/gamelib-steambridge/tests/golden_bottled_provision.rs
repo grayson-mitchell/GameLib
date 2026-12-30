@@ -55,6 +55,16 @@
 //! - Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name; the Rust names a word and
 //!   never a path (T-28-04).
 //!
+//! **The silent installer (quick 261230-bsh), a deliberate change in every case that reaches the installer.** The TypeScript
+//! opened the installer's window and answered at once; the Rust runs it with `/S`, waits for it and then starts Steam. The
+//! recording is read through that change and through nothing else:
+//! - the installer's recorded command gains the `/S`;
+//! - the rig's installer leaves `steam.exe` and ends. Where the recording's did not (it was still being clicked through), the
+//!   file is taken back after the step, so the files and a second setup are the recorded ones;
+//! - the first start of `steam.exe` is taken out of the timeline and held on its own: exactly one, right after the
+//!   installer, in every step whose installer ran, and none in any other;
+//! - the installer's raise loop is gone with its window, so the two recorded `osascript` runs are expected not to happen.
+//!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
 
@@ -483,8 +493,16 @@ impl WineLaunch for Timeline {
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("leave dir");
             std::fs::write(&path, "MZ").expect("a file the installer leaves");
         }
-        // The installer never ends by itself in the replay: the user is clicking through it.
-        let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());
+        // The silent installer ends by itself; Steam runs on.
+        let installer = spec.command_parts[0].ends_with("/SteamSetup.exe");
+        let exit: BoxFuture<WineExit> = if installer {
+            Box::pin(std::future::ready(WineExit {
+                code: Some(0),
+                error: None,
+            }))
+        } else {
+            Box::pin(std::future::pending())
+        };
         Ok(WineChild { exit })
     }
 }
@@ -582,14 +600,30 @@ fn without_js_error_prefix(answer: &Value) -> Value {
     answer
 }
 
+/// Whether `event` is a wine start of the program whose path ends in `program`.
+fn is_wine_start_of(event: &Value, program: &str) -> bool {
+    event["kind"] == "wine"
+        && event["detail"]["commandParts"][0]
+            .as_str()
+            .is_some_and(|part| part.ends_with(program))
+}
+
 /// The recorded events with the create's `cxbottle --create` spawn read as the engine op that replaced it.
 fn recorded_events(step: &Step) -> Vec<Value> {
     step.result()["events"]
         .as_array()
         .into_iter()
         .flatten()
+        .filter(|event| event["kind"] != "osascript")
         .map(|event| {
             let detail = &event["detail"];
+            if is_wine_start_of(event, "/SteamSetup.exe") {
+                let mut silent = event.clone();
+                if let Some(parts) = silent["detail"]["commandParts"].as_array_mut() {
+                    parts.push(json!("/S"));
+                }
+                return silent;
+            }
             let is_create = event["kind"] == "spawn"
                 && detail["command"]
                     .as_str()
@@ -622,6 +656,15 @@ fn recorded_files(listed: Vec<Value>) -> BTreeSet<String> {
         .collect()
 }
 
+/// The `steam.exe` an installer of this step puts in the bottle the step names.
+fn installed_steam_exe(rig: &Rig, step: &Step) -> PathBuf {
+    let name = step.input()["opts"]["bottleName"]
+        .as_str()
+        .unwrap_or("GameLibSteam");
+    gamelib_steaminstall::bridge_facts::bottle_dir(rig.home.path(), name)
+        .join("drive_c/Program Files (x86)/Steam/steam.exe")
+}
+
 /// Scripts the step's answers from its recorded input.
 fn script_step(rig: &Rig, step: &Step, expected_created: &BTreeSet<String>) {
     let input = step.input();
@@ -643,11 +686,6 @@ fn script_step(rig: &Rig, step: &Step, expected_created: &BTreeSet<String>) {
     for answer in answers["wineChecks"].as_array().into_iter().flatten() {
         script.wine_checks.push_back(home.expand(answer));
     }
-    for answer in input["osascript"].as_array().into_iter().flatten() {
-        script
-            .osascript
-            .push_back(answer.as_str().unwrap_or_default().to_string());
-    }
     // A recorded installer that failed to start: the word the spawn refuses with is the recorded text's.
     if let Some(text) = step.result()["answer"]["error"].as_str() {
         if let Some(tail) = text.strip_prefix("Failed to launch SteamSetup.exe inside the bottle: ")
@@ -659,12 +697,16 @@ fn script_step(rig: &Rig, step: &Step, expected_created: &BTreeSet<String>) {
             );
         }
     }
-    // The installer leaves the `steam.exe` the recording shows appearing (the rig's `wineLeaves`).
+    // The installer leaves the `steam.exe` the recording shows appearing (the rig's `wineLeaves`), else the default
+    // bottle's, which `replay_step` takes back.
     script.leaves = expected_created
         .iter()
         .filter(|path| path.ends_with("/steam.exe"))
         .map(|path| PathBuf::from(home.expand_text(path)))
         .collect();
+    if script.leaves.is_empty() {
+        script.leaves = vec![installed_steam_exe(rig, step)];
+    }
     drop(script);
     let mut record = input["opts"]["wineVersion"].clone();
     if let Some(bin) = record["bin"].as_str().map(|bin| home.expand_text(bin)) {
@@ -721,12 +763,31 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
 
     // The ordered timeline, member for member.
     let recorded = recorded_events(step);
-    let mine: Vec<Value> = rig
+    let mut mine: Vec<Value> = rig
         .timeline
         .take()
         .into_iter()
         .map(|e| rig.home.normalise(&e))
         .collect();
+    // The first start of Steam, held on its own (quick 261230-bsh).
+    let ran = |e: &Value| is_wine_start_of(e, "/SteamSetup.exe");
+    let installed = mine.iter().any(ran) && step.result()["answer"]["status"] == "done";
+    let starts = mine
+        .iter()
+        .filter(|e| is_wine_start_of(e, "/steam.exe"))
+        .count();
+    if installed
+        && mine
+            .last()
+            .is_some_and(|e| is_wine_start_of(e, "/steam.exe"))
+    {
+        mine.pop();
+    }
+    if starts != usize::from(installed) || mine.iter().any(|e| is_wine_start_of(e, "/steam.exe")) {
+        found.push(format!(
+            "{at}: Steam was started {starts} time(s) after an installer that ran: {installed}"
+        ));
+    }
     if mine != recorded {
         found.push(format!(
             "{at}: the Rust did {} where the recording holds {}",
@@ -750,6 +811,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 store[key]
             ));
         }
+    }
+
+    // The recorded installer had not finished: what this one installed is taken back.
+    if installed && !expected_created.iter().any(|p| p.ends_with("/steam.exe")) {
+        std::fs::remove_file(installed_steam_exe(rig, step)).expect("the installed steam.exe");
     }
 
     // The files the step created and removed.
@@ -1049,9 +1115,9 @@ fn a_tampered_row_write_frame_wine_command_or_answer_fails_the_replay_naming_the
         text.iter().any(|m| m.contains("the setup answered")),
         "{text:?}"
     );
-    // A time the raise loop does not reach.
+    // A time the step does not reach.
     let time = tampered(TRACER, |v| {
-        v["steps"][2]["result"]["events"][0]["atMs"] = json!(3999);
+        v["steps"][0]["result"]["events"][1]["atMs"] = json!(3999);
     });
     assert!(time.iter().any(|m| m.contains("the Rust did")), "{time:?}");
     // A file the step did not create.

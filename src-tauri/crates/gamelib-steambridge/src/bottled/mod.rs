@@ -25,7 +25,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
@@ -34,6 +34,8 @@ use serde_json::Value;
 /// The facts a bottled Play reads: the Steam bottle's name, its `steam.exe`, its readiness and the settings the wine
 /// launch runs with (96.3-02).
 pub mod facts;
+/// The first run of the bottled Steam client: its self-update and sign-in, followed for the setup (quick 261230-bsh).
+pub mod first_run;
 /// The bottled Play and its refusals (96.3-02, 96.3-04).
 pub mod launch;
 /// The bottled-Steam setup: the bottle's creation, the installer's fetch and its start (96.3-08).
@@ -44,6 +46,7 @@ pub mod raise;
 /// (96.3-06).
 pub mod waiting;
 
+pub use first_run::FirstRun;
 pub use waiting::LocalZone;
 
 /// The Steam bottle's config row (`steamBottleConfigStore`): `bottleName`, `wineCrossoverBottle`, `wineVersion`.
@@ -231,6 +234,14 @@ pub struct BottledCtx {
     /// second setup answers busy whatever bottle it names. The shell installs one context, so in production this is
     /// process-wide; each test rig has its own, so parallel tests never answer each other busy.
     pub(crate) setup_in_flight: Arc<AtomicBool>,
+    /// Where the running or last setup of this context stands, `None` before the first (quick 261230-bsh). In memory only:
+    /// after a restart the bottle's readiness on disk is the whole answer.
+    pub(crate) first_run: Arc<Mutex<Option<FirstRun>>>,
+}
+
+/// The state in `slot`.
+pub(crate) fn read_first_run(slot: &Mutex<Option<FirstRun>>) -> Option<FirstRun> {
+    *slot.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 impl BottledCtx {
@@ -250,7 +261,18 @@ impl BottledCtx {
             wine_check: Arc::new(NoBottleWineCheck),
             engines: Arc::new(NoDetectedEngines),
             setup_in_flight: Arc::new(AtomicBool::new(false)),
+            first_run: Arc::new(Mutex::new(None)),
         }
+    }
+
+    /// Where the running or last setup stands (`steamBottleStatus`'s `firstRun`).
+    pub fn first_run(&self) -> Option<FirstRun> {
+        read_first_run(&self.first_run)
+    }
+
+    /// Publishes where the setup stands.
+    pub fn set_first_run(&self, state: Option<FirstRun>) {
+        *self.first_run.lock().unwrap_or_else(|e| e.into_inner()) = state;
     }
 
     /// The Steam support directory the installer lands under.

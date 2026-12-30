@@ -65,8 +65,9 @@ pub const GAME_WINDOW_SCRIPT: &str = concat!(
     "end tell"
 );
 
-/// GAP 5: raises the first visible bottled-Steam installer process (`SteamSetup.exe` while provisioning, the bottled
-/// `steam.exe` for a per-game install), never the native macOS Steam client. The TypeScript's `raiseInstallerWindow`
+/// GAP 5: raises the first visible bottled-Steam installer process (`SteamSetup.exe`, or the bottled `steam.exe` for a
+/// per-game install), never the native client. No production caller since the setup's installer runs silently (quick
+/// 261230-bsh): the goldens replay the recorded raises through it. Never the native macOS Steam client. The TypeScript's `raiseInstallerWindow`
 /// script, lines joined with `\n`.
 pub const INSTALLER_SCRIPT: &str = concat!(
     "tell application \"System Events\"\n",
@@ -101,6 +102,22 @@ pub const GAME_OR_STEAM_WINDOW_SCRIPT: &str = concat!(
     "      set frontmost of p to true\n",
     "      return (name of p) & \" pid=\" & (unix id of p)\n",
     "    end if\n",
+    "  end if\n",
+    "end repeat\n",
+    "return \"none\"\n",
+    "end tell"
+);
+
+/// The sign-in window of the setup's first run (quick 261230-bsh). The window belongs to `steamwebhelper.exe`, Steam's
+/// browser process, so that one is looked for first and `steam.exe` stands in for it.
+pub const SIGN_IN_SCRIPT: &str = concat!(
+    "tell application \"System Events\"\n",
+    "repeat with steamName in {\"steamwebhelper.exe\", \"steam.exe\"}\n",
+    "  set procs to (every process whose visible is true and name is (steamName as text))\n",
+    "  if procs is not {} then\n",
+    "    set p to item 1 of procs\n",
+    "    set frontmost of p to true\n",
+    "    return (name of p) & \" pid=\" & (unix id of p)\n",
     "  end if\n",
     "end repeat\n",
     "return \"none\"\n",

@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WineInstallation } from 'common/types'
-import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
+import {
+  isSteamBottleSetupFinished,
+  useSteamBottleSetup
+} from 'frontend/state/SteamBottleSetup'
 import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
 import { handleSteamBottleProvisioned } from 'frontend/state/steamBottleResume'
 import {
@@ -29,9 +32,8 @@ const setProvisionError = (error?: string) =>
 
 const STATUS_POLL_INTERVAL_MS = 3000
 
-// 34.13 review C-20: ~10 minutes at STATUS_POLL_INTERVAL_MS. Generous enough
-// for a genuinely slow first-run Steam install on a cold CrossOver bottle, but
-// finite — a permanently-erroring `steamBottleStatus` channel must terminate
+// 34.13 review C-20: ~10 minutes at STATUS_POLL_INTERVAL_MS with no news.
+// Generous enough for a slow bottle, but finite — a permanently-erroring `steamBottleStatus` channel must terminate
 // into the `error` phase (the only phase carrying a "Try again" button)
 // instead of looping with a "this can take a while" banner forever.
 const MAX_STATUS_POLL_ATTEMPTS = 200
@@ -224,8 +226,9 @@ const SteamBottleSetup = () => {
   ])
 
   // Background-task progress: poll steamBottleStatus while provisioning is
-  // underway (D-02 — SteamSetup.exe runs non-silently / wait:false, so we
-  // have no direct completion event to await). On provisioned the poll hands
+  // underway. steamBottleProvision answers once Steam is installed and started;
+  // its self-update and sign-in go on after that and are only seen here (quick
+  // 261230-bsh). When they end the poll hands
   // over to handleSteamBottleProvisioned (store phase -> 'ready', and the
   // deferred install resumes once); the phase leaving 'provisioning' tears this
   // effect down. The stacked notice owns what the user reads and dismisses
@@ -283,7 +286,13 @@ const SteamBottleSetup = () => {
       void window.api
         .steamBottleStatus()
         .then((status) => {
-          if (status.provisioned) {
+          if (status.firstRun) {
+            // The backend is following the setup and bounds it itself, also while it
+            // waits for the user to sign in, so this answer is news, not silence.
+            attemptsRef.current = 0
+          }
+          useSteamBottleSetup.getState().setFirstRun(status.firstRun)
+          if (isSteamBottleSetupFinished(status)) {
             if (pollRef.current) {
               clearInterval(pollRef.current)
               pollRef.current = undefined

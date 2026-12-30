@@ -59,12 +59,20 @@ Quick 261223-ujg closed items 1 to 3 and the deferred-install half of item 4:
 - Item 4, deferred install: the install that triggered Setup resumes once, with its
   Windows-via-bottle override and opt-in DLC list, when the bottle becomes ready.
 
-Owed: a live re-run of 96.3 UAT tests 8 and 9 on the forced bottled route (for example Grim Dawn)
-with a fresh `pnpm tauri:dev`. Not run by the quick task.
+Quick 261230-bsh closed the rest in code:
 
-Still open:
+- Item 5: `SteamSetup.exe /S` installs with no window (measured in a throwaway bottle: exit 0 in about 2 s).
+- Item 4, hand-off: GameLib starts Steam after the installer, brings its sign-in window forward, and closes Steam after
+  the sign-in so the first Play reads the new manifest. The deferred install resumes then.
+- Progress: the notice shows Steam's own update as a percent with a bar, read from `Steam/logs/bootstrap_log.txt`.
 
-- Starting bottled Steam after the installer (the rest of item 4).
-- Progress for Steam's first-run self-update (spike first: is the bootstrap log under the bottle's
-  `Steam/logs` readable?).
-- Item 5, a silent SteamSetup.exe install.
+## Owed: one live run
+
+On a Mac with no `GameLibSteam` bottle (move the existing one aside, do not delete it), fresh `pnpm tauri:dev`:
+
+1. Install a game on the forced bottled route (for example Grim Dawn) and confirm Setup. No installer window opens.
+2. The notice goes through installing, a download percent, then "Sign in to Steam", and the sign-in window is in front.
+3. Sign in. Steam closes by itself, the notice reads "Steam is ready", and the install starts.
+4. Play the game: Steam starts signed in and launches it.
+
+This also covers 96.3 UAT tests 8 and 9.
