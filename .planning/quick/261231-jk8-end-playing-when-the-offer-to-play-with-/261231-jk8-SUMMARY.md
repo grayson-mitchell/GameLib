@@ -18,6 +18,6 @@ metrics:
 - 21 suites, 481 passed; clippy, fmt, the shell's `cargo check` and `rustSourceRules.test.ts` pass.
 - The after script still runs when the follow's window ends, as before.
 
-## Live check still owed
+## Live check (passed 2026-12-31 on macOS)
 
 Avadon 2 with "Launch without Steam" on: answer No to the message. The page shows Play.

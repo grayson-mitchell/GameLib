@@ -25,6 +25,6 @@ game followed again after a restart, and a quit that stops the game. The after s
 - One Paradox Launcher is shared by all Paradox games: Stop on the game that opened it closes it for the others.
 - When GameLib's own first process still runs, Stop ends that process's tree and does not look for the launcher.
 
-## Live check still owed
+## Live check (passed 2026-12-31 on macOS)
 
 Steps 2 to 6 of the todo `2026-12-30-restart-forgets-a-game-that-was-handed-over`, which include Stop on the launcher.
