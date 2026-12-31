@@ -1,0 +1,28 @@
+---
+created: 2026-12-31
+title: 'Epic: resuming a download starts every part-downloaded file again'
+area: downloads
+severity: medium
+platform: any
+ready: human
+files:
+  - meta/buildRunnersOnedir.ts
+  - meta/nile/resume-downloads.patch
+---
+
+## Problem
+
+legendary 0.21.0 resumes by whole file: its `<app>.resume` lists the files that were finished, and a file that was part-written
+starts again from its first byte. A game packed into a few big files loses almost everything on each pause, quit or lost
+connection, while legendary's own log says "Downloads are resumable".
+
+Measured 2026-12-31 on macOS with SOMA (Mac build, 11699.79 MiB to download), GameLib's Pause and Resume: paused at 2.14 % after
+250 MB, resumed at 0 % with 11699.50 MiB left to download. Two small files were kept (4.91 MiB); `_supersecret.rar`, the file in
+progress, was started again.
+
+GameLib does its part: it stops the run, and starts it again with the same command.
+
+## Decision needed
+
+Whether GameLib carries a patch for legendary, as it does for nile (`meta/nile/resume-downloads.patch`), or takes this upstream and
+waits. Without a patch, Pause and the quit question could at least say that part of an Epic download starts again.
