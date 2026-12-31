@@ -81,8 +81,12 @@ on offer)
 - Found: with the auto-update on, the failed update was started again about every 10 seconds until there was space. Fixed in quick
   261231-f25; its live check is still owed.
 - Update again with space free: ended as finished on 1.0.7. Verify: passed, nothing wrong found. A start of the game is still owed.
-- Live check of 261231-f25, first try: does not count. The update failed for space once and was not started again, but only because
-  the update check found no update: the change from 1.0.7 to 1.0.3 had recorded the etag of 1.0.7. Fixed in ac62e998de; the live check of
-  both fixes is still owed.
+- Live check of 261231-f25, first try: does not count. The update check found no update, because the change from 1.0.7 to 1.0.3 had
+  recorded the etag of 1.0.7. Fixed in ac62e998de.
+- Live check of 261231-f25 and ac62e998de (1.0.4 to 1.0.7, full disk): passed. One message, still on 1.0.4 with the update on offer, and
+  the log says "already attempted this session"; nothing started again. Verify after a failed update repaired the half-written file.
+- A manual update after that: finished on 1.0.7, Verify found nothing wrong.
+- Found: the finished update stayed on offer ("1.0.7 available"), and a launch asked to update, when the update ran the game's setup.
+  Fixed in 55fb5b7d22; its live check is still owed.
 
 Still open: Epic and Amazon on macOS, cancel, pause and quit for each store, the Amazon Verify checks, and all of Windows and Linux.
