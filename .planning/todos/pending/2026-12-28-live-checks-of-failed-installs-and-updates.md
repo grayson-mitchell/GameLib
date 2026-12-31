@@ -79,8 +79,8 @@ on offer)
 - Update 1.0.3 to 1.0.7 with a full disk: the notification named the full disk, the game stayed on 1.0.3 and the update stayed on offer.
   `data.win` was left half-written, the known follow-up of 261228-8i2.
 - Found: with the auto-update on, the failed update was started again about every 10 seconds until there was space. Fixed in quick
-  261231-f25; its live check is still owed.
-- Update again with space free: ended as finished on 1.0.7. Verify: passed, nothing wrong found. A start of the game is still owed.
+  261231-f25; live check passed: 1.0.4 to 1.0.7 left nothing on offer.
+- Update again with space free: ended as finished on 1.0.7. Verify: passed, nothing wrong found. The updated game started.
 - Live check of 261231-f25, first try: does not count. The update check found no update, because the change from 1.0.7 to 1.0.3 had
   recorded the etag of 1.0.7. Fixed in ac62e998de.
 - Live check of 261231-f25 and ac62e998de (1.0.4 to 1.0.7, full disk): passed. One message, still on 1.0.4 with the update on offer, and
@@ -89,4 +89,10 @@ on offer)
 - Found: the finished update stayed on offer ("1.0.7 available"), and a launch asked to update, when the update ran the game's setup.
   Fixed in 55fb5b7d22; its live check is still owed.
 
-Still open: Epic and Amazon on macOS, cancel, pause and quit for each store, the Amazon Verify checks, and all of Windows and Linux.
+**2026-12-31, macOS, Epic (Our Free World Demo, Windows build, the same test disk)**
+
+- Install with a full disk: passed. legendary ended with "Finished installation process" after its write errors, and GameLib still called it
+  a failure: one message that named the full disk, not recorded as installed, nothing started again.
+- Install again with space free: installed, Verify found nothing wrong, the game started.
+
+Still open: a native Mac Epic game, a failed Epic update (no game has one on offer), and Amazon on macOS, cancel, pause and quit for each store, the Amazon Verify checks, and all of Windows and Linux.
