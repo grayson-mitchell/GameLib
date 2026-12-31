@@ -1301,7 +1301,7 @@ pub enum DirectLaunchOutcome {
 }
 
 /// `sendGameStatusUpdate(..., runner: 'steam', status)`: the frame and the app-runtime bus event.
-fn send_status(ctx: &LaunchCtx, app_id: &str, status: &str) {
+pub(crate) fn send_status(ctx: &LaunchCtx, app_id: &str, status: &str) {
     let payload = json!({ "appName": app_id, "runner": "steam", "status": status });
     ctx.frontend
         .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));

@@ -1240,10 +1240,10 @@ fn with_grace(window_ms: u64, grace_ms: u64) -> WatchOptions {
     }
 }
 
-/// D-07: nothing takes the game over and it declares no launcher: the offer to play goes out at the grace,
-/// the follow keeps looking, and its one `done` comes at the window end with no second push.
+/// D-07: nothing takes the game over and it declares no launcher: the offer to play goes out at the grace
+/// with the one `done` (quick 261231-jk8), and the follow keeps looking until the window end with no second push.
 #[test]
-fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
+fn no_successor_offers_play_and_ends_playing_at_the_grace() {
     let rig = rig_with(
         "910030",
         vec![vec![]],
@@ -1292,6 +1292,55 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
     );
 }
 
+/// Avadon 2, seen live 2026-12-31: the page said Playing for the rest of the window after the message. Playing ends with
+/// the offer, while the follow still looks.
+#[test]
+fn playing_ends_with_the_offer_and_not_at_the_window_end() {
+    let rig = rig_with(
+        "910034",
+        vec![vec![]],
+        vec![false],
+        with_grace(u64::MAX / 4, 1_000),
+    );
+    rig.launch("910034");
+    rig.leader_exits(1_000, false);
+    rig.wait_statuses(2);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    let watch = rig.watch.stop.watches.get("910034").expect("still looking");
+    assert!(
+        !watch.is_playing(),
+        "a page that loads now is not told Playing"
+    );
+    close_gamelib(&rig);
+}
+
+/// "Play with Steam" from the offer joins the follow that still looks: Launching at once, then Playing when Steam starts it.
+#[test]
+fn a_play_after_the_offer_is_launching_then_playing() {
+    let rig = rig_with(
+        "910035",
+        vec![vec![]],
+        vec![false],
+        with_grace(u64::MAX / 4, 1_000),
+    );
+    rig.launch("910035");
+    rig.leader_exits(1_000, false);
+    rig.wait_statuses(2);
+    assert_eq!(
+        rig.watch_steam_quick("910035").status,
+        WatchStatus::AlreadyWatching
+    );
+    assert_eq!(rig.world.statuses(), vec!["playing", "done", "launching"]);
+    rig.game_runs("910035", 0, rig.world.elapsed() + 20_000);
+    rig.wait_statuses(5);
+    wait_watches_gone(&rig);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "launching", "playing", "done"]
+    );
+}
+
 /// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
 /// retracted.
 #[test]
@@ -1307,7 +1356,11 @@ fn a_successor_after_the_grace_is_still_followed() {
     rig.launch("910031");
     let origin = rig.leader_exits(1_000, false);
     rig.wait_follow_over("910031");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1530,7 +1583,11 @@ fn claim_after_the_offer_closes_it_and_turns_the_setting_off() {
     rig.launch("910042");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910042");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1561,7 +1618,11 @@ fn claim_after_the_offer_with_the_setting_off_retracts() {
     rig.launch("910043");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910043");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1815,7 +1876,11 @@ fn a_launch_line_split_across_two_reads_counts_once_it_is_whole() {
     rig.launch("910056");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910056");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1917,7 +1982,7 @@ fn another_process_before_the_grace_offers_nothing() {
 }
 
 /// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
-/// offer is retracted, and the follow still ends with its one `done`.
+/// offer is retracted, and the game is Playing again until it ends.
 #[test]
 fn another_process_after_the_offer_retracts() {
     let rig = rig_with(
@@ -1931,7 +1996,11 @@ fn another_process_after_the_offer_retracts() {
     rig.launch("910046");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910046");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,

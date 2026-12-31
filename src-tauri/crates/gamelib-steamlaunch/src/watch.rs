@@ -94,7 +94,7 @@ use serde_json::{json, Value};
 
 pub use gamelib_launch::CancellationToken;
 
-use crate::direct::NoticeSeq;
+use crate::direct::{send_status, NoticeSeq};
 use crate::launch_miss::{LaunchMisses, MissNotice};
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
@@ -133,6 +133,9 @@ struct RunState {
     launching_sent: bool,
     playing_sent: bool,
     done_sent: bool,
+    /// The follow offered to play with Steam and ended Playing with it. It looks on until its window ends, and what it
+    /// finds then is Playing again.
+    offered: bool,
     /// The start window ended the search with no game seen: the fallback `done` also gives a notice.
     window_ended: bool,
     /// The run has ended: nothing may send `launching` from now on.
@@ -229,6 +232,19 @@ impl WatchHandle {
         st.origin_ms = now_ms;
         if st.playing_sent {
             st.reassert = true;
+        }
+    }
+
+    /// A Play that joins a follow whose offer has ended Playing (quick 261231-jk8): the launch is on again, so `send`
+    /// sends its `launching`. The follow's next frame is `playing`, or `done` when its window ends.
+    fn relaunch_after_offer(&self, send: impl FnOnce()) {
+        let mut st = self.state();
+        if st.offered && !st.finished && !self.is_cancelled() {
+            st.offered = false;
+            st.done_sent = false;
+            st.launching_sent = true;
+            self.mark_shown();
+            send();
         }
     }
 
@@ -851,6 +867,7 @@ pub fn start_watch(
     handle.state().origin_ms = now;
     if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
         running.note_relaunch(now);
+        running.relaunch_after_offer(|| send_status(ctx, app_id, "launching"));
         return WatchStart {
             status: WatchStatus::AlreadyWatching,
             handle: Some(running),
@@ -1030,6 +1047,9 @@ struct FollowHooks {
 /// also dropped when Steam's game log shows it attached to the launched process (90.5-20, D-12 case (b):
 /// the launch worked), without counting as a claim (D-11).
 ///
+/// The offer ends Playing with it (quick 261231-jk8): its `done` goes out right after the notice, not at the window's end.
+/// A successor that shows after that is Playing again, and a Play that joins the follow then sends `launching`.
+///
 /// A [`FollowKind::Resumed`] follow has no direct launch before it (quick 261231-fqv): it sends `playing` itself,
 /// holds the poller's claim, starts as seen with the proven pids of [`Handoff::known`], and names no folder in its
 /// lines.
@@ -1207,11 +1227,7 @@ impl Watch {
 
     /// `sendGameStatusUpdate` for a Steam app (D-15): the frame to the frontend and the event to the bus.
     fn send(&self, status: &str) {
-        let payload = json!({ "appName": self.app_id, "runner": "steam", "status": status });
-        self.ctx
-            .frontend
-            .emit(GAME_STATUS_UPDATE, Value::Array(vec![payload.clone()]));
-        self.ctx.frontend.bus(GAME_STATUS_UPDATE, payload);
+        send_status(&self.ctx, &self.app_id, status);
     }
 
     /// Runs `step` on the run state under its lock and sends the status it names, still under the lock,
@@ -1885,6 +1901,18 @@ impl Watch {
                     );
                     other();
                 }
+                if !seen {
+                    // Playing ended with an offer, and the game came after all.
+                    self.transition(|st| {
+                        if st.playing_sent || self.stopped() {
+                            return None;
+                        }
+                        st.offered = false;
+                        st.done_sent = false;
+                        st.playing_sent = true;
+                        Some("playing")
+                    });
+                }
                 seen = true;
                 by_claim = claim;
                 by_launcher = launcher_look;
@@ -1914,6 +1942,16 @@ impl Watch {
                             "SteamGame.follow: appId {app_id}: no successor seen; offering to play"
                         );
                         offer();
+                        // The user was just told that the game did not start, so it is not Playing (quick 261231-jk8).
+                        self.transition(|st| {
+                            if st.done_sent || self.stopped() {
+                                return None;
+                            }
+                            st.offered = true;
+                            st.playing_sent = false;
+                            st.done_sent = true;
+                            Some("done")
+                        });
                     }
                 }
                 if window {
