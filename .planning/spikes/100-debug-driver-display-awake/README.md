@@ -52,6 +52,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   is a `.cmd` there. The parts for F10, F12 and the crash stay Mac only. The script clears both games' scripts, arguments and Launch without Steam.
 - **F1:** `node launch.mjs <folder> closed`, with Steam closed. The quit in the game is a close request to its window, 17 s after the start.
 - **F7:** `node steam-card.mjs <appId> ...` opens each game's settings and starts nothing. A game of another Steam account has no page and fails.
+- **F16:** `node last-played.mjs 206060`, with Steam running. It plays for 70 s, or for the number of seconds given after the app id.
 - **E6:** `node uninstall.mjs running`, with Steam running. Steam starts Avernum 6, so GameLib deletes nothing itself if the refusal fails. The
   parts `refuse`, `remove` and `install` stay Mac only.
 - The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
@@ -64,6 +65,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `uninstall-windows-running.jsonl` | E6 pass, 14 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
+| `last-played-windows.jsonl` | F16 pass, 84 s |
 
 The changed `drive.mjs`, `games.mjs`, `launch.mjs`, `uninstall.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
 

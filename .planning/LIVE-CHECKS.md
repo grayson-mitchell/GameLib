@@ -128,7 +128,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | open | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
 | F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | open | open | click | hqg 3 |
-| F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | open | open | auto | hqg 4 |
+| F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | pass | open | auto | hqg 4 |
 | F17 | Bridge game with `"missingImports": ["SteamAPI_NotInTheShim"]` planted in its scan: Play twice | Warned before the first start only; the game starts; the log has the reason both times | open | – | – | auto | r7h |
 | F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
 | F19 | All Will Fall: subscribed Workshop items | Seen in the game (the log line and the Workshop link passed) | open | – | – | eyes | tdo |
@@ -240,6 +240,8 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   the quit in the game was a close request to its window.
 - F7: pass (`steam-card-windows.jsonl`). The switch is off, with "Not available: this game uses Steam DRM ..." behind the (i), for the six installed
   games GameLib finds DRM in, such as Raft. It is on offer for Portal, Avernum 6 and ENDLESS Space 2. No empty Steam card.
+- F16: pass (`last-played-windows.jsonl`) with Avernum 6, played for a little over a minute through Steam. "46 minutes ago" became "this minute" 6 s
+  after the end, and the play time went from 654 to 656 minutes. Steam's `LastPlayed` was 1 s off the clock: true UTC, not the local time seen earlier.
 - F9: pass (`launch-windows-direct.jsonl`, `launch-windows-steam.jsonl`). Each script once for Avernum 6 and Avernum 5 without Steam, none when Steam starts Avernum 6.
 - D6: pass with Avernum 6, then Avernum 5, counted by `powercfg /requests`. In the other order Avernum 5 crashed by itself.
 

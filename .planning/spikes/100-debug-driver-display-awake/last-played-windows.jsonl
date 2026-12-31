@@ -1,0 +1,7 @@
+{"s":"1.6","before":{"steam":{"lastPlayed":1798754099,"minutes":654},"footer":{"text":"· Played 10 h 54 m · last played 46 minutes ago","title":"Last played Jan 1, 2027"}}}
+{"s":"1.6","check":"before: the page does not say this minute","pass":true}
+{"s":"11.1","started":"206060","ms":3980,"button":"PLAYING (STOP)","alive":1}
+{"s":"84.0","check":"F16 the page says this minute","pass":true,"seen":{"text":"· Played 10 h 56 m · last played this minute","title":"Last played Jan 1, 2027","secondsAfterTheEnd":6}}
+{"s":"84.0","check":"F16 the tooltip has the date of today","pass":true,"seen":"Last played Jan 1, 2027"}
+{"s":"84.0","check":"F16 LastPlayed agrees with the clock","pass":true,"seen":{"secondsOff":1,"minutesBefore":654,"minutesAfter":656}}
+{"s":"84.0","verdict":"pass","checks":4}
