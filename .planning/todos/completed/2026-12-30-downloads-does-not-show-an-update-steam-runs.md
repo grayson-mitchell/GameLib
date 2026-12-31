@@ -40,3 +40,10 @@ Steam already was. Only the live checks are left.
    no button.
 7. GameLib started in the middle of a Steam update shows the row. The percent may be too low.
 8. Quitting GameLib with a row up leaves no `nettop`, and `gamelib.log` names nothing still running at the exit deadline.
+
+## Resolution
+
+2026-12-31, quick task 261231-gjo. The operator ran the live checks on macOS with Project Zomboid (beta branch switched and
+back) and reported that all pass, except that the percent was far from Steam's: 14 % where Steam said about 80 %. Most of
+that update was reused from the installed files, and GameLib counted the download only. Fixed in `2d036f28ab`. A look at the new
+percent, and Windows and Linux, are in `2026-12-31-live-checks-of-steam-update-rows.md`.

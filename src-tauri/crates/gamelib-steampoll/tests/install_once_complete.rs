@@ -473,6 +473,7 @@ fn a_windows_delegated_update_poll_hands_the_live_reading_to_the_update_step() {
             bytes_done: 700.0,
             bytes_total: 1000.0,
             speed_bytes_per_sec: None,
+            percent: None,
         });
         let step = install_step(APP, &mut p, &o);
         assert_eq!(update_percent(&step.effects), Some(expected), "{name}");

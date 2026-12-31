@@ -188,12 +188,13 @@ struct Tracked {
     done: f64,
     /// 0 while unknown.
     total: f64,
+    percent: f64,
 }
 
 impl Tracked {
     fn payload(&self, app_id: &str) -> Value {
         if self.total > 0.0 {
-            let percent = (self.done / self.total * 100.0).round().clamp(0.0, 99.0) as u64;
+            let percent = self.percent.round().clamp(0.0, 99.0) as u64;
             json!({"appName": app_id, "percent": percent, "bytes": format_file_size(self.done)})
         } else {
             json!({"appName": app_id, "percent": 0})
@@ -565,12 +566,21 @@ impl ClientUpdates {
         }) else {
             return;
         };
+        // The reused content counts too, as in Steam; else the share of the download.
+        let percent = match reading {
+            Some(r) => r.percent,
+            None => log
+                .active
+                .get(app_id)
+                .and_then(|u| u.percent(live.bytes_done)),
+        }
+        .unwrap_or(live.percent);
         // A row does not go back while it counts towards the same total.
-        tracked.done = if live.total == tracked.total {
-            tracked.done.max(live.bytes_done)
-        } else {
-            live.bytes_done
-        };
+        if live.total != tracked.total {
+            (tracked.done, tracked.percent) = (0.0, 0.0);
+        }
+        tracked.done = tracked.done.max(live.bytes_done);
+        tracked.percent = tracked.percent.max(percent);
         tracked.total = live.total;
     }
 

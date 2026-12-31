@@ -260,6 +260,7 @@ fn live(done: f64, speed: Option<f64>) -> Option<DownloadReading> {
         bytes_done: done,
         bytes_total: LIVE_TOTAL as f64,
         speed_bytes_per_sec: speed,
+        percent: None,
     })
 }
 
