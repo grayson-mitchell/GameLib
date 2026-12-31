@@ -1,0 +1,4 @@
+{"s":"1.8","box":"Uninstall\nDo you want to uninstall \"\"?\nErase settings and remove log\nNote: This can't be undone. Any modified settings will be forgotten and log will be deleted.\nYES\nNO"}
+{"s":"47.9","check":"the run finished","pass":false,"seen":{"error":"Error: timed out after 45 s: LIMBO removed","button":"INSTALL","notices":"LIMBO\nLIMBO is running. Quit it, then uninstall again.","folder":true,"manifest":false}}
+{"s":"48.2","setting":"enableSteamNativeDelete","putBackTo":false}
+{"s":"48.2","verdict":"fail","checks":1}

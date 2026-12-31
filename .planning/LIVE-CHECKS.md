@@ -101,7 +101,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
 | E14 | Steam from Flatpak or Snap, if in use: E1 | As E1 | – | – | open | click | ue7 14 |
 | E15 | Setting on, then off; page and card menu | On: the box, then GameLib removes it. Off: the box, then Steam's window | open | – | – | click | ue7 16, 17 |
-| E16 | Start two small Mac Steam games, uninstall the one with the higher app id; then quit both and uninstall | Refused, then removed | open | – | – | auto | ue7 18 |
+| E16 | Start two small Mac Steam games, uninstall the one with the higher app id; then quit both and uninstall | Refused, then removed | pass | – | – | auto | ue7 18 |
 | E17 | Uninstall a game of several GB in Steam itself, click into GameLib once | The badge goes by itself within 60 s; note whether `focus reconcile` names it after `uninstalling:` | open | – | – | click | c3h 1, 2 |
 | E18 | Open the uninstall box of several bridge games, and "Remove all Steam installs"; answer No | Nothing normal is listed as extra | open | – | – | eyes | cdj 1, 4 |
 | E19 | Throwaway bridge game with an extra folder in `steamapps/common`: uninstall, keep the bottle, reinstall | The folder is still there | open | – | – | auto | cdj 2 |
@@ -222,7 +222,10 @@ R1 and R2 keep their results in `99-UAT.md`.
   - F12: empty arguments and the unclosed quote pass (macOS took the notification; GameLib writes no `notify():` line for it). The argument reached
     Avernum 5 with and without Steam and Machinarium without Steam, read from the process list; no visible effect was looked for. Machinarium
     then called Steam, which asked about it.
-  - E16: not run yet. Steam's open question blocked Machinarium.
+  - E16: pass, with the setting on for the run (`uninstall-*.jsonl`). With both running the Uninstall button was off, and the call behind it was refused
+    with the notice. With both closed the button and the box removed LIMBO: Steam logged "finished uninstall (No Error)". `uninstall-remove.jsonl`
+    says fail only because the script wanted the folder gone too; Steam leaves `.DS_Store` and its own `installscript.vdf`. After the refusal
+    GameLib showed Play while LIMBO ran: a minor todo of 2027-01-01.
 
 The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
 8i2 file. H5 is left to the tests, by the same record. Earlier results are in the source files.

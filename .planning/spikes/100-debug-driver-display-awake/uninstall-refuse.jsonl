@@ -1,0 +1,10 @@
+{"s":"8.2","started":"40700","ms":2823,"button":"PLAYING (STOP)","alive":1}
+{"s":"15.6","started":"48000","ms":2276,"button":"PLAYING (STOP)","alive":1}
+{"s":"15.7","check":"both games run","pass":true}
+{"s":"16.2","check":"the Uninstall button is off while the game runs","pass":true,"seen":{"text":"Uninstall…","off":true,"why":"Quit the game first"}}
+{"s":"18.3","check":"E16 refused while both run","pass":true,"seen":{"notice":"LIMBO\nLIMBO is running. Quit it, then uninstall again.","log":["]:         SteamGame: Refused to uninstall: 48000 is running"],"folder":true,"manifest":true}}
+{"s":"19.3","check":"the run finished","pass":false,"seen":{"error":"Error: main button is \"PLAY NOW (WITH LOGS)\"","button":"PLAY NOW (WITH LOGS)","notices":"LIMBO\nLIMBO is running. Quit it, then uninstall again.","folder":true,"manifest":true}}
+{"s":"21.0","stopped":"40700","ms":585}
+{"s":"22.0","stillRunning":"48000"}
+{"s":"22.4","setting":"enableSteamNativeDelete","putBackTo":false}
+{"s":"22.4","verdict":"fail","checks":4}

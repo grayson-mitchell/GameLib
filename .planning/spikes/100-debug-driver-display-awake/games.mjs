@@ -11,7 +11,7 @@ export const check = (name, pass, seen) => (results.push(!!pass), log({ check: n
 
 const FOLDER = { 48000: 'common/Limbo/', 40700: 'common/Machinarium/', 206040: 'Avernum 5.exe' }
 export const processes = (id) =>
-  execFileSync('ps', ['-axwwo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(FOLDER[id]))
+  execFileSync('ps', ['-axwwo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(FOLDER[id]) && !/^\S*(zsh|bash|sh|sed) /.test(l))
 
 const LOG = `${homedir()}/Library/Logs/GameLib/gamelib.log`
 let mark = 0

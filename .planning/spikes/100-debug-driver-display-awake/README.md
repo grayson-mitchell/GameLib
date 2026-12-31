@@ -34,13 +34,13 @@ The script also installed Machinarium (13 s) and took it through its first Play,
 ## More checks, 2027-01-01
 
 `games.mjs` holds the shared steps. `node launch.mjs <folder> direct|bridge|steam|crash` runs F9, F10 and F12, each part under a minute;
-`node uninstall.mjs` runs E16. The results are in `.planning/LIVE-CHECKS.md`. Both `uninstall-*-steam-ignored-launch.jsonl` runs stopped before
+`node uninstall.mjs refuse`, then `remove`, runs E16, and `install` puts LIMBO back. `refuse` fails until the todo about the Play button is fixed. The results are in `.planning/LIVE-CHECKS.md`. `uninstall-refuse.jsonl` is from before the parts were split. Both `uninstall-*-steam-ignored-launch.jsonl` runs stopped before
 uninstalling anything: Steam was waiting for an answer about Machinarium's arguments and ignored its next starts.
 
 ## Learned
 
 - Steam's `console_log.txt` tells why a start did nothing: look for `waiting for user response`.
-- Start the script in a command of its own. A shell whose text holds a game's folder name counts as that game in `ps`.
+- A shell whose text holds a game's folder name shows up in `ps` as that game, so shells are left out.
 
 - An evaluation cannot wait for a promise. The client stores the result on `window` and asks again.
 - It keeps working while a game covers the window and the page reads as hidden.
