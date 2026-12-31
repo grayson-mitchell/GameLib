@@ -94,5 +94,9 @@ on offer)
 - Install with a full disk: passed. legendary ended with "Finished installation process" after its write errors, and GameLib still called it
   a failure: one message that named the full disk, not recorded as installed, nothing started again.
 - Install again with space free: installed, Verify found nothing wrong, the game started.
+- Pause, resume, quit and cancel of an install (SOMA, native Mac build, on the main drive): passed. No failure was reported, the
+  download carried on by itself after the restart, and the cancel removed the files and legendary's resume file. Each resume started the
+  big file in progress again, which is legendary's own limit: `2026-12-31-epic-resume-starts-a-part-downloaded-file-again.md`.
 
-Still open: a native Mac Epic game, a failed Epic update (no game has one on offer), and Amazon on macOS, cancel, pause and quit for each store, the Amazon Verify checks, and all of Windows and Linux.
+Still open: a failed Epic update (no game has one on offer), a full disk with a native Mac Epic game, Amazon on macOS (install, Verify,
+update), cancel, pause and quit for GOG and Amazon, the Steam bottle game with an unreadable depot, and all of Windows and Linux.
