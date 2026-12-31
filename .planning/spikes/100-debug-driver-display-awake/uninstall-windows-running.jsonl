@@ -1,0 +1,5 @@
+{"s":"7.6","startedFromSteam":"206060","button":"PLAYING (STOP)","uninstall":{"text":"Uninstall…","off":true,"why":"Quit the game first"}}
+{"s":"7.6","check":"the Uninstall button is off while the game runs","pass":true}
+{"s":"12.2","check":"E6 refused, and Steam was not asked","pass":true,"seen":{"notice":"Avernum 6\nAvernum 6 is running. Quit it, then uninstall again.","asked":[],"installed":true,"alive":1,"button":"PLAY NOW (WITH LOGS)","log":["]:         SteamGame: Refused to uninstall: 206060 is running"]}}
+{"s":"13.5","check":"still installed afterwards","pass":true}
+{"s":"13.5","verdict":"pass","checks":3}

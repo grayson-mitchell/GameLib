@@ -50,7 +50,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   `{"build":{"beforeDevCommand":"pnpm exec vite --host 127.0.0.1"}}` in a file and add `--config <file>`.
 - **F9:** `node launch.mjs <folder> direct`, then `steam`, with Steam running: Avernum 6 and 5 without Steam, then Avernum 6 through it. The script
   is a `.cmd` there. The parts for F10, F12 and the crash stay Mac only. The script clears both games' scripts, arguments and Launch without Steam.
-- `uninstall.mjs` is still for macOS only.
+- **E6:** `node uninstall.mjs running`, with Steam running. Steam starts Avernum 6, so GameLib deletes nothing itself if the refusal fails. The
+  parts `refuse`, `remove` and `install` stay Mac only.
 - The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
 
 | Record | Result |
@@ -58,8 +59,9 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `startup-windows.jsonl` | A1 and A2 pass |
 | `d6-windows-2.jsonl` | D6 pass, 47 s |
 | `launch-windows-direct.jsonl`, `launch-windows-steam.jsonl` | F9 pass, 27 s and 16 s |
+| `uninstall-windows-running.jsonl` | E6 pass, 14 s |
 
-The changed `drive.mjs`, `games.mjs`, `launch.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
+The changed `drive.mjs`, `games.mjs`, `launch.mjs`, `uninstall.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
 
 ## Learned
 
