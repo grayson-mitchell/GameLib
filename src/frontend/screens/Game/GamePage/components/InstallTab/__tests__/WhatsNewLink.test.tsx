@@ -10,11 +10,6 @@ import type { ContextType } from 'react'
 import GameContext from '../../../../GameContext'
 import WhatsNewLink from '../WhatsNewLink'
 
-jest.mock('../../../../GameChangeLog', () => ({
-  __esModule: true,
-  default: () => null
-}))
-
 const text = (changelog: string | undefined, lead?: string) =>
   render(
     <GameContext.Provider
