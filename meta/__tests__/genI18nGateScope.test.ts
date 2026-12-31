@@ -797,6 +797,10 @@ const FIXTURE_DIFF_LINES = [
  *
  * 2026-12-31 (quick 261231-gjo): fork-touched 514 -> 515, scope 389 -> 390. `state/SteamClientUpdates.ts` (the store
  * of the updates Steam runs by itself; it has no user-facing string) passes the gate and is added to both files by hand.
+ *
+ * 2026-12-31 (quick 261231-dm2): fork-touched 515 -> 516, scope 390 -> 391.
+ * `GamePage/components/InstallTab/installInfoFailureText.ts` is new (what a screen says when the install details could
+ * not be read). It passes the gate and is added to both files by hand.
  */
 const DECLARED_UNSCANNED_DEBT = [
   'src/frontend/__mocks__/svgReactStub.tsx',
@@ -1659,9 +1663,9 @@ describe('--rewrite-scope guard', () => {
     }
   })
 
-  it('A0 fixture sanity: the seeded scope is the REAL 390-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 515-file fork-touched set verbatim', () => {
-    expect(scopeSnapshot.files.length).toBe(390)
-    expect(forkTouchedSnapshot.files.length).toBe(515)
+  it('A0 fixture sanity: the seeded scope is the REAL 391-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 516-file fork-touched set verbatim', () => {
+    expect(scopeSnapshot.files.length).toBe(391)
+    expect(forkTouchedSnapshot.files.length).toBe(516)
     // `freshSnapshot()` is a FIXTURE built from the committed artifact
     // (`files: [...forkTouchedSnapshot.files]`) -- NOT a live git derivation,
     // despite what this assertion used to claim. The live derivation is
@@ -1702,7 +1706,7 @@ describe('--rewrite-scope guard', () => {
     expect(result.refusal).toBeNull()
   })
 
-  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 390 -> 515 diff and writes nothing', () => {
+  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 391 -> 516 diff and writes nothing', () => {
     const { outDir, scopePath, seededBytes } = seedScope()
 
     const result = writeArtifacts({
@@ -1725,7 +1729,7 @@ describe('--rewrite-scope guard', () => {
     expect(refusal.provenance).toBe(scopeSnapshot.generatedBy)
   })
 
-  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 515', () => {
+  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 516', () => {
     // The load-bearing spec. Without it, A1/A2's "the file did not change"
     // would be satisfied just as well by a writer that cannot write at all —
     // a guard that refuses everything is not a fix, it is a different bug.
@@ -1738,12 +1742,12 @@ describe('--rewrite-scope guard', () => {
     })
 
     const rewritten = JSON.parse(readFileSync(scopePath, 'utf-8'))
-    expect(rewritten.files.length).toBe(515)
+    expect(rewritten.files.length).toBe(516)
     expect(result.wroteScope).toBe(scopePath)
     expect(result.refusal).toBeNull()
   })
 
-  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 515 files', () => {
+  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 516 files', () => {
     const outDir = makeTmpDir()
     const scopePath = join(outDir, 'i18nGateScope.json')
     expect(existsSync(scopePath)).toBe(false)
@@ -1756,7 +1760,7 @@ describe('--rewrite-scope guard', () => {
 
     expect(result.refusal).toBeNull()
     expect(result.wroteScope).toBe(scopePath)
-    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(515)
+    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(516)
   })
 
   it('A5 PROVENANCE RATCHET ON THE REAL ARTIFACT: the committed marker still reads as hand-curated', () => {

@@ -860,16 +860,14 @@
 }
 
 .extraInfoTabs {
-  /* `overflow-x` below makes this a scroll container, whose automatic minimum
-     height is 0, so in the .extraInfo column a tall panel (a long Achievements
-     list) would squash the bar to a few pixels. The panel scrolls instead. */
+  /* Never give this an `overflow`: `overflow-x: auto` also turns `overflow-y`
+     to auto and drops the minimum height to 0, so a tall panel squashed the bar
+     and drew a vertical scroll bar in it. The panel below scrolls instead, and
+     labels too wide for the column scroll inside MUI's own scrollable Tabs. */
   flex: none;
   display: flex;
   flex-direction: row;
   justify-content: center;
-  /* Backstop: if the four tab labels ever exceed the 2fr column, scroll the
-     bar sideways instead of clipping a label. */
-  overflow-x: auto;
 
   .gameInfoTabs {
     align-items: center;

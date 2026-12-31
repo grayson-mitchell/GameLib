@@ -21,7 +21,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 |---|---|---|---|---|---|---|---|
 | A1 | Start with Steam games installed | `pics=ok` in `gamelib.log` | pass | open | open | auto | c3j |
 | A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | open | open | auto | c3i 2 |
-| A3 | Same start, then open a library | No console window appears | – | open | – | eyes | wfx |
+| A3 | Same start, then open a library | No console window appears | – | pass | – | eyes | wfx |
 | A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | open | open | eyes | c3e 2 |
 | A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
 | A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | open | open | click | c3e 4 |
@@ -30,7 +30,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A9 | Sign out of Amazon and in again | `nile.log` has no first name, `Atna` or `Atnr`; `legendary.log` has no Epic or Windows name | – | open | – | click | c3i 5 |
 | A10 | Sign in to Steam and press Refresh | The library loads, with one `CM logon mode=authenticated` | open | – | – | click | c3j |
 | A11 | Start with the network off, turn it on after 15 s | The window is usable the whole time; a `CM logon` is followed by a failed step within 12 s | open | – | – | auto | c3j |
-| A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | open | – | eyes | art |
+| A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | pass | – | eyes | art |
 | A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | open | – | click | fx4 |
 | A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | open | – | eyes | fx4 |
 | A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | open | – | auto | hqf |
@@ -172,7 +172,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 |---|---|---|---|---|---|---|---|
 | I1 | Sync an Epic game's saves by hand | `--save-path <redacted>` in both logs | – | open | – | auto | c3i 4 |
 | I2 | Launch an Epic game | `args=<redacted N>` and no game output in `legendary.log` | open | – | – | auto | c3i |
-| I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | open | – | auto | 99 A7 |
+| I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | – | – | auto | 99 A7 |
 | I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | open | – | eyes | 99 #44 |
 | I5 | Install, play and uninstall an Amazon game; can share B4 | Works, output read correctly | – | open | – | click | 99 #48 |
 | I6 | Install PowerShell 7, run the installer signature test | It reads a signed program | – | open | – | auto | 99 #50 |
@@ -180,6 +180,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
+| I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | open | – | click | dm2 |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -227,6 +228,9 @@ R1 and R2 keep their results in `99-UAT.md`.
     says fail only because the script wanted the folder gone too; Steam leaves `.DS_Store` and its own `installscript.vdf`. After the refusal
     GameLib showed Play while LIMBO ran: a minor todo of 2027-01-01.
 
+Windows, 2026-12-31: A3 and A12 passed, evidence in the wfx and art files. I3 was not run: the operator waived it on a stub-game
+test (quick 261231-dze), see the 99 A7 file.
+
 The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
 8i2 file. H5 is left to the tests, by the same record. Earlier results are in the source files.
 
@@ -252,5 +256,6 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | wfx | `2026-12-25-store-helpers-flash-console-windows-on-windows.md` |
 | en4 | `2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md` |
 | cdj, eq7, f25, g7a | Summaries 261231-cdj, 261231-eq7, 261231-f25, 261231-g7a; no todo held cdj, eq7 and f25's cancel check |
+| dm2 | Summary 261231-dm2 |
 | 99 | `99-UAT.md`; todos `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md` (A7) and `-on-linux.md`, `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` and `-linux-`, `2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md`, `2026-12-27-live-checks-of-the-phase-99-update-fixes-before-the-next-release.md` |
 | 100 | `.planning/phases/100-game-page-without-the-menu/100-HUMAN-UAT.md` |

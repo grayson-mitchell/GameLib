@@ -6,6 +6,7 @@ import GameContext from '../../GameContext'
 import { size } from 'frontend/helpers'
 import { GameInfo } from 'common/types'
 import { FactRow } from './InstallTab/FactRow'
+import { installInfoFailureText } from './InstallTab/installInfoFailureText'
 
 interface Props {
   gameInfo: GameInfo
@@ -56,8 +57,13 @@ const SteamInstallSize = ({ appId }: { appId: string }) => {
 const DownloadSizeInfo = ({ gameInfo }: Props) => {
   const { t } = useTranslation('gamepage')
   const { t: tGamelib } = useTranslation('gamelib')
-  const { gameInstallInfo, installInfoFailed, retryInstallInfo, runner } =
-    useContext(GameContext)
+  const {
+    gameInstallInfo,
+    installInfoFailed,
+    installInfoFailureCause,
+    retryInstallInfo,
+    runner
+  } = useContext(GameContext)
   const connectivity = useUiState((s) => s.connectivity)
 
   if (connectivity.status !== 'online') {
@@ -104,9 +110,9 @@ const DownloadSizeInfo = ({ gameInfo }: Props) => {
         failure={
           installInfoFailed
             ? {
-                message: tGamelib(
-                  'gamelib:gamepage.installTab.failure.installInfo',
-                  "Couldn't load the install details. Details are in the log."
+                message: installInfoFailureText(
+                  installInfoFailureCause,
+                  tGamelib
                 ),
                 retryLabel: tGamelib(
                   'gamelib:gamepage.installTab.retry',

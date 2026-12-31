@@ -15,9 +15,12 @@ use std::sync::Arc;
 use common::*;
 use gamelib_gog::command::{GogdlCommand, Secret};
 use gamelib_gog::dispatch;
+use gamelib_gog::library::install_info::install_info;
 use gamelib_gog::runner::{run_gogdl, RunError, RunOptions};
+use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 /// The trimmed stdout of the real `version` transcript: what the op answers.
@@ -185,4 +188,97 @@ async fn a_failed_auth_run_leaks_no_token_and_no_code() {
             );
         }
     }
+}
+
+/// The game of the install-info tests.
+const INFO_APP: &str = "1207658930";
+
+/// What a traceback of gogdl 1.3.0 ends in when a server's certificate is refused (seen live, cut to the lines that
+/// matter), with a made-up branch password in the request URL.
+const CERTIFICATE_TRACEBACK: &str = "Traceback (most recent call last):\n  File \"urllib3/connectionpool.py\", line 1, in _make_request\nssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"gogdl/cli.py\", line 1, in <module>\nrequests.exceptions.SSLError: HTTPSConnectionPool(host='content-system.gog.com', port=443): Max retries exceeded with url: /products/1207658930/os/windows/builds?generation=2&password=PLANTED-branch-pw (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)')))\n";
+
+/// What no error and no log line may hold of [`CERTIFICATE_TRACEBACK`].
+const TRACEBACK_TEXT: [&str; 3] = [
+    "PLANTED-branch-pw",
+    "CERTIFICATE_VERIFY_FAILED",
+    "content-system.gog.com",
+];
+
+/// A signed-in profile whose library holds [`INFO_APP`]: what `getInstallInfo` needs before it runs gogdl.
+fn signed_in_with_a_game(rig: &Rig) {
+    store(&rig.ctx, GogStore::Config)
+        .unwrap()
+        .set("isLoggedIn", Json::Bool(true))
+        .unwrap();
+    let entry = Json::from(json!({
+        "runner": "gog",
+        "app_name": INFO_APP,
+        "title": "Capture Title",
+        "install": {},
+        "is_installed": false
+    }));
+    cache(&rig.ctx, GogCache::Library)
+        .unwrap()
+        .set("games", Json::Arr(vec![entry]))
+        .unwrap();
+}
+
+/// `gog_install_info` over a gogdl that prints `stderr` and exits 1: the answer, and every line logged.
+async fn failed_install_info(stderr: &str) -> (Result<Value, String>, String) {
+    let (rig, log) = Rig::logged();
+    signed_in_with_a_game(&rig);
+    let case = scripted_case(rig.tmp.path(), "install-info", "", stderr, 1);
+    let answer = dispatch(
+        "gog_install_info",
+        &[
+            json!(INFO_APP),
+            json!("windows"),
+            Value::Null,
+            rig.host(&case),
+        ],
+        &rig.ctx,
+    )
+    .await;
+    assert_eq!(rig.spawn_count(), 1, "gogdl ran");
+    (answer, log.all().join("\n"))
+}
+
+/// Quick 261231-dm2: a run that gave no answer and printed a refused certificate is an error with a fixed word, and
+/// none of gogdl's text reaches it or a log line.
+#[tokio::test]
+async fn an_install_info_run_refused_for_a_certificate_answers_the_fixed_word() {
+    let (answer, lines) = failed_install_info(CERTIFICATE_TRACEBACK).await;
+    assert_eq!(
+        answer,
+        Err("gog_install_info:certificate-rejected".to_string())
+    );
+    assert!(lines.contains("getInstallInfo"), "nothing logged: {lines}");
+    for text in TRACEBACK_TEXT {
+        assert!(!lines.contains(text), "{text} reached a log: {lines}");
+    }
+}
+
+#[tokio::test]
+async fn any_other_failed_install_info_run_still_answers_null() {
+    let traceback = "Traceback (most recent call last):\n  File \"gogdl/cli.py\", line 1, in <module>\nKeyError: 'size'\n";
+    let (answer, _) = failed_install_info(traceback).await;
+    assert_eq!(answer, Ok(Value::Null));
+}
+
+/// The import, install and update code call `install_info` itself and rely on `None` for any failure.
+#[tokio::test]
+async fn the_library_read_itself_still_answers_none_for_a_refused_certificate() {
+    let rig = Rig::new();
+    signed_in_with_a_game(&rig);
+    let case = scripted_case(rig.tmp.path(), "install-info", "", CERTIFICATE_TRACEBACK, 1);
+    let answer = install_info(
+        &rig.ctx,
+        &runner_host(&rig, &case),
+        INFO_APP,
+        Some("windows"),
+        None,
+    )
+    .await;
+    assert_eq!(rig.spawn_count(), 1, "gogdl ran");
+    assert!(answer.is_none());
 }

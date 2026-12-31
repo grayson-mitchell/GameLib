@@ -1,5 +1,5 @@
 import '../index.scss'
-import type { GameInfo } from 'common/types'
+import type { GameInfo, InstallInfoFailure } from 'common/types'
 import type { BuildItem, GogGameInfo } from 'common/types/gog'
 import { isStore } from 'common/storeCapabilities'
 import { useEffect, useMemo, useState } from 'react'
@@ -13,6 +13,7 @@ import {
 } from 'frontend/components/UI/Dialog'
 import BranchSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BranchSelector'
 import BuildSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BuildSelector'
+import { installInfoFailureText } from '../../GamePage/components/InstallTab/installInfoFailureText'
 import { RowFailure } from '../../GamePage/components/InstallTab/SwitchRow'
 import { useGogInstallInfo } from './useGogInstallInfo'
 import { buildsOfBranch } from './versionChoice'
@@ -23,7 +24,7 @@ const lists = (builds: BuildItem[], id: string | undefined) =>
 interface VersionFormProps {
   gameInfo: GogGameInfo
   onClose: () => void
-  onLoadFailed: () => void
+  onLoadFailed: (cause?: InstallInfoFailure['failure']) => void
 }
 
 /**
@@ -195,7 +196,9 @@ interface Props {
 export default function GameVersionModal({ gameInfo, onClose }: Props) {
   const { t } = useTranslation()
   // The form reads the details itself. Clearing this mounts it again.
-  const [formReadFailed, setFormReadFailed] = useState(false)
+  const [formReadFailure, setFormReadFailure] = useState<{
+    cause?: InstallInfoFailure['failure']
+  }>()
 
   if (!isStore(gameInfo, 'gog')) return null
 
@@ -211,20 +214,17 @@ export default function GameVersionModal({ gameInfo, onClose }: Props) {
         </div>
       </DialogHeader>
       <DialogContent>
-        {formReadFailed ? (
+        {formReadFailure ? (
           <RowFailure
-            message={t(
-              'gamelib:gamepage.installTab.failure.installInfo',
-              "Couldn't load the install details. Details are in the log."
-            )}
+            message={installInfoFailureText(formReadFailure.cause, t)}
             retryLabel={t('gamelib:gamepage.installTab.retry', 'Retry')}
-            onRetry={() => setFormReadFailed(false)}
+            onRetry={() => setFormReadFailure(undefined)}
           />
         ) : (
           <VersionForm
             gameInfo={gameInfo}
             onClose={onClose}
-            onLoadFailed={() => setFormReadFailed(true)}
+            onLoadFailed={(cause) => setFormReadFailure({ cause })}
           />
         )}
       </DialogContent>

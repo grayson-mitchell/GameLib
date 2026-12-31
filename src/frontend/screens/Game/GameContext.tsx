@@ -10,6 +10,7 @@ const initialContext: GameContextType = {
   gameSettings: null,
   gameInstallInfo: null,
   installInfoFailed: false,
+  installInfoFailureCause: undefined,
   retryInstallInfo: () => undefined,
   is: {
     installing: false,

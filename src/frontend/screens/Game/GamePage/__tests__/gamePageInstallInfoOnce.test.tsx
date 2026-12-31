@@ -10,6 +10,8 @@
  *
  * quick 261227-hqh: a failed read of the install details leaves the page in
  * place, is logged once, and is said only where the details are needed.
+ *
+ * quick 261231-dm2: a read refused for the store's certificate says so.
  */
 import 'frontend/testUtils/jsdomNoticeEnv'
 
@@ -315,5 +317,52 @@ describe('GamePage with the install details unread', () => {
     // reads the settings too and writes no line here.
     expect(lines.length).toBeGreaterThan(0)
     expect(lines.length).toBeLessThanOrEqual(settingsReads)
+  })
+})
+
+const CERTIFICATE_FAILURE =
+  "Couldn't load the install details: the store's security certificate was rejected. Check that this computer's date and time are right."
+
+const refused = () => Promise.resolve({ failure: 'certificate' })
+
+const retry = async () => {
+  fireEvent.click(screen.getByText('Retry'))
+  await settle()
+}
+
+describe('GamePage with the store certificate refused', () => {
+  it('names the certificate, logs it once, and a Retry that answers clears it', async () => {
+    installInfoImpl = refused
+    await mountGamePage()
+
+    expect(errorPage()).toBeNull()
+    expect(factValue('Download size')).toBe('Unknown')
+    expect(factValue('Install size')).toBe('Unknown')
+    const alert = screen.getByRole('alert').textContent
+    expect(alert).toContain(CERTIFICATE_FAILURE)
+    expect(alert).not.toContain(FAILURE)
+    expect(installInfoLines()).toHaveLength(1)
+    expect(installInfoLines()[0]).toContain('Kiborg')
+    expect(installInfoLines()[0]).toContain('legendary')
+    expect(installInfoLines()[0]).toContain('certificate')
+
+    installInfoImpl = sizes
+    await retry()
+
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(factValue('Download size')).not.toBe('Unknown')
+  })
+
+  it('does not keep the cause when the Retry fails for another reason', async () => {
+    installInfoImpl = refused
+    await mountGamePage()
+
+    installInfoImpl = () => Promise.resolve(null)
+    await retry()
+
+    const alert = screen.getByRole('alert').textContent
+    expect(alert).toContain(FAILURE)
+    expect(alert).not.toContain('certificate')
+    expect(installInfoLines().at(-1)).not.toContain('certificate')
   })
 })

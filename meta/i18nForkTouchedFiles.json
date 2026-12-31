@@ -228,6 +228,7 @@
     "src/frontend/screens/Game/GamePage/components/InstallTab/WhatsNewLink.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/gateReasonText.ts",
     "src/frontend/screens/Game/GamePage/components/InstallTab/index.tsx",
+    "src/frontend/screens/Game/GamePage/components/InstallTab/installInfoFailureText.ts",
     "src/frontend/screens/Game/GamePage/components/LeftCard/CategoryPopover.tsx",
     "src/frontend/screens/Game/GamePage/components/LeftCard/EditDetailsButton.tsx",
     "src/frontend/screens/Game/GamePage/components/LeftCard/FavouriteHeart.tsx",

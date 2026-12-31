@@ -11,13 +11,17 @@
 //!
 //! **Delta `nile-install-info-errors-are-fixed-words`.** A nile that could not run, or whose output was not the JSON the
 //! parse wants, made the TS reject with whatever `JSON.parse` threw (`Unexpected end of JSON input`, a V8 text that quotes the
-//! start of what it could not parse). Rust answers the fixed `nile_install_info:not-run` or `nile_install_info:bad-output`
-//! and logs nothing of nile's output. Differs on `install-info-error--*`: the recording throws, Rust errors (both threw).
+//! start of what it could not parse). Rust answers the fixed `nile_install_info:not-run` or `nile_install_info:bad-output`,
+//! or `nile_install_info:certificate-rejected` when such a run also said it refused a server's certificate (quick
+//! 261231-dm2), and logs nothing of nile's output. Differs on `install-info-error--*`: the recording throws, Rust errors
+//! (both threw).
 
 use std::sync::Arc;
 
+use gamelib_core::helper_output::Helper;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{Json, Obj};
 
@@ -40,6 +44,8 @@ pub enum InstallInfoError {
     NotRun,
     /// nile's output was not a JSON object.
     BadOutput,
+    /// The same, and nile said it refused a server's certificate.
+    CertificateRejected,
 }
 
 impl InstallInfoError {
@@ -48,6 +54,7 @@ impl InstallInfoError {
         match self {
             InstallInfoError::NotRun => "nile_install_info:not-run",
             InstallInfoError::BadOutput => "nile_install_info:bad-output",
+            InstallInfoError::CertificateRejected => "nile_install_info:certificate-rejected",
         }
     }
 }
@@ -113,6 +120,8 @@ pub async fn install_info(
         return Ok(unknown_game_info());
     };
     let metadata = ctx.library().lock().installed.get(app_name).cloned();
+    // The result of a failed run holds none of nile's text: only the stream does.
+    let heard = WatchedSink::new(Helper::Nile, Arc::new(NullSink));
     let result = run_nile(
         ctx,
         &NileCommand::InstallInfo {
@@ -120,13 +129,18 @@ pub async fn install_info(
         },
         RunOptions::default(),
         host,
-        Arc::new(NullSink),
+        heard.clone(),
     )
     .await
     .map_err(|_| InstallInfoError::NotRun)?;
     // `const { download_size } = JSON.parse(output)`: an object has it or has not; `null` cannot be destructured.
-    let download_size =
-        parse_install_info(&result.stdout).map_err(|_| InstallInfoError::BadOutput)?;
+    let download_size = parse_install_info(&result.stdout).map_err(|_| {
+        if heard.heard().certificate {
+            InstallInfoError::CertificateRejected
+        } else {
+            InstallInfoError::BadOutput
+        }
+    })?;
 
     let mut game_info = Obj::new();
     game_info.insert_js("id", text(app_name));

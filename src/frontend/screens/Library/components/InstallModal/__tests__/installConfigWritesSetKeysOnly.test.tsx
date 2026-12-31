@@ -17,7 +17,7 @@ import SideloadDialog from '../SideloadDialog'
 import InstallOverlay from 'frontend/screens/ConsoleMode/InstallOverlay'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
-import { getInstallInfo } from 'frontend/helpers'
+import { getInstallInfo, readInstallInfo } from 'frontend/helpers'
 
 /**
  * D-981-01 (98.1-08): an install dialog saves only the keys its own controls set, so every global setting it did not
@@ -646,4 +646,36 @@ describe('an add-on with no app name', () => {
       ).resolves.toEqual(info)
     }
   )
+})
+
+/** Quick 261231-dm2: a failed read can name its cause, which only a screen that says it gets to see. */
+describe('an install-info read refused for a certificate', () => {
+  const refused = { failure: 'certificate' }
+
+  test('getInstallInfo answers null', async () => {
+    answers.getInstallInfo = () => refused
+
+    await expect(
+      getInstallInfo('game', 'legendary', 'Windows')
+    ).resolves.toBeNull()
+  })
+
+  test('readInstallInfo answers the failure as it is', async () => {
+    answers.getInstallInfo = () => refused
+
+    await expect(
+      readInstallInfo('game', 'legendary', 'Windows')
+    ).resolves.toEqual(refused)
+  })
+
+  test('readInstallInfo leaves out an add-on with no app name too', async () => {
+    const named = { app_name: 'addon', title: 'A Named Add-on' }
+    answers.getInstallInfo = () => ({
+      game: { owned_dlc: [{ app_name: null, title: 'Nameless' }, named] }
+    })
+
+    await expect(
+      readInstallInfo('game', 'legendary', 'Windows')
+    ).resolves.toEqual({ game: { owned_dlc: [named] } })
+  })
 })

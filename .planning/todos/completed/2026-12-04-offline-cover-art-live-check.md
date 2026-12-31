@@ -39,12 +39,24 @@ Live run in `pnpm tauri:dev`, operator-observed ("pass"), cross-checked against 
 - The BLANKPROBE line only samples the element at the window's centre, so it is weak evidence about tiles. No probe line
   in the run mentions `usingFallback`; the pass rests on what the operator saw.
 
-## What is left: Windows
+## Windows: passed 2026-12-31
 
-Run in `pnpm tauri:dev` on the Windows machine.
+Live run of a debug shell built from main at `ef16e37fcc` against the Vite dev server, on the real profile, in grid view.
+Measured over CDP (each image's `naturalWidth`), cross-checked against the log and the cache on disk; not
+operator-observed.
 
-1. Online launch: tiles show art and `<userData>/art-cache/` gains entries. This proves the
-   `http://gamelib-art.localhost/...` form loads in WebView2.
-2. Close GameLib, disconnect the network and relaunch: the same tiles show the same art, and a game page opened while
-   online still shows its picture.
-3. Reconnect: a never-cached game's art appears.
+**Offline was simulated for GameLib only.** The shell and WebView2 ran behind a local proxy that refused every connection;
+the machine's own network stayed up. System DNS therefore still answered, which a real disconnect would not allow. The
+launch status comes from the HTTPS probes, and those failed on all four hosts, so the app was offline by its own account
+(banner shown).
+
+- Online: all 412 images seen while scrolling the library loaded, across Steam, GOG, Epic and Amazon, and the cache grew
+  from 289 to 431 entries. The `http://gamelib-art.localhost/...` form therefore loads in WebView2 under the CSP.
+- Offline launch at 10:21:06: covers loaded on all four stores, with no connection passed by the proxy. One game page per
+  store, opened online before, still showed its picture.
+- Reconnect: the entries for Portal and Portal 2 were moved out of the cache first, to stand in for never-cached games.
+  Offline, both tiles showed the "Artwork unavailable" placeholder, so the other covers came from the art cache. Once
+  online, both showed their covers after the library was reopened, and both entries were written again.
+
+Seen in passing, not a failure of this check: a tile already showing the placeholder kept it after the reconnect until the
+library was left and reopened. `CachedImage` resets its fallback only when `src` changes.

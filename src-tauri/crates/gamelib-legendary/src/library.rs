@@ -19,8 +19,10 @@
 
 use std::sync::Arc;
 
+use gamelib_core::helper_output::{Helper, CERTIFICATE_REJECTED};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::host::Origin;
 use gamelib_store::json::{Json, Num, Obj};
@@ -1235,7 +1237,8 @@ pub async fn launch_options_bounded(
 
 /// The fixed leaf the TS error chain ends in where the JS engine worded it (`SyntaxError: <engine text>` for output
 /// that is not JSON, `TypeError: ...` for JSON `null`): Rust names the category only (Prohibition 1, recorded in
-/// `golden/library_runner/deltas.json`).
+/// `golden/library_runner/deltas.json`). Either of the two is [`CERTIFICATE_REJECTED`] instead when the run also said
+/// it refused a server's certificate (quick 261231-dm2).
 const LEAF_INVALID_JSON: &str = "invalid-json";
 const LEAF_UNEXPECTED_SHAPE: &str = "unexpected-shape";
 /// A cache write that failed (the TS `CacheStore.set` does not throw, so this is unreachable there).
@@ -1438,7 +1441,9 @@ async fn install_info_pass(
         idle_timeout: Some(bounds.idle),
         ..RunOptions::default()
     };
-    let res = match run_legendary(ctx, &command, options, host, Arc::new(NullSink)).await {
+    // The result of a failed run holds none of legendary's text: only the stream does.
+    let heard = WatchedSink::new(Helper::Legendary, Arc::new(NullSink));
+    let res = match run_legendary(ctx, &command, options, host, heard.clone()).await {
         Ok(res) => res,
         Err(e) => return InfoPass::Done(Err(e.text().to_string())),
     };
@@ -1449,14 +1454,21 @@ async fn install_info_pass(
             &format!("Failed to get more details: {error}"),
         );
     }
+    // An answer that cannot be read: a refused certificate names itself, anything else is `leaf`.
+    let unread = |leaf: &str| {
+        let leaf = if heard.heard().certificate {
+            CERTIFICATE_REJECTED
+        } else {
+            leaf
+        };
+        InfoPass::Done(Err(install_info_failure(app_name, leaf)))
+    };
     let Ok(info) = gamelib_store::json::parse(res.stdout.as_bytes()) else {
-        return InfoPass::Done(Err(install_info_failure(app_name, LEAF_INVALID_JSON)));
+        return unread(LEAF_INVALID_JSON);
     };
     // `info.manifest`: a property read of `null` throws, any other value reads it as `undefined` or a value.
     let manifest = match &info {
-        Json::Null => {
-            return InfoPass::Done(Err(install_info_failure(app_name, LEAF_UNEXPECTED_SHAPE)));
-        }
+        Json::Null => return unread(LEAF_UNEXPECTED_SHAPE),
         other => is_truthy(opt_member(Some(other), "manifest")),
     };
     if !manifest {

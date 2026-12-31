@@ -18,6 +18,7 @@ use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::{NullSink, OutputSink};
 use gamelib_nile::command::{NileCommand, Secret};
 use gamelib_nile::dispatch;
+use gamelib_nile::library;
 use gamelib_nile::runner::{run_nile, RunError, RunOptions};
 use gamelib_nile::testing::load_transcript_named;
 use serde_json::json;
@@ -334,4 +335,71 @@ async fn a_launch_names_the_games_own_program() {
     .unwrap();
     assert_eq!(program(&launch), Some(game.join("bin/x.exe")));
     assert_eq!(program(&NileCommand::Version), None);
+}
+
+/// What nile 1.2.0 prints when a server's certificate is refused (seen live, cut to the lines that matter).
+const CERTIFICATE_TRACEBACK: &str = "Traceback (most recent call last):\n  File \"urllib3/connectionpool.py\", line 1, in _make_request\nssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)\n\nDuring handling of the above exception, another exception occurred:\n\nTraceback (most recent call last):\n  File \"nile/cli.py\", line 1, in <module>\nrequests.exceptions.SSLError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/v2/public (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)')))\n";
+
+/// Puts one game into nile's library: a game the library does not know never runs nile.
+fn seed_game(rig: &Rig, app: &str) {
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+    std::fs::write(
+        &rig.ctx.paths.library_json,
+        json!([{ "product": { "id": app, "title": "Oracle Game" } }]).to_string(),
+    )
+    .unwrap();
+    library::reload(&rig.ctx);
+}
+
+/// `nile_install_info` over a stub that prints `stdout` and `stderr` and exits with `code`: the answer, and every
+/// line the run logged.
+async fn install_info(
+    stdout: &str,
+    stderr: &str,
+    code: i64,
+) -> (Result<serde_json::Value, String>, String) {
+    let (rig, log) = Rig::logged();
+    seed_game(&rig, "oracle-app-0001");
+    let script = scripted(rig.tmp.path(), "install-info", stdout, stderr, code);
+    let answer = dispatch(
+        "nile_install_info",
+        &[json!("oracle-app-0001"), rig.host(&script)],
+        &rig.ctx,
+    )
+    .await;
+    assert_eq!(rig.spawn_count(), 1, "nile ran");
+    (answer, log.all().join("\n"))
+}
+
+/// Quick 261231-dm2: a run that gave no answer and printed a refused certificate answers the fixed word, and none of
+/// nile's text reaches a log line.
+#[tokio::test]
+async fn an_install_info_run_refused_for_a_certificate_answers_the_fixed_word() {
+    let (answer, lines) = install_info("", CERTIFICATE_TRACEBACK, 1).await;
+    assert_eq!(
+        answer,
+        Err("nile_install_info:certificate-rejected".to_string())
+    );
+    for text in [
+        "CERTIFICATE_VERIFY_FAILED",
+        "gaming.amazon.com",
+        "Max retries",
+    ] {
+        assert!(!lines.contains(text), "{text} reached a log: {lines}");
+    }
+}
+
+#[tokio::test]
+async fn any_other_failed_install_info_run_answers_bad_output() {
+    let traceback = "Traceback (most recent call last):\n  File \"nile/cli.py\", line 1, in <module>\nKeyError: 'download_size'\n";
+    let (answer, _) = install_info("", traceback, 1).await;
+    assert_eq!(answer, Err("nile_install_info:bad-output".to_string()));
+}
+
+/// The certificate line is read only when the run gave no usable answer.
+#[tokio::test]
+async fn an_install_info_answer_wins_over_a_certificate_line() {
+    let (answer, _) = install_info("{\"download_size\": 5}\n", CERTIFICATE_TRACEBACK, 0).await;
+    let info = answer.expect("the answer nile printed");
+    assert_eq!(info["manifest"]["download_size"], json!(5));
 }
