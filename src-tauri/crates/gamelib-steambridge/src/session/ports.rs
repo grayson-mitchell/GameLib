@@ -276,6 +276,42 @@ pub trait SessionDialogs: Send + Sync + 'static {
     }
 }
 
+/// One launch's call of [`SaveSync::before_game`].
+pub struct SaveSyncStart {
+    pub app_id: String,
+    /// The game's title, for the question to the player.
+    pub title: String,
+    pub generation: Generation,
+    /// Steam's download finished, so its folder holds the latest saves. Nothing is copied without it.
+    pub cloud_ready: bool,
+    /// The game of the last launch is still running: its files are not touched.
+    pub game_running: bool,
+    /// `false` once a Stop or a newer launch took the session.
+    pub still_current: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+/// What [`SaveSync::before_game`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaveSyncOutcome {
+    /// The game has no save folder to copy, or none may be copied now.
+    Nothing,
+    /// Both copies are in step; the game's changes go out after play.
+    Synced,
+    /// The player chose to play without syncing, or the launch ended meanwhile.
+    Declined,
+    /// The copy failed, and the session goes on without it.
+    Failed,
+}
+
+/// The save folders Steam syncs itself, copied between Mac Steam and the bottle (quick 261231-ia7).
+pub trait SaveSync: Send + Sync + 'static {
+    /// Before the game starts and after Steam's download. It can wait for the player's answer.
+    fn before_game(&self, start: SaveSyncStart) -> BoxFuture<SaveSyncOutcome>;
+    /// After the game ended and before its helper stops, which is when Steam uploads. `true` when a copy ran, which
+    /// can take a while. Does nothing for a session [`SaveSync::before_game`] did not answer `Synced` for.
+    fn after_game(&self, app_id: &str, generation: Generation) -> BoxFuture<bool>;
+}
+
 /// The shared-redist pass as the launch runs it (96.1 carry-forward c, 96.2-08): the op's arguments in, its reply out. The
 /// production port is `redist::install_op` wrapped to take JSON. It is synchronous and may run for minutes (it
 /// downloads), so the launch calls it on a plain OS thread of its own and never on a runtime thread.
@@ -474,6 +510,18 @@ impl SessionLibrary for NoSessionLibrary {
     }
     fn clear_selection(&self, _app_id: &str) -> BoxFuture<()> {
         Box::pin(async {})
+    }
+}
+
+/// The save copy of a context nobody filled: nothing to copy.
+pub(crate) struct NoSaveSync;
+
+impl SaveSync for NoSaveSync {
+    fn before_game(&self, _start: SaveSyncStart) -> BoxFuture<SaveSyncOutcome> {
+        Box::pin(async { SaveSyncOutcome::Nothing })
+    }
+    fn after_game(&self, _app_id: &str, _generation: Generation) -> BoxFuture<bool> {
+        Box::pin(async { false })
     }
 }
 

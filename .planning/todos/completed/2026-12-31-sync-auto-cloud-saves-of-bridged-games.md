@@ -6,9 +6,14 @@ severity: medium
 platform: macos
 ready: live-gate
 files:
-  - src-tauri/crates/gamelib-steambridge/src/launch_exe.rs
+  - src-tauri/crates/gamelib-steambridge/src/auto_cloud/mod.rs
   - src-tauri/crates/gamelib-steambridge/src/helper/cloud_sync.rs
 ---
+
+## Status
+
+Done 2026-12-31 in quick 261231-ia7 (8a92d04951), live check passed on macOS with All Will Fall. Its summary holds the decisions, the
+evidence and what was not tried, and corrects the game list below (The Planet Crafter cannot sync this way).
 
 ## Problem
 

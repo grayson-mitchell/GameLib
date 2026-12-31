@@ -45,6 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use gamelib_core::process::BoxFuture;
 use gamelib_engine::launch::process_listing::parse_ps_line;
 use gamelib_proc::kill_tree::StampedPid;
 use serde_json::json;
@@ -316,6 +317,27 @@ fn guarded(app_id: &str, callback: &str, f: impl FnOnce()) {
     if catch_unwind(AssertUnwindSafe(f)).is_err() {
         log::warn!("session monitor [{app_id}]: the {callback} callback panicked");
     }
+}
+
+/// How long a sync of the saves runs before the game's status says so: most have nothing to copy and end at once.
+const SYNCING_SHOWN_AFTER: Duration = Duration::from_millis(500);
+
+/// Waits for `work` on the game's saves. The status says "syncing saves" once it takes a while and `ours` still holds;
+/// `true` when it was sent, and the caller sends what comes next.
+pub(super) async fn while_syncing<T>(
+    ctx: &SessionCtx,
+    app_id: &str,
+    ours: impl Fn() -> bool,
+    mut work: BoxFuture<T>,
+) -> (T, bool) {
+    if let Ok(done) = tokio::time::timeout(SYNCING_SHOWN_AFTER, &mut work).await {
+        return (done, false);
+    }
+    let shown = ours();
+    if shown {
+        send_status(ctx, app_id, "syncing-saves");
+    }
+    (work.await, shown)
 }
 
 pub(super) fn send_status(ctx: &SessionCtx, app_id: &str, status: &str) {
@@ -1042,7 +1064,6 @@ async fn launcher_exit_check(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
 mod tests {
     use std::collections::VecDeque;
 
-    use gamelib_core::process::BoxFuture;
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::Frontend;
     use serde_json::Value;
