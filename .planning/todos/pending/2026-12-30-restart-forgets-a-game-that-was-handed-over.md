@@ -37,9 +37,11 @@ left.
 
 **Live check** (macOS, a restarted `pnpm tauri:dev`):
 
-1. Stellaris with "Launch without Steam" on, launcher left open. Force quit GameLib and start it again: Playing. Close the
-   launcher: Play.
-2. A Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
-3. Stellaris through Steam with only its launcher open: Playing after the restart, then Play once it is closed.
-4. An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
-5. Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
+1. PASSED 2026-12-31: Stellaris with "Launch without Steam" on, launcher left open. After a force quit and a new start:
+   Playing. Launcher closed: Play.
+2. Stellaris with "Launch without Steam" on, only the launcher open: Stop closes the launcher, both without a restart and
+   after one. (Failed 2026-12-31, fixed in quick 261231-j1q.)
+3. A Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
+4. Stellaris through Steam with only its launcher open: Playing after the restart, and Stop closes the launcher.
+5. An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
+6. Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
