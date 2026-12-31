@@ -1170,7 +1170,7 @@
                 "drmWrapped": "protected by DRM below the Steam API"
             },
             "limited": {
-                "autoCloud": "Steam Cloud does not sync this game's save folder via the bridge. Saves you make here stay on this Mac, and saves from your other computers do not appear here.",
+                "autoCloud": "Steam Cloud does not sync all of this game's saves via the bridge. Saves you make here may stay on this Mac, and saves from your other computers may not appear here.",
                 "body": "Achievements and cloud saves do not sync for this game via the bridge.",
                 "bodyCloudOn": "Some Steam features do not work for this game via the bridge.",
                 "identityFallback": "Steam would not run this game under its own ID, so it runs with your Steam identity only.",
@@ -1222,6 +1222,13 @@
                 "tryBridge": "Try the bridge anyway",
                 "useBottled": "Use bottled Steam",
                 "win64NoShim": "{{title}} is a 64-bit game, and this build of GameLib has no 64-bit bridge."
+            },
+            "saveClash": {
+                "body": "{{title}} has different saves on this Mac and in Steam Cloud. GameLib keeps a backup of every save it replaces.",
+                "skip": "Play without syncing",
+                "title": "Which saves do you want to use?",
+                "useCloud": "Use Steam Cloud saves",
+                "useMac": "Use this Mac's saves"
             },
             "setup": {
                 "drmCeg": "This game uses Steam CEG copy protection, which only the Windows Steam client can satisfy. The native Steam bridge cannot run it.",

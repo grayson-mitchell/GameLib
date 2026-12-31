@@ -85,7 +85,10 @@ use super::effects::{
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
-use super::ports::{CrashSink, EnsureAnswer, PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
+use super::ports::{
+    CrashSink, EnsureAnswer, PidSink, SaveSyncOutcome, SaveSyncStart, WineExit, WineLaunchSpec,
+    WineSpawnClass,
+};
 use super::reactions::{ReactionPlan, Reactions};
 use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
@@ -95,7 +98,7 @@ use crate::bottle::redist_step::redist_step;
 use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
-use crate::helper::cloud_sync::CloudVerdict;
+use crate::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use crate::helper::spawn::SpawnError;
 use crate::ops::utf16_len;
 
@@ -526,6 +529,32 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             secret,
             cloud,
         } => (status, port, secret, cloud),
+    };
+    // 3b. The saves Steam syncs by folder reach the bottle before the game starts. The helper is up, so a launch that
+    //     ends here is handled with the ones below.
+    let cloud = if ctx.registry.is_current(app_id, generation) {
+        let (registry, id) = (ctx.registry.clone(), input.app_id.clone());
+        let saves = ctx
+            .saves
+            .before_game(SaveSyncStart {
+                app_id: input.app_id.clone(),
+                title: input.title.clone(),
+                generation,
+                cloud_ready: cloud.is_ready(),
+                game_running,
+                still_current: Arc::new(move || registry.is_current(&id, generation)),
+            })
+            .await;
+        if saves == SaveSyncOutcome::Failed {
+            CloudVerdict::Off {
+                reason: CloudOff::NotSynced,
+                has_cloud: HasCloud::Yes,
+            }
+        } else {
+            cloud
+        }
+    } else {
+        cloud
     };
     // A Stop that landed before the ensure began its stop generation did not overtake it, so the helper it answers
     // with is nobody's: it is ended here. A newer launch owns the appId's helper and keeps it.
@@ -1745,6 +1774,32 @@ mod tail_tests {
         assert!(!answer.started);
         let helper = registry.lock().unwrap().clone().expect("built");
         assert!(helper.stopped.load(Ordering::SeqCst));
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+    }
+
+    /// The question about the saves can stay open for long: a Stop meanwhile starts no game.
+    #[tokio::test]
+    async fn a_stop_while_the_saves_are_synced_starts_no_game() {
+        struct Stopped(Arc<Registry>);
+        impl crate::session::ports::SaveSync for Stopped {
+            fn before_game(&self, start: SaveSyncStart) -> BoxFuture<SaveSyncOutcome> {
+                assert!((start.still_current)());
+                self.0.take(&start.app_id);
+                assert!(!(start.still_current)());
+                Box::pin(async { SaveSyncOutcome::Declined })
+            }
+            fn after_game(&self, _: &str, _: Generation) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        let (ctx, tail, _home, exe, game) = rig();
+        let ctx = Arc::new(
+            (*ctx)
+                .clone()
+                .with_saves(Arc::new(Stopped(ctx.registry.clone()))),
+        );
+        let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+        assert!(!answer.started);
         assert!(tail.specs.lock().unwrap().is_empty(), "no game");
     }
 

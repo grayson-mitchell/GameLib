@@ -37,9 +37,10 @@ use gamelib_steaminstall::location::{
 use gamelib_steaminstall::plan::STEAM_PICS_BULK_TIMEOUT_MS;
 use serde_json::Value;
 
+use crate::auto_cloud::rules::{save_rules, SaveRules};
 use crate::ports::BridgeCtx;
 use crate::verdict::{
-    read_bridge_verdict, set_auto_cloud, set_launch_target, zod_len_ok, LaunchTarget,
+    read_bridge_verdict, set_launch_target, set_save_rules, zod_len_ok, LaunchTarget,
 };
 
 /// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
@@ -161,48 +162,25 @@ pub fn pick_windows_launch(appinfo: Option<&Value>) -> Option<WindowsLaunch> {
     })
 }
 
-/// Whether an app's `ufs.savefiles` names a folder Steam syncs for the Windows build (Auto-Cloud). A rule with no
-/// `platforms` applies everywhere; one that names only other systems does not count.
-pub fn uses_auto_cloud(appinfo: &Value) -> bool {
-    let names_windows = |platform: &Value| {
-        platform
-            .as_str()
-            .is_some_and(|p| ["windows", "all"].contains(&p.to_ascii_lowercase().as_str()))
-    };
-    appinfo["ufs"]["savefiles"]
-        .as_object()
-        .is_some_and(|rules| {
-            rules
-                .values()
-                .filter(|rule| rule.is_object())
-                .any(|rule| match &rule["platforms"] {
-                    Value::Object(platforms) if !platforms.is_empty() => {
-                        platforms.values().any(names_windows)
-                    }
-                    _ => true,
-                })
-        })
-}
-
-/// `uses_auto_cloud` of one PICS entry; `None` when the entry holds no app info or only its public half, where a
+/// The save rules of one PICS entry; `None` when the entry holds no app info or only its public half, where a
 /// missing `ufs` says nothing.
-fn auto_cloud_of(entry: Option<&Value>) -> Option<bool> {
+fn save_rules_of(entry: Option<&Value>) -> Option<SaveRules> {
     let appinfo = entry?.get("appinfo").filter(|a| a.is_object())?;
-    (!is_public_only_entry(entry)).then(|| uses_auto_cloud(appinfo))
+    (!is_public_only_entry(entry)).then(|| save_rules(appinfo))
 }
 
-/// Records the Auto-Cloud answer. Never fails the caller, as [`record_launch`].
-fn record_auto_cloud(ctx: &BridgeCtx, app_id: &str, auto_cloud: Option<bool>) {
-    let Some(auto_cloud) = auto_cloud else { return };
-    if set_auto_cloud(ctx.store.as_ref(), app_id, auto_cloud).is_err() {
+/// Records the save rules. Never fails the caller, as [`record_launch`].
+fn record_save_rules(ctx: &BridgeCtx, app_id: &str, rules: Option<SaveRules>) {
+    let Some(rules) = rules else { return };
+    if set_save_rules(ctx.store.as_ref(), app_id, &rules).is_err() {
         log::warn!("resolveBridgeLaunchExe: recording Auto-Cloud failed for appId {app_id}");
     }
 }
 
 /// One PICS read's answer: the Windows launch entry (if any), whether the token-gated half was withheld, and
-/// whether the game uses Auto-Cloud (`None`: not known).
+/// the game's Auto-Cloud save rules (`None`: not known).
 struct LaunchAnswer {
-    auto_cloud: Option<bool>,
+    save_rules: Option<SaveRules>,
     launch: Option<WindowsLaunch>,
     public_only: bool,
 }
@@ -215,7 +193,7 @@ fn read_launch(reply: Result<Value, String>, key: &str, app_id: &str) -> LaunchA
         _ => {
             log::warn!("resolveBridgeLaunchExe: getProductInfo failed for appId {app_id}");
             return LaunchAnswer {
-                auto_cloud: None,
+                save_rules: None,
                 launch: None,
                 public_only: true,
             };
@@ -223,7 +201,7 @@ fn read_launch(reply: Result<Value, String>, key: &str, app_id: &str) -> LaunchA
     };
     let entry = result["apps"].get(key).filter(|e| !e.is_null());
     LaunchAnswer {
-        auto_cloud: auto_cloud_of(entry),
+        save_rules: save_rules_of(entry),
         launch: pick_windows_launch(entry.and_then(|e| e.get("appinfo"))),
         public_only: is_public_only_entry(entry),
     }
@@ -267,6 +245,19 @@ fn bridge_steamapps(ctx: &BridgeCtx, app_id: &str) -> Option<PathBuf> {
     let bottle =
         find_bridge_install_bottle(home, app_id).or_else(|| bridge_bottle_name_for(app_id))?;
     Some(bottle_steamapps_dir(home, &bottle))
+}
+
+/// The bridge install folder of `app_id`, from the stored launch target. `None` when it was never resolved.
+pub fn bridge_install_dir(ctx: &BridgeCtx, app_id: &str) -> Option<PathBuf> {
+    let target = stored_launch_target(ctx, app_id)?;
+    let steamapps = bridge_steamapps(ctx, app_id)?;
+    let safe = safe_launch(
+        app_id,
+        &target.executable,
+        Some(&target.installdir),
+        &steamapps,
+    )?;
+    Some(steamapps.join("common").join(safe.installdir))
 }
 
 /// A numeric app id that fits a `u32` (a Steam app id never exceeds it), as its PICS key.
@@ -333,7 +324,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
 
     let mut launch: Option<WindowsLaunch> = None;
     let mut from_pics = false;
-    let mut auto_cloud: Option<bool> = None;
+    let mut save_rules: Option<SaveRules> = None;
 
     if offline {
         if let Some(stored) = stored_launch_target(ctx, app_id) {
@@ -352,7 +343,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
             app_id,
         );
         if answer.launch.is_some() && !answer.public_only {
-            auto_cloud = answer.auto_cloud;
+            save_rules = answer.save_rules;
             launch = answer.launch;
             from_pics = true;
         }
@@ -370,7 +361,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
                     app_id,
                 );
                 if answer.launch.is_some() {
-                    auto_cloud = answer.auto_cloud;
+                    save_rules = answer.save_rules;
                     launch = answer.launch;
                     from_pics = true;
                 }
@@ -403,7 +394,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
     // G-95-2: the `.bridge` write is never started once shutdown has begun.
     if from_pics && !quitting() {
         record_launch(ctx, app_id, &launch);
-        record_auto_cloud(ctx, app_id, auto_cloud);
+        record_save_rules(ctx, app_id, save_rules);
     }
     let mut path = steamapps.join("common").join(safe.installdir);
     for segment in safe.segments {
@@ -535,7 +526,7 @@ pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String
         .filter_map(|id| Some((pics_app_id(id)?, id.as_str())))
         .filter(|(_, id)| {
             read_bridge_verdict(ctx.store.as_ref(), id)
-                .is_none_or(|v| v.launch_target.is_none() || v.auto_cloud.is_none())
+                .is_none_or(|v| v.launch_target.is_none() || v.save_folders.is_none())
         })
         .collect();
     if missing.is_empty() {
@@ -563,7 +554,7 @@ pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String
             break;
         }
         let entry = result["apps"].get(numeric.to_string());
-        record_auto_cloud(ctx, id, auto_cloud_of(entry));
+        record_save_rules(ctx, id, save_rules_of(entry));
         let Some(launch) = pick_windows_launch(entry.and_then(|e| e.get("appinfo"))) else {
             continue;
         };
@@ -882,60 +873,50 @@ mod tests {
         (ctx, cm)
     }
 
-    fn stored_auto_cloud(ctx: &BridgeCtx) -> Option<bool> {
-        read_bridge_verdict(ctx.store.as_ref(), "400")?.auto_cloud
+    /// How many save folders are stored, and whether some saves do not sync.
+    fn stored_rules(ctx: &BridgeCtx) -> Option<(usize, bool)> {
+        let verdict = read_bridge_verdict(ctx.store.as_ref(), "400")?;
+        Some((verdict.save_folders?.len(), verdict.auto_cloud?))
     }
 
     #[test]
-    fn auto_cloud_is_a_save_rule_that_applies_to_windows() {
-        let uses = |ufs: Value| uses_auto_cloud(&json!({ "ufs": ufs }));
-        let rule = |platforms: Value| json!({ "savefiles": { "0": { "root": "WinMyDocuments", "platforms": platforms } } });
-        assert!(uses(portal_ufs()));
-        assert!(uses(
-            json!({ "savefiles": { "0": { "root": "WinAppDataLocal" } } })
-        ));
-        assert!(uses(rule(json!({ "1": "Windows" }))));
-        assert!(uses(rule(json!({ "1": "Linux", "2": "windows" }))));
-        assert!(!uses(rule(json!({ "1": "Linux" }))));
-        assert!(!uses(rule(json!({ "1": "MacOS" }))));
-        // Cloud through the API only: a quota and no folder rules.
-        assert!(!uses(json!({ "quota": "1000", "maxnumfiles": "10" })));
-        assert!(!uses(json!({ "savefiles": {} })));
-        assert!(!uses_auto_cloud(&json!({})));
-    }
-
-    #[test]
-    fn a_resolve_records_auto_cloud_from_pics_either_way() {
-        for (ufs, expected) in [(portal_ufs(), true), (json!({ "quota": "1" }), false)] {
+    fn a_resolve_records_the_save_rules_from_pics_either_way() {
+        let windows_only = json!({ "savefiles": { "0": { "root": "WinMyDocuments", "path": "G", "pattern": "*" } } });
+        for (ufs, expected) in [
+            (portal_ufs(), (2, false)),
+            (windows_only, (0, true)),
+            (json!({ "quota": "1" }), (0, false)),
+        ] {
             let home = tempfile::tempdir().unwrap();
             let (ctx, _) = answering(home.path(), json!({}), pics_answer("400", ufs, false));
             assert!(resolve_launch_exe(&ctx, "400", false).is_some());
-            assert_eq!(stored_auto_cloud(&ctx), Some(expected));
+            assert_eq!(stored_rules(&ctx), Some(expected));
         }
     }
 
     /// The public half of an app's info may leave `ufs` out, so it must not record "no Auto-Cloud".
     #[test]
-    fn a_public_only_answer_records_no_auto_cloud() {
+    fn a_public_only_answer_records_no_save_rules() {
         let home = tempfile::tempdir().unwrap();
         let mut record = target("g.exe", "G");
         record["autoCloud"] = json!(true);
+        record["saveFolders"] = json!([]);
         let pics = pics_answer("400", json!({}), true);
         let (ctx, _) = answering(home.path(), record, pics);
         assert!(resolve_launch_exe(&ctx, "400", false).is_some());
         assert_eq!(backfill_launch_targets(&ctx, 7, &["400".to_string()]), 0);
-        assert_eq!(stored_auto_cloud(&ctx), Some(true));
+        assert_eq!(stored_rules(&ctx), Some((0, true)));
     }
 
-    /// A game installed before the flag existed holds a launch target already: Refresh still fills the flag in, once.
+    /// A game installed before the rules were kept holds a launch target already: Refresh still fills them in, once.
     #[test]
-    fn a_backfill_adds_auto_cloud_to_a_game_with_a_stored_target_once() {
+    fn a_backfill_adds_the_save_rules_to_a_game_with_a_stored_target_once() {
         let home = tempfile::tempdir().unwrap();
         let pics = pics_answer("400", portal_ufs(), false);
         let (ctx, cm) = answering(home.path(), target("g.exe", "G"), pics);
         let ids = ["400".to_string()];
         backfill_launch_targets(&ctx, 7, &ids);
-        assert_eq!(stored_auto_cloud(&ctx), Some(true));
+        assert_eq!(stored_rules(&ctx), Some((2, false)));
         backfill_launch_targets(&ctx, 7, &ids);
         assert_eq!(cm.calls(), 1, "a known answer is not asked for again");
     }

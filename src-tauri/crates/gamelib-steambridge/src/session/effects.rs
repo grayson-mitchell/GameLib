@@ -466,8 +466,8 @@ pub fn on_game_stopped<'a>(
         // The reactions of this session, when it has them.
         let reactions = ctx.reactions.get(app_id, generation);
 
-        // 2. The helper, then 3. the engine selection, then 4. the running-games ledger.
-        ctx.helper.stop(app_id).await;
+        // 2. The saves and the helper, then 3. the engine selection, then 4. the running-games ledger.
+        end_helper(ctx, app_id, generation).await;
         if quitting(ctx) {
             return;
         }
@@ -630,6 +630,16 @@ pub async fn on_launch_rejected(
     }
 }
 
+/// Ends the helper of a session whose game is over. The game's saves go to Steam's folder first: Steam uploads when the
+/// helper ends. A Play made while they were copied has already replaced the helper, and keeps its own.
+pub(super) async fn end_helper(ctx: &SessionCtx, app_id: &str, generation: Generation) {
+    let copied = ctx.saves.after_game(app_id, generation).await;
+    if quitting(ctx) || (copied && ctx.registry.generation_of(app_id).is_some()) {
+        return;
+    }
+    ctx.helper.stop(app_id).await;
+}
+
 /// A session with no monitor whose launch failed (the wine child could not be started, or exited with a failure): nothing
 /// else will ever end it, so its record, selection, ledger mark and helper end here (Pitfall 9: the helper and record of a
 /// launch that never produced a game would outlive it until the app quit). A launcher that exited cleanly is not this: it
@@ -649,7 +659,7 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
     if quitting(ctx) {
         return;
     }
-    ctx.helper.stop(app_id).await;
+    end_helper(ctx, app_id, generation).await;
     if quitting(ctx) {
         return;
     }
@@ -1336,6 +1346,56 @@ mod tests {
         let generation = begin(&ctx, BottleFacts::default());
         on_deadline(&ctx, "206060", generation, None).await;
         assert_eq!(scripts.calls().len(), 2);
+    }
+
+    /// Notes the copy after play among the probe's calls, and can have a new Play begin while it runs.
+    struct Saves {
+        probe: Arc<Probe>,
+        replay: Option<(Arc<crate::session::registry::Registry>, Shutdown)>,
+    }
+
+    impl crate::session::ports::SaveSync for Saves {
+        fn before_game(
+            &self,
+            _: crate::session::ports::SaveSyncStart,
+        ) -> BoxFuture<crate::session::ports::SaveSyncOutcome> {
+            Box::pin(async { crate::session::ports::SaveSyncOutcome::Nothing })
+        }
+        fn after_game(&self, app_id: &str, _: Generation) -> BoxFuture<bool> {
+            self.probe.note(format!("saves-out {app_id}"));
+            if let Some((registry, shutdown)) = &self.replay {
+                registry.begin(
+                    shutdown,
+                    app_id,
+                    "GameLibSteamBridge-206060",
+                    BottleFacts::default(),
+                );
+            }
+            Box::pin(async { true })
+        }
+    }
+
+    /// Steam uploads when the helper ends, so the saves go out first. A Play made meanwhile keeps its new helper.
+    #[tokio::test]
+    async fn the_saves_go_out_before_the_helper_ends() {
+        for replayed in [false, true] {
+            let probe = Probe::new();
+            let ctx = ctx_over(&probe);
+            let saves = Arc::new(Saves {
+                probe: probe.clone(),
+                replay: replayed.then(|| (ctx.registry.clone(), ctx.shutdown.clone())),
+            });
+            let ctx = Arc::new((*ctx).clone().with_saves(saves));
+            let generation = begin(&ctx, BottleFacts::default());
+            on_game_stopped(&ctx, "206060", generation, StopReason::GameGone).await;
+            let calls = probe.calls();
+            assert_eq!(calls[0], "saves-out 206060");
+            assert_eq!(
+                calls.contains(&"helper-stop 206060".to_string()),
+                !replayed,
+                "{calls:?}"
+            );
+        }
     }
 
     #[tokio::test]
