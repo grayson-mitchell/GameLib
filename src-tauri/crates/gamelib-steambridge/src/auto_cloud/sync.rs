@@ -271,12 +271,16 @@ fn walk(
     Ok(names)
 }
 
+/// The files a comparison already read, so the next one of the same launch reads only what changed since.
+pub type AlreadyRead = HashMap<PathBuf, (Seen, String)>;
+
 /// Compares both copies. `owner` is the signed-in account and the present install; a record of another one is not used,
 /// and its saves are never sent on without asking.
 pub fn plan(
     folders: &[Folder],
     base: Base,
     owner: &Owner,
+    read: &mut AlreadyRead,
     cancelled: Cancelled,
 ) -> io::Result<Plan> {
     // The Mac's file system ignores case, so a name is known by its lower-case form.
@@ -306,16 +310,19 @@ pub fn plan(
     let mut entries = BTreeMap::new();
     for (key, (steam, game)) in pairs {
         let known = base.files.get(&key);
-        let steam_found = look(
-            &steam,
-            known.map(|k| (&k.steam, k.sha256.as_str())),
-            cancelled,
-        )?;
-        let game_found = look(
-            &game,
-            known.map(|k| (&k.game, k.sha256.as_str())),
-            cancelled,
-        )?;
+        let mut find = |path: &PathBuf, synced: Option<(&Seen, &str)>| {
+            let known = read
+                .get(path)
+                .map(|(at, sha)| (at, sha.as_str()))
+                .or(synced);
+            let found = look(path, known, cancelled)?;
+            if let Some(found) = &found {
+                read.insert(path.clone(), found.clone());
+            }
+            io::Result::Ok(found)
+        };
+        let steam_found = find(&steam, known.map(|k| (&k.steam, k.sha256.as_str())))?;
+        let game_found = find(&game, known.map(|k| (&k.game, k.sha256.as_str())))?;
         entries.insert(
             key,
             Entry {

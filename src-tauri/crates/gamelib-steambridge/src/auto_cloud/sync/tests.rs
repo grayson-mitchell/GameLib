@@ -78,7 +78,13 @@ impl Rig {
             steam_id: account.into(),
             install: install.into(),
         };
-        plan(&[folder], Base::read(&self.record()), &owner, &|| false)
+        plan(
+            &[folder],
+            Base::read(&self.record()),
+            &owner,
+            &mut AlreadyRead::new(),
+            &|| false,
+        )
     }
 
     fn plan(&self) -> Plan {
@@ -368,4 +374,42 @@ fn a_temporary_file_left_behind_is_removed() {
     rig.put("steam", &format!("{TEMP_PREFIX}1-2"), "half");
     rig.apply(None, true);
     assert_eq!(rig.get("steam", &format!("{TEMP_PREFIX}1-2")), None);
+}
+
+/// The question can come after a long comparison: the one after the answer reads only what changed meanwhile.
+#[test]
+fn a_second_comparison_reads_only_what_changed() {
+    let rig = Rig::new();
+    rig.put("steam", "a.sav", "cloud");
+    rig.put("steam", "b.sav", "cloud");
+    rig.put("game", "a.sav", "mac");
+    let folder = Folder {
+        rule: rig.rule.clone(),
+        steam: rig.side("steam"),
+        game: rig.side("game"),
+    };
+    let mut read = AlreadyRead::new();
+    let shas = |read: &mut AlreadyRead| {
+        plan(
+            std::slice::from_ref(&folder),
+            Base::default(),
+            &Owner::default(),
+            read,
+            &|| false,
+        )
+        .unwrap()
+        .entries
+        .values()
+        .map(|e| e.steam.sha().unwrap_or("").to_string())
+        .collect::<Vec<_>>()
+    };
+    shas(&mut read);
+    assert_eq!(read.len(), 3);
+    for (_, sha) in read.values_mut() {
+        *sha = "remembered".to_string();
+    }
+    rig.put("steam", "b.sav", "newer than that");
+    let again = shas(&mut read);
+    assert_eq!(again[0], "remembered");
+    assert_eq!(again[1].len(), 64, "changed, so read again");
 }

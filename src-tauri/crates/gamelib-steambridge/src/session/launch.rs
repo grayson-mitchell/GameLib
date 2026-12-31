@@ -84,7 +84,9 @@ use super::effects::{
     arm_deadline, end_unmonitored, on_launch_rejected, on_wine_exit, send_spawned,
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
-use super::monitor::{derive_prefixes, matched_processes, start_monitor, MonitorSpec};
+use super::monitor::{
+    derive_prefixes, matched_processes, send_status, start_monitor, while_syncing, MonitorSpec,
+};
 use super::ports::{
     CrashSink, EnsureAnswer, PidSink, SaveSyncOutcome, SaveSyncStart, WineExit, WineLaunchSpec,
     WineSpawnClass,
@@ -538,17 +540,19 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         let game_running =
             game_running || (cloud.is_ready() && game_process_open(ctx, input, &bottle_name).await);
         let (registry, id) = (ctx.registry.clone(), input.app_id.clone());
-        let saves = ctx
-            .saves
-            .before_game(SaveSyncStart {
-                app_id: input.app_id.clone(),
-                title: input.title.clone(),
-                generation,
-                cloud_ready: cloud.is_ready(),
-                game_running,
-                still_current: Arc::new(move || registry.is_current(&id, generation)),
-            })
-            .await;
+        let current = || ctx.registry.is_current(app_id, generation);
+        let work = ctx.saves.before_game(SaveSyncStart {
+            app_id: input.app_id.clone(),
+            title: input.title.clone(),
+            generation,
+            cloud_ready: cloud.is_ready(),
+            game_running,
+            still_current: Arc::new(move || registry.is_current(&id, generation)),
+        });
+        let (saves, shown) = while_syncing(ctx, app_id, current, work).await;
+        if shown && current() {
+            send_status(ctx, app_id, "launching");
+        }
         if saves == SaveSyncOutcome::Failed {
             CloudVerdict::Off {
                 reason: CloudOff::NotSynced,
@@ -1820,6 +1824,40 @@ mod tail_tests {
         let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
         assert!(!answer.started);
         assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+    }
+
+    /// A long sync shows on the Play button; one with nothing to copy does not.
+    #[tokio::test]
+    async fn a_long_sync_before_play_shows_as_syncing_then_launching() {
+        struct Slow(Duration);
+        impl crate::session::ports::SaveSync for Slow {
+            fn before_game(&self, _: SaveSyncStart) -> BoxFuture<SaveSyncOutcome> {
+                let takes = self.0;
+                Box::pin(async move {
+                    tokio::time::sleep(takes).await;
+                    SaveSyncOutcome::Synced
+                })
+            }
+            fn after_game(&self, _: &str, _: Generation) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        for (takes, shown) in [(0, false), (700, true)] {
+            let (ctx, tail, _home, exe, game) = rig();
+            let saves = Arc::new(Slow(Duration::from_millis(takes)));
+            let ctx = Arc::new((*ctx).clone().with_saves(saves));
+            let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+            assert!(answer.started);
+            let calls = tail.calls();
+            let at = calls
+                .iter()
+                .position(|c| c == "frame gameStatusUpdate syncing-saves");
+            assert_eq!(at.is_some(), shown, "{calls:?}");
+            if let Some(at) = at {
+                assert_eq!(calls[at + 1], "frame gameStatusUpdate launching");
+            }
+            clean_up(&ctx, &answer);
+        }
     }
 
     /// A context over a `Tail`, a profile and the game folder inside the bottle. Returns the exe the game would run and

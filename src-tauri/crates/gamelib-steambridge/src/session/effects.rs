@@ -61,7 +61,7 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use serde_json::{json, Map, Value};
 
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP, SETUP_REQUIRED_FRAME};
-use super::monitor::{stop_monitor, MonitorEvents, StopReason};
+use super::monitor::{send_status, stop_monitor, while_syncing, MonitorEvents, StopReason};
 use super::ports::WineExit;
 use super::reactions::Reactions;
 use super::registry::{Generation, Phase};
@@ -641,13 +641,19 @@ pub async fn on_launch_rejected(
 /// helper ends. `false` when a Play made while they were copied now holds the appId: its helper, engine selection,
 /// ledger mark and flag are its own, so the caller must leave everything keyed by appId alone.
 pub(super) async fn end_helper(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
-    let copied = ctx.saves.after_game(app_id, generation).await;
+    let ours = || ctx.registry.generation_of(app_id).is_none();
+    let work = ctx.saves.after_game(app_id, generation);
+    let (copied, shown) = while_syncing(ctx, app_id, ours, work).await;
     if quitting(ctx) {
         return true;
     }
     if copied && ctx.registry.generation_of(app_id).is_some() {
         log::info!("Steam {app_id}: a newer launch began while the saves were copied; leaving the rest to it");
         return false;
+    }
+    // The monitor sent its `done` before this ran, so the status needs another one.
+    if shown {
+        send_status(ctx, app_id, "done");
     }
     ctx.helper.stop(app_id).await;
     true
@@ -887,7 +893,9 @@ mod tests {
 
     impl Frontend for Probe {
         fn emit(&self, channel: &str, payload: Value) {
-            self.note(format!("frame {channel} {}", payload["status"]));
+            // The monitor sends an argument list, the deadline the one argument: the shell takes both.
+            let frame = payload.get(0).unwrap_or(&payload);
+            self.note(format!("frame {channel} {}", frame["status"]));
         }
         fn bus(&self, _event: &str, _payload: Value) {}
     }
@@ -1364,6 +1372,7 @@ mod tests {
     struct Saves {
         probe: Arc<Probe>,
         replay: Option<(Arc<crate::session::registry::Registry>, Shutdown)>,
+        takes: Duration,
     }
 
     impl crate::session::ports::SaveSync for Saves {
@@ -1383,7 +1392,11 @@ mod tests {
                     BottleFacts::default(),
                 );
             }
-            Box::pin(async { true })
+            let takes = self.takes;
+            Box::pin(async move {
+                tokio::time::sleep(takes).await;
+                true
+            })
         }
     }
 
@@ -1396,6 +1409,7 @@ mod tests {
             let saves = Arc::new(Saves {
                 probe: probe.clone(),
                 replay: replayed.then(|| (ctx.registry.clone(), ctx.shutdown.clone())),
+                takes: Duration::ZERO,
             });
             let ctx = Arc::new((*ctx).clone().with_saves(saves));
             let generation = begin(&ctx, BottleFacts::default());
@@ -1419,6 +1433,31 @@ mod tests {
                 "the game may still run"
             );
         }
+    }
+
+    /// A long copy shows on the Play button, and the status ends again although the monitor's `done` came first.
+    #[tokio::test(start_paused = true)]
+    async fn a_long_copy_after_play_shows_as_syncing_and_then_ends() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let saves = Arc::new(Saves {
+            probe: probe.clone(),
+            replay: None,
+            takes: Duration::from_secs(5),
+        });
+        let ctx = Arc::new((*ctx).clone().with_saves(saves));
+        let generation = begin(&ctx, BottleFacts::default());
+        assert!(ctx.registry.end_if_current("206060", generation).is_some());
+        assert!(end_helper(&ctx, "206060", generation).await);
+        assert_eq!(
+            probe.calls(),
+            [
+                "saves-out 206060",
+                "frame gameStatusUpdate \"syncing-saves\"",
+                "frame gameStatusUpdate \"done\"",
+                "helper-stop 206060",
+            ]
+        );
     }
 
     #[tokio::test]

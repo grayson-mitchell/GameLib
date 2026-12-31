@@ -39,7 +39,7 @@ use crate::session::registry::Generation;
 use crate::session::server_watch::off_runtime;
 use crate::verdict::read_bridge_verdict;
 use rules::{GameRoot, SaveFolder, SteamRoot};
-use sync::{plan, Backups, Base, Choice, Copied, Folder, Owner};
+use sync::{plan, AlreadyRead, Backups, Base, Choice, Copied, Folder, Owner};
 
 const REGISTRANT: &str = "steambridge-auto-cloud";
 /// How often a wait looks for a Stop or a quit.
@@ -296,10 +296,17 @@ fn sync_once(
     at: &Places,
     choice: Option<Choice>,
     to_game: bool,
+    read: &Mutex<AlreadyRead>,
     cancelled: &dyn Fn() -> bool,
 ) -> io::Result<Option<Copied>> {
     let _working = lock(&inner.working);
-    let plan = plan(&at.folders, Base::read(&at.record), &at.owner, cancelled)?;
+    let plan = plan(
+        &at.folders,
+        Base::read(&at.record),
+        &at.owner,
+        &mut lock(read),
+        cancelled,
+    )?;
     if plan.needs_choice && choice.is_none() {
         return Ok(None);
     }
@@ -317,11 +324,13 @@ fn sync_before(inner: &Arc<Inner>, start: &SaveSyncStart) -> SaveSyncOutcome {
         return SaveSyncOutcome::Nothing;
     };
     let mut choice = None;
+    let read = Arc::new(Mutex::new(AlreadyRead::new()));
     loop {
         let synced = {
-            let (inner, at, stop) = (inner.clone(), at.clone(), cancelled.clone());
+            let (inner, at, read, stop) =
+                (inner.clone(), at.clone(), read.clone(), cancelled.clone());
             watched(
-                move || sync_once(&inner, &at, choice, true, &*stop),
+                move || sync_once(&inner, &at, choice, true, &read, &*stop),
                 &*cancelled,
             )
         };
@@ -362,7 +371,7 @@ fn sync_after(inner: &Arc<Inner>, app_id: &str) {
     };
     let (worker, stop) = (inner.clone(), cancelled.clone());
     let synced = watched(
-        move || sync_once(&worker, &at, None, false, &*stop),
+        move || sync_once(&worker, &at, None, false, &Mutex::default(), &*stop),
         &*cancelled,
     );
     match synced {
