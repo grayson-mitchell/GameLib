@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T23:00:11.464Z"
+last_updated: "2026-12-31T01:08:50.743Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 5598654ee712ee2c4cc73cf96f5fcaa14b677ffa
+state_head: 36f3963372464595a633dda99812eee861a8835e
 progress:
   total_phases: 48
   completed_phases: 33
@@ -3017,9 +3017,12 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check owed | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
 | 261231-eq7 | Every Verify result shows in app, a system notification only while GameLib is not in front, and a failure with the connection down says offline; live checks owed | 2026-12-31 | 0c28bb66fe | live checks owed | [261231-eq7-verify-results-announced-in-one-consiste](./quick/261231-eq7-verify-results-announced-in-one-consiste/) |
 | 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks passed on macOS | 2026-12-31 | ef69d11064 | — | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
-| 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart; live check owed | 2026-12-31 | 0f78241863 | live check owed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
+| 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart | 2026-12-31 | 0f78241863 | live checks passed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
 | 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
 | 261231-ia7 | Bridged games sync the save folders Steam syncs itself (Auto-Cloud), and ask when both copies changed | 2026-12-31 | 8a92d04951 | Verified | [261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam](./quick/261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam/) |
+| 261231-j1q | Stop closes the Paradox Launcher that a game opened | 2026-12-31 | 021b1a3816 | live checks passed | [261231-j1q-stop-closes-the-paradox-launcher-a-game-](./quick/261231-j1q-stop-closes-the-paradox-launcher-a-game-/) |
+| 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it | 2026-12-31 | 36f3963372 | live checks passed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
+| fast | A GOG game changed to an older version is still offered its update: the version's own etag is recorded | 2026-12-31 | ac62e998de | live check owed | — |
 
 ## Deferred Items
 

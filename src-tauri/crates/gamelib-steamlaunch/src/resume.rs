@@ -7,7 +7,7 @@
 //! reads the records at boot and follows again every game one of whose recorded processes is proven to be the same.
 //!
 //! **A record is only a claim.** It holds no path, and nothing signals a process on its word: Stop signals only what
-//! its own scan of the install folder finds, as before a restart.
+//! its own scan of the install folder and of the game's declared launcher finds, as before a restart.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -87,17 +87,20 @@ impl Kept {
     }
 
     /// Stamps the pids Steam's log just named, at once and only now: a pid with no stamp is a process that has ended,
-    /// and the number may be another process later.
-    pub(crate) fn name(&mut self, ctx: &LaunchCtx, pids: Vec<u32>) {
+    /// and the number may be another process later. Answers the stamps.
+    pub(crate) fn name(&mut self, ctx: &LaunchCtx, pids: Vec<u32>) -> Vec<u64> {
+        let mut stamps = Vec::new();
         for pid in pids {
             let Some(stamp) = ctx.kill.stamp_of(pid) else {
                 continue;
             };
+            stamps.push(stamp);
             self.named.retain(|had| had.pid != pid);
             if self.named.len() < FOLLOWED_PIDS {
                 self.named.push(RecordMember { pid, stamp });
             }
         }
+        stamps
     }
 
     /// Takes one look that saw the game up, `found` by its scan plus what Steam's log named, and writes the record when

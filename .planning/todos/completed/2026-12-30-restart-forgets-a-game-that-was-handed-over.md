@@ -32,14 +32,23 @@ process, as `readopt.rs` already says.
 
 **Built in quick 261231-fqv (2026-12-31).** A watched or followed game leaves a `.followed` record (app id, pids with start
 stamps, no path), and the boot step follows it again when a recorded process is proven. A game launched without Steam that
-was never handed over was lost too, because it had no launch record at all; the same record covers it. Only the live check is
-left.
+was never handed over was lost too, because it had no launch record at all; the same record covers it.
 
 **Live check** (macOS, a restarted `pnpm tauri:dev`):
 
-1. Stellaris with "Launch without Steam" on, launcher left open. Force quit GameLib and start it again: Playing. Close the
-   launcher: Play.
-2. A Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
-3. Stellaris through Steam with only its launcher open: Playing after the restart, then Play once it is closed.
-4. An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
-5. Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
+1. PASSED 2026-12-31: Stellaris with "Launch without Steam" on, launcher left open. After a force quit and a new start:
+   Playing. Launcher closed: Play.
+2. PASSED 2026-12-31: Stellaris with "Launch without Steam" on, only the launcher open: Stop closes the launcher, both without a restart and
+   after one. (Failed first, fixed in quick 261231-j1q.)
+3. PASSED 2026-12-31 (Avadon 2): a Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
+4. PASSED 2026-12-31: Stellaris, "Launch without Steam" off, Play pressed in GameLib, only its launcher open: Playing after the restart, and
+   Stop closes the launcher. (Tried 2026-12-31 with a start from the Steam app itself, which GameLib on a Mac never sees.)
+5. PASSED 2026-12-31: An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
+6. PASSED 2026-12-31: Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
+7. PASSED 2026-12-31: Avadon 2 with "Launch without Steam" on: answer No to the message: the page shows Play (quick 261231-jk8).
+
+## Resolved
+
+2026-12-31, by quick 261231-fqv, 261231-j1q (Stop closes the Paradox Launcher) and 261231-jk8 (Playing ends with the offer to
+play with Steam). All seven live checks passed on macOS. Not wanted, by the user's decision: showing Playing on a Mac for a
+game started from the Steam app itself.
