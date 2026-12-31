@@ -10,7 +10,11 @@ severity: minor
 platform: windows
 ready: live-gate
 found_by: "Owed by quick 261205-arm, 2026-12-05: unit-tested on a fake clock, never seen at a live UAC prompt"
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

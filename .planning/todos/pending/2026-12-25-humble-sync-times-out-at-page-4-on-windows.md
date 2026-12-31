@@ -4,7 +4,7 @@ title: Humble sync on Windows never finishes; it times out at library page 4, so
 area: humble
 severity: major
 platform: windows
-ready: live-gate
+ready: blocked
 files:
   - src/frontend/screens/Humble/Keys/index.tsx
 ---
@@ -30,3 +30,5 @@ WARN: humble: Humble sync: library fetch threw (transient), cache untouched: act
 Reproduce on Windows with the hidden-window action log (WebView2). Find why each page after the first needs a fresh page and
 why page 4 times out: answer size, the 2 MB address limit, the referrer (94-VALIDATION.md). Related display fault:
 `2026-12-25-humble-banner-shows-data-from-ago-without-a-time.md`.
+
+Re-filed 2026-12-31: a fault to reproduce on the Windows machine, not a check of a fix.

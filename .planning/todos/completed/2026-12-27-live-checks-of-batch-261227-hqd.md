@@ -10,7 +10,11 @@ files:
   - .planning/quick/261227-hqf-gog-fix-three-todos-in-planning-todos-pending-read-each-in-f/261227-hqf-SUMMARY.md
   - .planning/quick/261227-hqg-steam-launch-fix-three-todos-in-planning-todos-pending-read/261227-hqg-SUMMARY.md
   - .planning/quick/261227-hqh-silent-failures-fix-three-todos-in-planning-todos-pending-re/261227-hqh-SUMMARY.md
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

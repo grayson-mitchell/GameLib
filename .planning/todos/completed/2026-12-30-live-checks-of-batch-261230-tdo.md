@@ -7,7 +7,11 @@ platform: any
 ready: live-gate
 files:
   - .planning/quick/261230-tdo-open-todos-batch/261230-tdo-SUMMARY.md
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

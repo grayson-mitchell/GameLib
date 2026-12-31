@@ -33,3 +33,7 @@ time was recorded (recorded in `19812cb5e2`). The fix is in 0.16.1.
 
 Nothing is left to do on it. It stays in `pending/` because 99-23 keeps every todo that a `todo:` line of `99-UAT.md` names
 (#33, #43) there; the operator can move it to `completed/`.
+
+## Closed 2026-12-31
+
+Moved to `completed/` on the operator's word.

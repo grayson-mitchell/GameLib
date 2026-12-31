@@ -9,7 +9,11 @@ found_by: 'Phase 88.3 plan 88.3-21 (D-16): Windows is proven by three-OS CI with
 files:
   - src-tauri/crates/gamelib-launch/src/funnel/run.rs
   - src-tauri/crates/gamelib-proc/src/adopt.rs
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

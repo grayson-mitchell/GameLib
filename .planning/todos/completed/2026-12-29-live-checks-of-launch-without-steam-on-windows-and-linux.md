@@ -10,7 +10,11 @@ files:
   - src-tauri/crates/gamelib-steamlaunch/src/elf.rs
   - src-tauri/crates/gamelib-steamlaunch/src/proton.rs
   - src-tauri/crates/gamelib-steamlaunch/src/direct.rs
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

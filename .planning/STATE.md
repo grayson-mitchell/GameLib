@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-31T01:08:50.743Z"
+last_updated: "2026-12-31T09:43:57.035Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 36f3963372464595a633dda99812eee861a8835e
+state_head: 4f6cf1709b5a821280ac29003f824a534bb46fc1
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Quick task 261231-ia7: the Auto-Cloud saves of bridged games sync; live check passed on macOS
+Last activity: 2026-12-31 — Quick task 261231-vh8: the open live checks are one list, .planning/LIVE-CHECKS.md
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3025,6 +3025,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it | 2026-12-31 | 36f3963372 | live checks passed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
 | fast | A GOG game changed to an older version is still offered its update: the version's own etag is recorded | 2026-12-31 | ac62e998de | live check passed | — |
 | fast | A finished Epic, GOG or Amazon update that ran the game's setup no longer stays on offer; What's new is separated on the status line | 2026-12-31 | 55fb5b7d22 | live check passed on GOG | — |
+| 261231-vh8 | The open live checks of 21 todos are one list, .planning/LIVE-CHECKS.md, with a column per system | 2026-12-31 | 4f6cf1709b | no check run yet | [261231-vh8-merge-the-live-check-todos-into-one-list](./quick/261231-vh8-merge-the-live-check-todos-into-one-list/) |
 
 ## Deferred Items
 

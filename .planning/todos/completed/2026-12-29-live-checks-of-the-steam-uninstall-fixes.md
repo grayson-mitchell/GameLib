@@ -10,7 +10,11 @@ files:
   - src-tauri/crates/gamelib-steaminstall/src/uninstall.rs
   - src-tauri/crates/gamelib-steampoll/src/acf_copies.rs
   - src-tauri/crates/gamelib-downloads/src/actor.rs
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

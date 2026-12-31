@@ -9,7 +9,11 @@ files:
   - src-tauri/crates/gamelib-steambridge/src/place.rs
   - src-tauri/crates/gamelib-steambridge/src/head/run.rs
   - src-tauri/crates/gamelib-steambridge/src/coverage.rs
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 
