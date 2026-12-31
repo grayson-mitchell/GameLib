@@ -747,3 +747,18 @@ This line asks whether the bridge can offer real Steam Cloud without risking a g
 | # | Name | Type | Validates | Verdict | Tags |
 |---|------|------|-----------|---------|------|
 | 099 | steam-cloud-launch-download | standard | Given an app whose cloud files are not on this Mac, when `IClientRemoteStorage::SynchronizeApp(app, Down)` is called from a separate process, then Mac Steam downloads them and the public API reads them | ✓ VALIDATED (Portal: 19 files in about 2.5 s, state 4 to 2, exit sync left the cloud alone; offline, conflict and writes untested) | steam, bridge, steam-cloud, ipc |
+
+## Idea I — Live checks run by a script (scripted-live-checks)
+
+`.planning/LIVE-CHECKS.md` holds more checks than a person should click through. This line asks which of them a script can run in the real app.
+
+### Requirements (Idea I)
+
+- **The driver exists in debug builds only, off by default, on 127.0.0.1 with a token** (100).
+- **A check reads its result from outside GameLib** (`pmset`, processes, files), not only from GameLib's page (100).
+
+### Spikes (Idea I)
+
+| # | Name | Type | Validates | Verdict | Tags |
+|---|------|------|-----------|---------|------|
+| 100 | debug-driver-display-awake | standard | Given a debug build with the driver on, when a script plays and stops two games through the page, then live check D6 passes or fails without a person | ✓ VALIDATED (macOS: LIMBO and Machinarium, both orders, 26 s each; Windows and Linux not tried) | testing, tauri, live-checks, macos |

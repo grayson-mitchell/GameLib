@@ -1,0 +1,10 @@
+{"s":"3.2","check":"before","want":0,"got":0,"alive":[],"pass":true,"lines":[]}
+{"s":"6.5","started":"40700","ms":2286,"button":"PLAYING (STOP)"}
+{"s":"9.6","check":"first game","want":1,"got":1,"alive":["40700"],"pass":true,"lines":["pid 7585(gamelib-shell): [0x0012a00c0005a4a5] 00:00:05 PreventUserIdleDisplaySleep named: \"GameLib: a game is running\""]}
+{"s":"13.0","started":"48000","ms":2274,"button":"PLAYING (STOP)"}
+{"s":"16.1","check":"both games","want":1,"got":1,"alive":["40700","48000"],"pass":true,"lines":["pid 7585(gamelib-shell): [0x0012a00c0005a4a5] 00:00:11 PreventUserIdleDisplaySleep named: \"GameLib: a game is running\""]}
+{"s":"18.3","stopped":"40700","ms":608}
+{"s":"21.4","check":"second game only","want":1,"got":1,"alive":["48000"],"pass":true,"lines":["pid 7585(gamelib-shell): [0x0012a00c0005a4a5] 00:00:16 PreventUserIdleDisplaySleep named: \"GameLib: a game is running\""]}
+{"s":"23.6","stopped":"48000","ms":602}
+{"s":"26.7","check":"after","want":0,"got":0,"alive":[],"pass":true,"lines":[]}
+{"s":"26.7","verdict":"pass"}

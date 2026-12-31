@@ -7,7 +7,9 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 
 - **Mac, Win, Linux:** `open`, `pass`, `fail`, or `–` (not needed there). Write the result in the cell, and evidence under Results.
 - **Who:** `auto` = a script can do and check it. `click` = you act in GameLib or Steam, a script prepares it and reads the logs and files.
-  `eyes` = only a person can judge it. `auto` assumes that a script can drive the app, which is not proven yet; until then read it as `click`.
+  `eyes` = only a person can judge it. A script can drive the
+  app's own page on macOS (spike 100, `.planning/spikes/100-debug-driver-display-awake/`). Not tried: Windows, Linux, system boxes and pickers, and
+  quitting. Read `auto` as `click` where a row needs one of those.
 - **From:** the source, listed at the end. Its file holds the full steps and the exact texts and log lines.
 - A failure gets a todo of its own. Fix failures as one batch, then run only their rows again.
 - Run every row of one system on one commit. Use games that can be installed again, and agree on them with the operator first.
@@ -75,7 +77,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
 | D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
 | D5 | Quit with a bridge game and a download running | One box names both | open | – | – | auto | c3g 5 |
-| D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | open | open | open | auto | c3g 6 |
+| D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | pass | open | open | auto | c3g 6 |
 | D7 | `kill -9` rsync during a move to another disk, check that a temp file is there, then Finish move. Again with Delete leftover | The temp file is gone and every file is there | open | – | – | auto | scz |
 | D8 | Move an Epic game with an installed DLC | Not refused, starts, old folder gone, game and DLC have the new path in `installed.json` | open: needs such a game | – | – | auto | 99 #12 |
 | D9 | Update an Epic game with an installed DLC | The DLC is updated and no other DLC is downloaded | open: needs such a game | – | – | auto | fx4 |
@@ -211,7 +213,9 @@ R1 and R2 keep their results in `99-UAT.md`.
 
 ## Results
 
-None yet since the merge. The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
+- D6, Mac, 2026-12-31: pass, by script, with LIMBO and Machinarium in both orders (spike 100, `run-2.jsonl` and `run-3.jsonl`).
+
+The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
 8i2 file. H5 is left to the tests, by the same record. Earlier results are in the source files.
 
 ## Sources

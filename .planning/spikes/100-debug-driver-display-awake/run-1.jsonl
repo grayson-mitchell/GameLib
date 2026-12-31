@@ -1,0 +1,5 @@
+{"s":"3.1","check":"before","want":0,"got":0,"pass":true,"lines":[]}
+{"s":"6.9","started":"48000","ms":2254,"button":"PLAYING (STOP)"}
+{"s":"9.9","check":"first game","want":1,"got":1,"pass":true,"lines":["pid 7585(gamelib-shell): [0x00129f670005a430] 00:00:05 PreventUserIdleDisplaySleep named: \"GameLib: a game is running\""]}
+{"s":"101.6","error":"Error: timed out after 90 s: 40700 running","button":"PLAY NOW (WITH LOGS)","blocks":["pid 7585(gamelib-shell): [0x00129f670005a430] 00:01:36 PreventUserIdleDisplaySleep named: \"GameLib: a game is running\""]}
+{"s":"101.6","verdict":"fail"}

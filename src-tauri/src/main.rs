@@ -125,6 +125,8 @@ mod deep_link_diag;
 mod deep_link_entry;
 mod deep_link_intake;
 mod depot_dispatch;
+#[cfg(debug_assertions)]
+mod dev_drive;
 mod dialogs;
 mod engine_dispatch;
 mod engine_log;
@@ -1974,6 +1976,8 @@ fn run_setup(
     install_login_sheet_esc_monitor(app);
 
     hide_for_no_gui_or_open_devtools(app, no_gui);
+    #[cfg(debug_assertions)]
+    dev_drive::start(app.handle());
     deep_link_diag::mark_setup_done();
     Ok(())
 }
