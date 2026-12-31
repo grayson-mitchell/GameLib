@@ -1,6 +1,6 @@
 ---
 created: 2026-12-31
-title: 'Epic: resuming a download starts every part-downloaded file again'
+title: 'Epic and GOG: resuming a download starts every part-downloaded file again'
 area: downloads
 severity: medium
 platform: any
@@ -22,7 +22,12 @@ progress, was started again.
 
 GameLib does its part: it stops the run, and starts it again with the same command.
 
+GOG has the same limit. gogdl 1.3.0 adds a file to `.gogdl-resume` once it is closed (`task_executor.py`), and it keeps up to 1 GiB of
+chunks in memory before they are written, so a pause also loses what was downloaded and not yet written. The percentage counts written
+bytes, so it stands still and then jumps. Measured 2026-12-31 with Racine: quit at 13.3 % (275 MB downloaded), then the next run started
+at 0 % with the full 583303796 bytes to download.
+
 ## Decision needed
 
-Whether GameLib carries a patch for legendary, as it does for nile (`meta/nile/resume-downloads.patch`), or takes this upstream and
-waits. Without a patch, Pause and the quit question could at least say that part of an Epic download starts again.
+Whether GameLib carries a patch for legendary and gogdl, as it does for nile (`meta/nile/resume-downloads.patch`), or takes this upstream and
+waits. Without a patch, Pause and the quit question could at least say that part of an Epic or GOG download starts again.

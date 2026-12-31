@@ -96,7 +96,7 @@ on offer)
 - Install again with space free: installed, Verify found nothing wrong, the game started.
 - Pause, resume, quit and cancel of an install (SOMA, native Mac build, on the main drive): passed. No failure was reported, the
   download carried on by itself after the restart, and the cancel removed the files and legendary's resume file. Each resume started the
-  big file in progress again, which is legendary's own limit: `2026-12-31-epic-resume-starts-a-part-downloaded-file-again.md`.
+  big file in progress again, which is legendary's own limit: `2026-12-31-epic-and-gog-resume-starts-a-part-downloaded-file-again.md`.
 
 **2026-12-31, macOS, Amazon (Squirrel with a Gun, 3.6 GB, a 7 GB test disk filled the same way)**
 
@@ -110,5 +110,12 @@ on offer)
 Steam, a game that Verify can check only in part: left to the tests. DLC the account does not own is left out of the plan before any depot
 is asked for, so it does not trigger the message; only a depot that Steam blocks (eresult 40) does, and no log on this Mac has one.
 
+**2026-12-31, macOS, GOG again (Racine): pause, quit and cancel of an install**
+
+- Pause and resume, quit and start again, cancel with delete: no failure was reported, the download carried on by itself, and the cancel
+  removed the files. A resume starts at 0 %, which is gogdl's own limit (the todo above).
+- One install that was quit late ended as installed 3 seconds after the restart, with no progress line. That fits files that were all
+  written before the quit, but its log is gone and it was not verified: a quit late in the install, then Verify, is still owed.
+
 Still open: a failed Epic update and any Amazon update (no game has one on offer), a full disk with a native Mac Epic game, a cancel for
-Amazon, cancel, pause and quit for GOG, and all of Windows and Linux.
+Amazon, the GOG quit and Verify above, and all of Windows and Linux.
