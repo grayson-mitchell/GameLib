@@ -1,19 +1,21 @@
 // Shared steps of the live-check scripts: play and stop a Steam game through its page, and watch it from outside.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { go, page, sleep, until } from './drive.mjs'
+import { go, logFolder, page, running, sleep, until, windows } from './drive.mjs'
 
 const t0 = Date.now()
 export const results = []
 export const log = (o) => console.log(JSON.stringify({ s: ((Date.now() - t0) / 1000).toFixed(1), ...o }))
 export const check = (name, pass, seen) => (results.push(!!pass), log({ check: name, pass: !!pass, seen }))
 
-const FOLDER = { 48000: 'common/Limbo/', 40700: 'common/Machinarium/', 206040: 'Avernum 5.exe' }
+// On a Mac Avernum 5 is a bridge game, on Windows an ordinary one.
+const FOLDER = windows
+  ? { 206040: 'common/Avernum 5/', 206060: 'common/Avernum 6/' }
+  : { 48000: 'common/Limbo/', 40700: 'common/Machinarium/', 206040: 'Avernum 5.exe' }
 export const processes = (id) =>
-  execFileSync('ps', ['-axwwo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(FOLDER[id]) && !/^\S*(zsh|bash|sh|sed) /.test(l))
+  windows ? running(FOLDER[id]) : execFileSync('ps', ['-axwwo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(FOLDER[id]) && !/^\S*(zsh|bash|sh|sed) /.test(l))
 
-const LOG = `${homedir()}/Library/Logs/GameLib/gamelib.log`
+const LOG = `${logFolder}/gamelib.log`
 let mark = 0
 /** Lines written to gamelib.log since the last `markLog()`. */
 export const markLog = () => void (mark = readFileSync(LOG, 'utf8').length)

@@ -121,7 +121,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F6 | A native game started by a script: once online, once offline | Starts both times | – | – | open | auto | vij 16 |
 | F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | open | open | auto | vij 9, 13 |
 | F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
-| F9 | A before and an after script | Each runs once | pass | open | open | auto | vij 12 |
+| F9 | A before and an after script | Each runs once | pass | pass | open | auto | vij 12 |
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
 | F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | open | open | click | vqa 1, 2, 3, 7 |
 | F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
@@ -233,6 +233,7 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A1: pass with Steam closed: the logon, then `apps=44 stale=4 unknown=0 pics=ok`. With Steam running the same `pics=ok` came without a logon,
   so nothing had been read. The Mac record does not say whether Steam was closed.
 - A2: pass, on two starts. Every command has its exit code.
+- F9: pass (`launch-windows-*.jsonl`). Each script once for Avernum 6 and Avernum 5 without Steam, none when Steam starts Avernum 6.
 - D6: pass with Avernum 6, then Avernum 5, counted by `powercfg /requests`. In the other order Avernum 5 crashed by itself.
 
 Windows, 2026-12-31: A3 and A12 passed, evidence in the wfx and art files. I3 was not run: the operator waived it on a stub-game

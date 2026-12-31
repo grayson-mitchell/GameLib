@@ -2,9 +2,12 @@
 import net from 'node:net'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 
 const port = Number(process.env.GAMELIB_DRIVE_PORT)
 const token = process.env.GAMELIB_DRIVE_TOKEN
+export const windows = process.platform === 'win32'
+export const logFolder = windows ? `${process.env.LOCALAPPDATA}/GameLib/logs` : `${homedir()}/Library/Logs/GameLib`
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 export const raw = (script) =>
@@ -46,17 +49,18 @@ export async function until(what, seconds, test) {
 export const go = (hash) => page((h) => void (location.hash = h), hash)
 export const buttons = () =>
   page(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => ({ text: b.innerText.trim(), label: b.ariaLabel, title: b.title, cls: b.className, off: b.disabled })))
-/** The programs running from a game's folder, one line each. `folder` is a part of their path, with forward slashes. */
+/** The programs running from a game's folder, one line each, with their arguments. `folder` is a part of their path, with
+ * forward slashes. On Windows only the path is searched, so a shell that names the folder does not count. */
 export const running = (folder) => {
   const lines =
-    process.platform === 'win32'
+    windows
       ? execFileSync(
           'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Where-Object ExecutablePath | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }'],
+          ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Where-Object ExecutablePath | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)`t$($_.CommandLine -replace "\\s+", " ")" }'],
           { encoding: 'utf8', windowsHide: true }
         ).replaceAll('\\', '/')
       : execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
-  return lines.split(/\r?\n/).filter((l) => l.toLowerCase().includes(folder.toLowerCase()))
+  return lines.split(/\r?\n/).filter((l) => l.split('\t')[0].toLowerCase().includes(folder.toLowerCase()))
 }
 
 // `powercfg /requests` needs administrator rights, so on Windows powercfg.mjs reads it and this waits for a reading that
@@ -82,7 +86,7 @@ const windowsDisplayBlocks = async () => {
 
 /** GameLib's own display assertions, from the system itself. */
 export const displayBlocks = async () =>
-  process.platform === 'win32'
+  windows
     ? windowsDisplayBlocks()
     : execFileSync('pmset', ['-g', 'assertions'], { encoding: 'utf8' })
         .split('\n')

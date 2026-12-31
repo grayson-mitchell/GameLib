@@ -1,0 +1,4 @@
+{"s":"10.3","started":"206060","ms":3658,"button":"PLAYING (STOP)","alive":1}
+{"s":"13.6","stopped":"206060","ms":1707}
+{"s":"15.6","check":"F9 206060 through Steam: no script runs","pass":true,"seen":{"during":[],"after":[]}}
+{"s":"15.8","verdict":"pass","checks":1}

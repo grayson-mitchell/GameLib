@@ -1,0 +1,9 @@
+{"s":"9.9","started":"206060","ms":1957,"button":"PLAYING (STOP)","alive":1}
+{"s":"10.5","check":"F10 206060 without Steam: started without Steam","pass":true,"seen":[": launching appId 206060 without Steam (per-game setting)","thout Steam for appId 206060 carries warning steam-api","thout Steam started for appId 206060: kind windows, binary D:\\SteamLibrary\\steamapps\\common\\Avernum 6\\Avernum 6.exe"]}
+{"s":"12.4","stopped":"206060","ms":790}
+{"s":"14.4","check":"F9 206060 without Steam: each script ran once","pass":true,"seen":{"during":["before 206060"],"after":["before 206060","after 206060"]}}
+{"s":"22.3","started":"206040","ms":1725,"button":"PLAYING (STOP)","alive":1}
+{"s":"22.8","check":"F10 206040 without Steam: started without Steam","pass":true,"seen":[": launching appId 206040 without Steam (per-game setting)","thout Steam for appId 206040 carries warning steam-api","thout Steam started for appId 206040: kind windows, binary C:\\Program Files (x86)\\Steam\\steamapps\\common\\Avernum 5\\Avernum 5.exe"]}
+{"s":"24.6","stopped":"206040","ms":679}
+{"s":"26.6","check":"F9 206040 without Steam: each script ran once","pass":true,"seen":{"during":["before 206040"],"after":["before 206040","after 206040"]}}
+{"s":"26.8","verdict":"pass","checks":4}

@@ -48,14 +48,18 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   `pics=ok` only says that nothing was read. The script therefore also wants the `CM logon` line.
 - **A VPN can stop `pnpm tauri:dev`.** CyberGhost blocks `::1`, the only address Vite listens on, and Tauri waits for ever. Put
   `{"build":{"beforeDevCommand":"pnpm exec vite --host 127.0.0.1"}}` in a file and add `--config <file>`.
-- `games.mjs`, `launch.mjs` and `uninstall.mjs` are still for macOS only: `ps`, the log folder and `hook.sh`.
+- **F9:** `node launch.mjs <folder> direct`, then `steam`, with Steam running: Avernum 6 and 5 without Steam, then Avernum 6 through it. The script
+  is a `.cmd` there. The parts for F10, F12 and the crash stay Mac only. The script clears both games' scripts, arguments and Launch without Steam.
+- `uninstall.mjs` is still for macOS only.
+- The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
 
 | Record | Result |
 |---|---|
 | `startup-windows.jsonl` | A1 and A2 pass |
 | `d6-windows-2.jsonl` | D6 pass, 47 s |
+| `launch-windows-direct.jsonl`, `launch-windows-steam.jsonl` | F9 pass, 27 s and 16 s |
 
-The changed `drive.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
+The changed `drive.mjs`, `games.mjs`, `launch.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
 
 ## Learned
 

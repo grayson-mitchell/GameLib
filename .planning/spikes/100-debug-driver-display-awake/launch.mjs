@@ -1,21 +1,32 @@
 // LIVE-CHECKS F9, F10, F12 on macOS: scripts, Launch without Steam and launch arguments, for a Mac game and a bridge game.
+// On Windows F9 only, with the parts direct (Avernum 5 and 6 without Steam) and steam (Avernum 6 through Steam).
 // LIMBO needs Steam (it ends at once without it), so Machinarium is the Mac game without Steam.
 // Usage: node launch.mjs <folder for the script's record> [direct|bridge|steam|crash ...], one part at a time or all
 import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { page, sleep, until } from './drive.mjs'
+import { resolve } from 'node:path'
+import { page, sleep, until, windows } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices, open, press, processes, set, start, stop } from './games.mjs'
 
 const [MAC, DIRECT, BRIDGE] = ['48000', '40700', '206040']
-const GAMES = [MAC, DIRECT, BRIDGE]
+const WINDOWS = ['206060', '206040']
+const GAMES = windows ? WINDOWS : [MAC, DIRECT, BRIDGE]
 const parts = process.argv.slice(3)
 const wanted = (part) => !parts.length || parts.includes(part)
+// The parts below the Windows ones need games and tools of the Mac.
+const onMac = (part) => !windows && wanted(part)
 const dir = process.argv[2]
 const record = `${dir}/scripts-ran.txt`
-const script = `${dir}/hook.sh`
-writeFileSync(script, `#!/bin/sh\necho "$HEROIC_GAME_SCRIPT_STAGE $HEROIC_GAME_APP_NAME" >> "${record}"\n`)
+const script = windows ? resolve(dir, 'hook.cmd') : `${dir}/hook.sh`
+// In a .cmd the record comes first: `echo ...206040>> file` would read the 0 as a stream number.
+writeFileSync(
+  script,
+  windows
+    ? `@echo off\r\n>> "${resolve(record)}" echo %HEROIC_GAME_SCRIPT_STAGE% %HEROIC_GAME_APP_NAME%\r\n`
+    : `#!/bin/sh\necho "$HEROIC_GAME_SCRIPT_STAGE $HEROIC_GAME_APP_NAME" >> "${record}"\n`
+)
 chmodSync(script, 0o755)
-const ran = () => (existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n') : [])
+const ran = () => (existsSync(record) ? readFileSync(record, 'utf8').trim().split(/\r?\n/) : [])
 const ARG = '-gamelib-check'
 const delivered = (seconds) =>
   execFileSync('/usr/bin/log', ['show', '--last', `${seconds}s`, '--info', '--predicate', 'process == "NotificationCenter"'], { encoding: 'utf8' })
@@ -39,7 +50,7 @@ const play = async (id, name, values, extra) => {
   await stop(id)
   await sleep(2000)
   // Operator rule of 2026-12-27: no script when the launch is handed to the Steam app.
-  const handedOver = id !== BRIDGE && !values.launchWithoutSteam
+  const handedOver = (windows || id !== BRIDGE) && !values.launchWithoutSteam
   const [first, last] = handedOver ? [[], []] : [[`before ${id}`], [`before ${id}`, `after ${id}`]]
   if (values.beforeLaunchScriptPath) check(`F9 ${name}: ${handedOver ? 'no script runs' : 'each script ran once'}`, String(during) === String(first) && String(ran()) === String(last), { during, after: ran() })
 }
@@ -47,11 +58,15 @@ const scripts = { beforeLaunchScriptPath: script, afterLaunchScriptPath: script 
 
 try {
   if (GAMES.some((id) => processes(id).length)) throw new Error('a game is already running')
-  if (wanted('direct')) await play(DIRECT, 'Mac game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })
-  if (wanted('bridge')) await play(BRIDGE, 'bridge game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })
-  if (wanted('bridge')) await play(BRIDGE, 'bridge game', { ...scripts, launcherArgs: ARG })
+  if (windows) {
+    if (wanted('direct')) for (const id of WINDOWS) await play(id, `${id} without Steam`, { ...scripts, launchWithoutSteam: true })
+    if (wanted('steam')) await play(WINDOWS[0], `${WINDOWS[0]} through Steam`, scripts)
+  }
+  if (onMac('direct')) await play(DIRECT, 'Mac game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })
+  if (onMac('bridge')) await play(BRIDGE, 'bridge game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })
+  if (onMac('bridge')) await play(BRIDGE, 'bridge game', { ...scripts, launcherArgs: ARG })
 
-  if (wanted('steam')) {
+  if (onMac('steam')) {
     await set(MAC, { ...NONE, launcherArgs: '-a "never closed' })
     markLog()
     await open(MAC)
@@ -68,7 +83,7 @@ try {
     })
   }
 
-  if (wanted('crash')) {
+  if (onMac('crash')) {
     rmSync(record, { force: true })
     await set(MAC, { ...NONE, ...scripts, launchWithoutSteam: true })
     await open(MAC)

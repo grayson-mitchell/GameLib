@@ -3,11 +3,9 @@
 // `pics=ok` only says that nothing was read. Usage: node startup.mjs [A1|A2 ...], within some minutes of the start
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
-import { sleep } from './drive.mjs'
+import { logFolder as logs, sleep, windows } from './drive.mjs'
 
-const win = process.platform === 'win32'
-const logs = win ? `${process.env.LOCALAPPDATA}/GameLib/logs` : `${homedir()}/Library/Logs/GameLib`
-const data = win ? `${process.env.APPDATA}/gamelib` : `${homedir()}/Library/Application Support/gamelib`
+const data = windows ? `${process.env.APPDATA}/gamelib` : `${homedir()}/Library/Application Support/gamelib`
 const wanted = (row) => process.argv.length < 3 || process.argv.includes(row)
 const results = []
 const check = (name, pass, seen) => (results.push(!!pass), console.log(JSON.stringify({ check: name, pass: !!pass, seen })))
