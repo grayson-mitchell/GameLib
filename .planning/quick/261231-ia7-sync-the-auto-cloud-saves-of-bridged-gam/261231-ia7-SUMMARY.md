@@ -9,12 +9,12 @@ provides:
 affects: [bridged launch and exit, the game page's Steam route row]
 requirements: [QUICK-261231-ia7]
 completed: 2026-12-31
-status: incomplete
+status: complete
 ---
 
 # Quick 261231-ia7: Sync the Auto-Cloud saves of bridged games Summary
 
-Worked inline from the todo, without a separate PLAN. Code: 6a3ffd3e8b, b0307cab34. **The live check is owed.**
+Worked inline from the todo, without a separate PLAN. Code: 6a3ffd3e8b, b0307cab34. Status and reuse of reads: 8a92d04951. **Live check passed on macOS, 2026-12-31.**
 
 ## How it works
 
@@ -44,13 +44,25 @@ The game page's line now shows only for a game with a rule that does not sync, o
 An independent review found eight defects, two of them serious (a reinstall's blank save replacing the cloud one, and "Use Steam
 Cloud saves" still sending this Mac's). All are fixed in b0307cab34.
 
+## Live check (macOS, 2026-12-31)
+
+- All Will Fall (2706020): the launch asked, "Use Steam Cloud saves" copied 1331 files into the game, and the user saw the cities.
+  Two new saves were copied out when the game ended, and Steam's log reads "Upload OK" for both and "Upload complete, result OK".
+  So the exit sync uploads NEW files, although it logs "No launch record found".
+- Low Magic Age (576770): the choice copied 242 files, and the next launch copied none and did not ask. The game itself shows a
+  blank window: the known Rosetta/Wine hang in `.planning/debug/low-magic-age-no-window.md`, which predates this work.
+- User feedback: the button said Launching for the whole wait (28 s to compare, then up to 59 s with the answer and the copy). It now
+  says "Syncing Saves" when a sync takes over half a second, before and after play, and the second comparison reads only what
+  changed. Most of the wait was the debug build: a release build reads the same 857 MB in 3.1 s, measured alone.
+
 ## Tests
 
-gamelib-steambridge and gamelib-steamlaunch 2470 passed, the shell's bridge tests 130 passed, clippy and fmt clean, the translation
+gamelib-steambridge and gamelib-steamlaunch 2473 passed, the shell's bridge tests 130 passed, clippy and fmt clean, the translation
 checks and related jest suites pass. No golden recording changed.
 
 ## Not verified
 
-- Nothing ran against Steam. The open question is whether the exit sync uploads a NEW file: its log says it looks for "new and
-  updated files", and also that without a launch record it skips "files added/removed while the game was running".
-- Offline, a real clash, and a second computer.
+- The "Syncing Saves" label has tests but was not seen in the app.
+- The uploaded saves were not opened on a second computer.
+- Offline, and a clash after both sides were played.
+- A game installed before this change syncs only after a library Refresh, which is when its save rules are read.

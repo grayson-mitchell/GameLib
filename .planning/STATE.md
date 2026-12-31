@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Quick task 261231-ia7: the Auto-Cloud saves of bridged games sync; live check owed
+Last activity: 2026-12-31 — Quick task 261231-ia7: the Auto-Cloud saves of bridged games sync; live check passed on macOS
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3019,7 +3019,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks passed on macOS | 2026-12-31 | ef69d11064 | — | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
 | 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart; live check owed | 2026-12-31 | 0f78241863 | live check owed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
 | 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
-| 261231-ia7 | Bridged games sync the save folders Steam syncs itself (Auto-Cloud), and ask when both copies changed | 2026-12-31 | b0307cab34 | Live check owed | [261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam](./quick/261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam/) |
+| 261231-ia7 | Bridged games sync the save folders Steam syncs itself (Auto-Cloud), and ask when both copies changed | 2026-12-31 | 8a92d04951 | Verified | [261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam](./quick/261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam/) |
 
 ## Deferred Items
 
