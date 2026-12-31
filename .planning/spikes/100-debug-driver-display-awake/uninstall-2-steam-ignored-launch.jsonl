@@ -1,0 +1,3 @@
+{"s":"41.6","check":"the run finished","pass":false,"seen":{"error":"Error: timed out after 40 s: 40700 running","button":"LAUNCHING","notices":"Machinarium\nMachinarium doesn't seem to have started. Check Steam for a message, then press Play again.","folder":true,"manifest":true}}
+{"s":"41.9","setting":"enableSteamNativeDelete","putBackTo":false}
+{"s":"41.9","verdict":"fail","checks":1}

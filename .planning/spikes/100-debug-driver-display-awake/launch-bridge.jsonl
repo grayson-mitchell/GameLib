@@ -1,0 +1,10 @@
+{"s":"15.2","started":"206040","ms":9358,"button":"PLAYING (STOP)","alive":2}
+{"s":"15.2","check":"F12 bridge game without Steam: the argument reached the game","pass":true,"seen":["drive_c/Program Files (x86)/Steam/steamapps/common/Avernum 5/Avernum 5.exe -gamelib-check ","C:\\Program Files (x86)\\Steam\\steamapps\\common\\Avernum 5\\Avernum 5.exe -gamelib-check "]}
+{"s":"15.2","check":"F10 bridge game without Steam: started without Steam","pass":true,"seen":[": launching appId 206040 without Steam (per-game setting)","thout Steam for appId 206040 carries warning steam-api",": launching appId 206040 in its bridge bottle without Steam","thout Steam started for appId 206040: kind bridge"]}
+{"s":"16.8","stopped":"206040","ms":602}
+{"s":"18.8","check":"F9 bridge game without Steam: each script ran once","pass":true,"seen":{"during":["before 206040"],"after":["before 206040","after 206040"]}}
+{"s":"32.3","started":"206040","ms":8295,"button":"PLAYING (STOP)","alive":2}
+{"s":"32.3","check":"F12 bridge game: the argument reached the game","pass":true,"seen":["drive_c/Program Files (x86)/Steam/steamapps/common/Avernum 5/Avernum 5.exe -gamelib-check ","C:\\Program Files (x86)\\Steam\\steamapps\\common\\Avernum 5\\Avernum 5.exe -gamelib-check "]}
+{"s":"34.1","stopped":"206040","ms":748}
+{"s":"36.1","check":"F9 bridge game: each script ran once","pass":true,"seen":{"during":["before 206040"],"after":["before 206040","after 206040"]}}
+{"s":"36.4","verdict":"pass","checks":5}

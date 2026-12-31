@@ -1,0 +1,3 @@
+{"s":"92.0","check":"the run finished","pass":false,"seen":{"error":"Error: timed out after 90 s: 40700 running","button":"LAUNCHING","notices":"","folder":true,"manifest":true}}
+{"s":"92.3","setting":"enableSteamNativeDelete","putBackTo":false}
+{"s":"92.3","verdict":"fail","checks":1}

@@ -31,7 +31,16 @@ by another session restarts the app in the middle. In the second, `node d6.mjs 4
 The block count comes from `pmset`: 0, 1, 1, 1, 0. Since run 2 each count also requires that exactly the expected games are alive.
 The script also installed Machinarium (13 s) and took it through its first Play, for which GameLib restarted Steam.
 
+## More checks, 2027-01-01
+
+`games.mjs` holds the shared steps. `node launch.mjs <folder> direct|bridge|steam|crash` runs F9, F10 and F12, each part under a minute;
+`node uninstall.mjs` runs E16. The results are in `.planning/LIVE-CHECKS.md`. Both `uninstall-*-steam-ignored-launch.jsonl` runs stopped before
+uninstalling anything: Steam was waiting for an answer about Machinarium's arguments and ignored its next starts.
+
 ## Learned
+
+- Steam's `console_log.txt` tells why a start did nothing: look for `waiting for user response`.
+- Start the script in a command of its own. A shell whose text holds a game's folder name counts as that game in `ps`.
 
 - An evaluation cannot wait for a promise. The client stores the result on `window` and asks again.
 - It keeps working while a game covers the window and the page reads as hidden.

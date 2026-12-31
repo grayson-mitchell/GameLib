@@ -19,8 +19,8 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| A1 | Start with Steam games installed | `pics=ok` in `gamelib.log` | open | open | open | auto | c3j |
-| A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | open | open | open | auto | c3i 2 |
+| A1 | Start with Steam games installed | `pics=ok` in `gamelib.log` | pass | open | open | auto | c3j |
+| A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | open | open | auto | c3i 2 |
 | A3 | Same start, then open a library | No console window appears | – | open | – | eyes | wfx |
 | A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | open | open | eyes | c3e 2 |
 | A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
@@ -121,10 +121,10 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F6 | A native game started by a script: once online, once offline | Starts both times | – | – | open | auto | vij 16 |
 | F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | open | open | auto | vij 9, 13 |
 | F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
-| F9 | A before and an after script | Each runs once | open: only the before script | open | open | auto | vij 12 |
-| F10 | A Mac game and a bridge game without Steam | Both start as before | open | – | – | auto | vij 14 |
+| F9 | A before and an after script | Each runs once | pass | open | open | auto | vij 12 |
+| F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
 | F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | open | open | click | vqa 1, 2, 3, 7 |
-| F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | open | – | – | auto | vqa 4, 5, 6 |
+| F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | open | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
 | F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | open | open | click | hqg 3 |
@@ -214,6 +214,15 @@ R1 and R2 keep their results in `99-UAT.md`.
 ## Results
 
 - D6, Mac, 2026-12-31: pass, by script, with LIMBO and Machinarium in both orders (spike 100, `run-2.jsonl` and `run-3.jsonl`).
+- 2027-01-01, Mac, by script (spike 100, `launch-*.jsonl`), on `b1a69b7815`, no change to the app since:
+  - A1, A2: pass. `apps=52 ... pics=ok`; both store logs of today with exit codes, yesterday's as `.old`, no name, id or tool output.
+  - F9: pass. Each script once for Machinarium without Steam, Avernum 5 with and without Steam, and LIMBO, which crashes without Steam. None
+    runs when the Steam app starts the game, by the operator's rule of 2026-12-27.
+  - F10: pass with Machinarium and Avernum 5. LIMBO needs Steam: it ended after 0.5 s and GameLib offered to play it with Steam.
+  - F12: empty arguments and the unclosed quote pass (macOS took the notification; GameLib writes no `notify():` line for it). The argument reached
+    Avernum 5 with and without Steam and Machinarium without Steam, read from the process list; no visible effect was looked for. Machinarium
+    then called Steam, which asked about it.
+  - E16: not run yet. Steam's open question blocked Machinarium.
 
 The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
 8i2 file. H5 is left to the tests, by the same record. Earlier results are in the source files.

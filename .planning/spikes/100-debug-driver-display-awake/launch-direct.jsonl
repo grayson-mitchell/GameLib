@@ -1,0 +1,6 @@
+{"s":"6.0","started":"40700","ms":614,"button":"PLAYING (STOP)","alive":1}
+{"s":"6.0","check":"F12 Mac game without Steam: the argument reached the game","pass":true,"seen":["eam/steamapps/common/Machinarium/Machinarium.app/Contents/MacOS/Machinarium -gamelib-check"]}
+{"s":"6.0","check":"F10 Mac game without Steam: started without Steam","pass":true,"seen":[": launching appId 40700 without Steam (per-game setting)","thout Steam for appId 40700 carries warning steam-api","thout Steam started for appId 40700: kind mac-native, binary ~/Library/Application Support/Steam/steamapps/common/Machinarium/Machinarium.app/Contents/MacOS/Machinarium"]}
+{"s":"7.1","stopped":"40700","ms":57}
+{"s":"9.1","check":"F9 Mac game without Steam: each script ran once","pass":true,"seen":{"during":["before 40700"],"after":["before 40700","after 40700"]}}
+{"s":"9.4","verdict":"pass","checks":3}

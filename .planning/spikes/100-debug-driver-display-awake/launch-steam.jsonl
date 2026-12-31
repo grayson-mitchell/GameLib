@@ -1,0 +1,6 @@
+{"s":"6.5","check":"F12 unclosed quote: told, not started, Play is back","pass":true,"seen":{"button":"PLAY NOW (WITH LOGS)","told":2,"log":["]:         SteamGame: appId 48000 not launched: its launch arguments do not split into words"]}}
+{"s":"14.0","started":"48000","ms":2265,"button":"PLAYING (STOP)","alive":1}
+{"s":"14.0","check":"F12 empty arguments: the plain link","pass":true,"seen":["]:         SteamGame: launching appId 48000 via steam://rungameid/48000"]}
+{"s":"15.6","stopped":"48000","ms":608}
+{"s":"17.6","check":"F9 Mac game through Steam, arguments cleared: no script runs","pass":true,"seen":{"during":[],"after":[]}}
+{"s":"18.0","verdict":"pass","checks":3}
