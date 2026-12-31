@@ -24,7 +24,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
@@ -39,11 +39,11 @@ use crate::session::registry::Generation;
 use crate::session::server_watch::off_runtime;
 use crate::verdict::read_bridge_verdict;
 use rules::{GameRoot, SaveFolder, SteamRoot};
-use sync::{plan, Backups, Base, Choice, Copied, Folder};
+use sync::{plan, Backups, Base, Choice, Copied, Folder, Owner};
 
 const REGISTRANT: &str = "steambridge-auto-cloud";
-/// How often a wait for the player's answer looks for a Stop or a quit.
-const ASK_POLL: Duration = Duration::from_millis(250);
+/// How often a wait looks for a Stop or a quit.
+const WATCH_POLL: Duration = Duration::from_millis(100);
 /// The first SteamID64 of an individual account: an id less this is the account number.
 const STEAM_ID64_BASE: u64 = 76_561_197_960_265_728;
 
@@ -56,7 +56,7 @@ pub trait ClashPrompt: Send + Sync + 'static {
 /// Where one game's sync reads and writes.
 struct Places {
     folders: Vec<Folder>,
-    steam_id: String,
+    owner: Owner,
     record: PathBuf,
     backups: Backups,
 }
@@ -105,6 +105,21 @@ fn filled(path: &str, steam_id: u64) -> Option<String> {
         .replace("{64BitSteamID}", &steam_id.to_string())
         .replace("{Steam3AccountID}", &account.to_string());
     (!path.contains(['{', '}'])).then_some(path)
+}
+
+/// What tells a folder from one made anew at the same path. `None` when it is not there.
+fn identity(folder: &Path) -> Option<String> {
+    let meta = std::fs::metadata(folder).ok()?;
+    let made = meta
+        .created()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |at| at.as_nanos());
+    #[cfg(unix)]
+    let number = std::os::unix::fs::MetadataExt::ino(&meta);
+    #[cfg(not(unix))]
+    let number = 0;
+    Some(format!("{number}-{made}"))
 }
 
 fn under(root: PathBuf, path: &str) -> PathBuf {
@@ -174,7 +189,10 @@ fn places(inner: &Inner, app_id: &str) -> Option<Places> {
     }
     Some(Places {
         folders,
-        steam_id: steam_id.to_string(),
+        owner: Owner {
+            steam_id: steam_id.to_string(),
+            install: format!("{} {}", identity(&bottle)?, identity(&install)?),
+        },
         record: app_folder
             .join("steam-bridge")
             .join("auto-cloud")
@@ -231,32 +249,27 @@ impl ProdSaveSync {
     }
 }
 
-enum Asked {
-    Answer(Option<Choice>),
-    Cancelled,
-}
+/// How long the copy after play may hold up the end of a session. The next launch makes up one that was cut short.
+const AFTER_LIMIT: Duration = Duration::from_secs(30);
 
-/// The player's answer. The dialog runs on a thread of its own that nothing waits for, so a Stop or a quit ends the
-/// wait at once; the late answer of a dialog left open is dropped.
-fn ask(inner: &Arc<Inner>, title: &str, cancelled: &dyn Fn() -> bool) -> Asked {
+/// `work` on a thread of its own, waited for until `cancelled`: an open dialog and a read that hangs (a file iCloud has
+/// to fetch) end no session late. `None`: cancelled, or `work` failed to run; what it answers later is dropped.
+fn watched<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<T> {
     let (tx, rx) = channel();
-    let (asker, title) = (inner.clone(), title.to_string());
-    let started = std::thread::Builder::new()
-        .name("steambridge-save-choice".to_string())
+    std::thread::Builder::new()
+        .name("steambridge-saves".to_string())
         .spawn(move || {
-            let _ = tx.send(asker.prompt.ask(&title));
-        });
-    if started.is_err() {
-        return Asked::Answer(None);
-    }
+            let _ = tx.send(work());
+        })
+        .ok()?;
     loop {
-        if cancelled() {
-            return Asked::Cancelled;
-        }
-        match rx.recv_timeout(ASK_POLL) {
-            Ok(answer) => return Asked::Answer(answer),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return Asked::Answer(None),
+        match rx.recv_timeout(WATCH_POLL) {
+            Ok(answer) => return Some(answer),
+            Err(RecvTimeoutError::Timeout) if !cancelled() => {}
+            Err(_) => return None,
         }
     }
 }
@@ -277,60 +290,89 @@ fn told(app_id: &str, when: &str, copied: Copied) {
     );
 }
 
+/// One comparison and, unless the player has to choose first, the copy. `None`: the player has to choose.
+fn sync_once(
+    inner: &Inner,
+    at: &Places,
+    choice: Option<Choice>,
+    to_game: bool,
+    cancelled: &dyn Fn() -> bool,
+) -> io::Result<Option<Copied>> {
+    let _working = lock(&inner.working);
+    let plan = plan(&at.folders, Base::read(&at.record), &at.owner, cancelled)?;
+    if plan.needs_choice && choice.is_none() {
+        return Ok(None);
+    }
+    plan.apply(choice, to_game, &at.backups, &at.record, cancelled)
+        .map(Some)
+}
+
 fn sync_before(inner: &Arc<Inner>, start: &SaveSyncStart) -> SaveSyncOutcome {
     let app_id = start.app_id.as_str();
-    let cancelled = || inner.shutdown.token().is_cancelled() || !(start.still_current)();
-    let Some(at) = places(inner, app_id) else {
+    let cancelled: Arc<dyn Fn() -> bool + Send + Sync> = {
+        let (inner, current) = (inner.clone(), start.still_current.clone());
+        Arc::new(move || inner.shutdown.token().is_cancelled() || !current())
+    };
+    let Some(at) = places(inner, app_id).map(Arc::new) else {
         return SaveSyncOutcome::Nothing;
     };
     let mut choice = None;
-    let done = loop {
-        let working = lock(&inner.working);
-        let plan = match plan(&at.folders, Base::read(&at.record), &at.steam_id) {
-            Ok(plan) => plan,
-            Err(e) => break Err(e),
+    loop {
+        let synced = {
+            let (inner, at, stop) = (inner.clone(), at.clone(), cancelled.clone());
+            watched(
+                move || sync_once(&inner, &at, choice, true, &*stop),
+                &*cancelled,
+            )
         };
-        if !plan.needs_choice || choice.is_some() {
-            break plan.apply(choice, true, &at.backups, &at.record, &cancelled);
+        match synced {
+            Some(Ok(Some(copied))) => {
+                told(app_id, "before", copied);
+                lock(&inner.live).insert(app_id.to_string(), start.generation);
+                return SaveSyncOutcome::Synced;
+            }
+            Some(Ok(None)) => {}
+            Some(Err(e)) if !cancelled() => {
+                failed(app_id, "before", &e);
+                return SaveSyncOutcome::Failed;
+            }
+            Some(Err(_)) | None => return SaveSyncOutcome::Declined,
         }
-        drop(working);
         log::info!(
             "auto-cloud: appId {app_id}: both copies of the saves changed, asking the player"
         );
-        match ask(inner, &start.title, &cancelled) {
-            // The saves are compared again: either copy can change while the question is open.
-            Asked::Answer(Some(answer)) => choice = Some(answer),
-            Asked::Answer(None) => {
-                log::info!("auto-cloud: appId {app_id}: playing without syncing the saves");
-                return SaveSyncOutcome::Declined;
-            }
-            Asked::Cancelled => return SaveSyncOutcome::Declined,
-        }
-    };
-    match done {
-        Ok(copied) => {
-            told(app_id, "before", copied);
-            lock(&inner.live).insert(app_id.to_string(), start.generation);
-            SaveSyncOutcome::Synced
-        }
-        Err(e) => {
-            failed(app_id, "before", &e);
-            SaveSyncOutcome::Failed
+        let (asker, title) = (inner.clone(), start.title.clone());
+        // The saves are compared again after the answer: either copy can change while the question is open.
+        choice = watched(move || asker.prompt.ask(&title), &*cancelled).flatten();
+        if choice.is_none() {
+            log::info!("auto-cloud: appId {app_id}: playing without syncing the saves");
+            return SaveSyncOutcome::Declined;
         }
     }
 }
 
-fn sync_after(inner: &Inner, app_id: &str) {
+fn sync_after(inner: &Arc<Inner>, app_id: &str) {
     let Some(at) = places(inner, app_id) else {
         return;
     };
-    let cancelled = || inner.shutdown.token().is_cancelled();
-    let _working = lock(&inner.working);
-    let done = plan(&at.folders, Base::read(&at.record), &at.steam_id)
-        .and_then(|plan| plan.apply(None, false, &at.backups, &at.record, &cancelled));
-    match done {
-        Ok(copied) => told(app_id, "after", copied),
-        Err(e) => failed(app_id, "after", &e),
+    let began = Instant::now();
+    let cancelled: Arc<dyn Fn() -> bool + Send + Sync> = {
+        let inner = inner.clone();
+        Arc::new(move || inner.shutdown.token().is_cancelled() || began.elapsed() > AFTER_LIMIT)
+    };
+    let (worker, stop) = (inner.clone(), cancelled.clone());
+    let synced = watched(
+        move || sync_once(&worker, &at, None, false, &*stop),
+        &*cancelled,
+    );
+    match synced {
+        Some(Ok(Some(copied))) => told(app_id, "after", copied),
+        // Steam's copy or the account changed during play: the next launch asks.
+        Some(Ok(None)) => {
+            log::info!("auto-cloud: appId {app_id}: both copies of the saves changed during play");
+        }
+        Some(Err(e)) => failed(app_id, "after", &e),
+        None => log::warn!("auto-cloud: appId {app_id}: the copy after play was cut short"),
     }
 }
 

@@ -49,13 +49,25 @@ pub struct Synced {
     game: Seen,
 }
 
+/// Whose saves a record is about. A reinstalled game starts with blank saves, and another account has its own: neither
+/// may pass for a change to the saves of the record.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Owner {
+    pub steam_id: String,
+    /// The bottle and the install folder, as the file system knows them.
+    pub install: String,
+}
+
 /// The record of a game's last sync.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Base {
-    /// The Steam account the saves were synced for.
-    pub steam_id: String,
+    /// The Steam account and the install the saves were synced for.
+    pub owner: Owner,
     pub files: BTreeMap<String, Synced>,
+    /// Files on one side only that the player's choice left there, by their content then. They stay until they change.
+    pub left: BTreeMap<String, String>,
 }
 
 impl Base {
@@ -149,11 +161,23 @@ fn seen(meta: &fs::Metadata) -> io::Result<Seen> {
     })
 }
 
-fn sha256(path: &Path) -> io::Result<String> {
+/// Whether to give up: a Stop, a quit or a time limit.
+pub type Cancelled<'a> = &'a dyn Fn() -> bool;
+
+fn go_on(cancelled: Cancelled) -> io::Result<()> {
+    if cancelled() {
+        Err(io::ErrorKind::Interrupted.into())
+    } else {
+        Ok(())
+    }
+}
+
+fn sha256(path: &Path, cancelled: Cancelled) -> io::Result<String> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 256 * 1024];
     loop {
+        go_on(cancelled)?;
         let read = file.read(&mut buffer)?;
         if read == 0 {
             break;
@@ -169,7 +193,11 @@ fn sha256(path: &Path) -> io::Result<String> {
 
 /// `path`'s file, `None` when it is missing or not a plain file (a link is never followed). Content already known
 /// for the same size and time is not read again.
-fn look(path: &Path, known: Option<(&Seen, &str)>) -> io::Result<Option<(Seen, String)>> {
+fn look(
+    path: &Path,
+    known: Option<(&Seen, &str)>,
+    cancelled: Cancelled,
+) -> io::Result<Option<(Seen, String)>> {
     let meta = match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() => meta,
         Ok(_) => return Ok(None),
@@ -179,7 +207,7 @@ fn look(path: &Path, known: Option<(&Seen, &str)>) -> io::Result<Option<(Seen, S
     let seen = seen(&meta)?;
     let sha = match known {
         Some((at, sha)) if *at == seen => sha.to_string(),
-        _ => sha256(path)?,
+        _ => sha256(path, cancelled)?,
     };
     Ok(Some((seen, sha)))
 }
@@ -200,8 +228,14 @@ fn fits(rule: &SaveFolder, name: &str) -> bool {
         && matches_pattern(&rule.pattern, &format!("{stem}.{own}"))
 }
 
-/// The files of `root` a rule names, as paths relative to it.
-fn walk(rule: &SaveFolder, root: &Path, limits: &mut (usize, u64)) -> io::Result<Vec<String>> {
+/// The files of `root` a rule names, as paths relative to it. A temporary file an earlier copy left behind (GameLib was
+/// killed) is removed, so Steam does not upload it.
+fn walk(
+    rule: &SaveFolder,
+    root: &Path,
+    limits: &mut (usize, u64),
+    cancelled: Cancelled,
+) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     let mut open = vec![(root.to_path_buf(), String::new(), 0)];
     while let Some((dir, prefix, depth)) = open.pop() {
@@ -211,6 +245,7 @@ fn walk(rule: &SaveFolder, root: &Path, limits: &mut (usize, u64)) -> io::Result
             Err(e) => return Err(e),
         };
         for entry in entries {
+            go_on(cancelled)?;
             let entry = entry?;
             let Ok(name) = entry.file_name().into_string() else {
                 return Err(io::Error::other("a file name is not text"));
@@ -221,6 +256,8 @@ fn walk(rule: &SaveFolder, root: &Path, limits: &mut (usize, u64)) -> io::Result
                     return Err(io::Error::other("the folder is too deep"));
                 }
                 open.push((entry.path(), format!("{prefix}{name}/"), depth + 1));
+            } else if meta.is_file() && name.starts_with(TEMP_PREFIX) {
+                let _ = fs::remove_file(entry.path());
             } else if meta.is_file() && fits(rule, &name) {
                 limits.0 += 1;
                 limits.1 += meta.len();
@@ -234,15 +271,25 @@ fn walk(rule: &SaveFolder, root: &Path, limits: &mut (usize, u64)) -> io::Result
     Ok(names)
 }
 
-/// Compares both copies. `steam_id` is the signed-in account; saves last synced for another one are never taken for
-/// this one's without asking.
-pub fn plan(folders: &[Folder], base: Base, steam_id: &str) -> io::Result<Plan> {
+/// Compares both copies. `owner` is the signed-in account and the present install; a record of another one is not used,
+/// and its saves are never sent on without asking.
+pub fn plan(
+    folders: &[Folder],
+    base: Base,
+    owner: &Owner,
+    cancelled: Cancelled,
+) -> io::Result<Plan> {
     // The Mac's file system ignores case, so a name is known by its lower-case form.
     let mut pairs: HashMap<String, (PathBuf, PathBuf)> = HashMap::new();
     let (mut steam_limits, mut game_limits) = ((0, 0), (0, 0));
     for folder in folders {
-        let mut names = walk(&folder.rule, &folder.steam, &mut steam_limits)?;
-        names.extend(walk(&folder.rule, &folder.game, &mut game_limits)?);
+        let mut names = walk(&folder.rule, &folder.steam, &mut steam_limits, cancelled)?;
+        names.extend(walk(
+            &folder.rule,
+            &folder.game,
+            &mut game_limits,
+            cancelled,
+        )?);
         for name in names {
             let key = format!(
                 "{:?}/{}/{name}",
@@ -255,12 +302,20 @@ pub fn plan(folders: &[Folder], base: Base, steam_id: &str) -> io::Result<Plan> 
         }
     }
 
-    let other_account = !base.files.is_empty() && base.steam_id != steam_id;
+    let other_account = !base.owner.steam_id.is_empty() && base.owner.steam_id != owner.steam_id;
     let mut entries = BTreeMap::new();
     for (key, (steam, game)) in pairs {
         let known = base.files.get(&key);
-        let steam_found = look(&steam, known.map(|k| (&k.steam, k.sha256.as_str())))?;
-        let game_found = look(&game, known.map(|k| (&k.game, k.sha256.as_str())))?;
+        let steam_found = look(
+            &steam,
+            known.map(|k| (&k.steam, k.sha256.as_str())),
+            cancelled,
+        )?;
+        let game_found = look(
+            &game,
+            known.map(|k| (&k.game, k.sha256.as_str())),
+            cancelled,
+        )?;
         entries.insert(
             key,
             Entry {
@@ -280,15 +335,20 @@ pub fn plan(folders: &[Folder], base: Base, steam_id: &str) -> io::Result<Plan> 
     // An empty side is a new install or a lost folder, not a player who removed every save.
     let any_steam = entries.values().any(|e| e.steam.found.is_some());
     let any_game = entries.values().any(|e| e.game.found.is_some());
-    let first = base.files.is_empty() || other_account || !any_steam || !any_game;
+    let known = !base.files.is_empty() || !base.left.is_empty();
+    let first = !known || base.owner != *owner || !any_steam || !any_game;
     let base = Base {
-        steam_id: steam_id.to_string(),
-        files: if first { BTreeMap::new() } else { base.files },
+        owner: owner.clone(),
+        ..if first { Base::default() } else { base }
     };
     let mut clash = false;
     let mut only_game = false;
     for (key, entry) in &mut entries {
-        let known = base.files.get(key).map(|k| k.sha256.as_str());
+        let known = base
+            .files
+            .get(key)
+            .map(|k| k.sha256.as_str())
+            .or_else(|| base.left.get(key).map(String::as_str));
         entry.step = step(entry.steam.sha(), entry.game.sha(), known);
         clash |= entry.step == Step::Clash;
         only_game |= entry.step == Step::ToSteam;
@@ -303,7 +363,7 @@ pub fn plan(folders: &[Folder], base: Base, steam_id: &str) -> io::Result<Plan> 
 }
 
 /// Copies `from` beside `to`, with its time, and answers the temporary file. Fails when the source changed meanwhile.
-fn stage(from: &Side, to: &Path, index: usize) -> io::Result<PathBuf> {
+fn stage(from: &Side, to: &Path, index: usize, cancelled: Cancelled) -> io::Result<PathBuf> {
     let (at, sha) = from.found.as_ref().ok_or(io::ErrorKind::NotFound)?;
     let parent = to.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(parent)?;
@@ -315,7 +375,7 @@ fn stage(from: &Side, to: &Path, index: usize) -> io::Result<PathBuf> {
             .write(true)
             .open(&temp)?
             .set_times(FileTimes::new().set_modified(modified))?;
-        if sha256(&temp)? != *sha || seen(&fs::metadata(&from.path)?)? != *at {
+        if sha256(&temp, cancelled)? != *sha || seen(&fs::metadata(&from.path)?)? != *at {
             return Err(io::Error::other("a save changed while it was copied"));
         }
         Ok(())
@@ -370,8 +430,28 @@ pub struct Copied {
 }
 
 impl Plan {
-    /// Copies what changed and writes the record at `record`. A clash follows `choice` and is left alone without one.
-    /// `to_game` false is the sync after play: only the game's changes go out.
+    /// Makes `choice` win everywhere: over a clash, and over a change only the other copy has.
+    fn follow(&mut self, choice: Choice) {
+        for (key, entry) in &mut self.entries {
+            let (chosen, other, wins) = match choice {
+                Choice::Steam => (&entry.steam, &entry.game, Step::ToGame),
+                Choice::Game => (&entry.game, &entry.steam, Step::ToSteam),
+            };
+            if matches!(entry.step, Step::Same | Step::Leave) || entry.step == wins {
+                continue;
+            }
+            if chosen.found.is_some() {
+                entry.step = wins;
+            } else if let Some((_, sha)) = &other.found {
+                self.base.left.insert(key.clone(), sha.clone());
+                entry.step = Step::Leave;
+            }
+        }
+    }
+
+    /// Copies what changed and writes the record at `record`. With a `choice` the chosen copy wins for every file that
+    /// differs, and a file only the other copy has stays where it is: nothing of that copy goes across. Without one a
+    /// clash is left alone. `to_game` false is the sync after play: only the game's changes go out.
     ///
     /// Every copy is staged first, so a failure while copying changes nothing. `cancelled` is asked between files,
     /// before the first is replaced.
@@ -381,26 +461,31 @@ impl Plan {
         to_game: bool,
         backups: &Backups,
         record: &Path,
-        cancelled: &dyn Fn() -> bool,
+        cancelled: Cancelled,
     ) -> io::Result<Copied> {
+        if let Some(choice) = choice {
+            self.follow(choice);
+        }
         let backup = backups.folder(choice.is_some());
         let mut staged: Vec<(String, bool, PathBuf)> = Vec::new();
         let result = (|| {
             for (index, (key, entry)) in self.entries.iter().enumerate() {
-                let into_game = match (entry.step, choice) {
-                    (Step::ToGame, _) | (Step::Clash, Some(Choice::Steam)) if to_game => true,
-                    (Step::ToSteam, _) | (Step::Clash, Some(Choice::Game)) => false,
+                let into_game = match entry.step {
+                    Step::ToGame if to_game => true,
+                    Step::ToSteam => false,
                     _ => continue,
                 };
-                if cancelled() {
-                    return Err(io::ErrorKind::Interrupted.into());
-                }
+                go_on(cancelled)?;
                 let (from, to) = if into_game {
                     (&entry.steam, &entry.game)
                 } else {
                     (&entry.game, &entry.steam)
                 };
-                staged.push((key.clone(), into_game, stage(from, &to.path, index)?));
+                staged.push((
+                    key.clone(),
+                    into_game,
+                    stage(from, &to.path, index, cancelled)?,
+                ));
                 if to.found.is_some() {
                     let side = if into_game { "game" } else { "steam" };
                     let kept = backup.join(side).join(key);
@@ -408,7 +493,24 @@ impl Plan {
                     fs::copy(&to.path, kept)?;
                 }
             }
-            Ok(())
+            // A game or Steam that wrote meanwhile keeps what it wrote.
+            for (key, into_game, _) in &staged {
+                let entry = &self.entries[key];
+                let to = if *into_game {
+                    &entry.game
+                } else {
+                    &entry.steam
+                };
+                let now = match fs::symlink_metadata(&to.path) {
+                    Ok(meta) => Some(seen(&meta)?),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+                    Err(e) => return Err(e),
+                };
+                if now.as_ref() != to.found.as_ref().map(|(at, _)| at) {
+                    return Err(io::Error::other("a save changed before it was replaced"));
+                }
+            }
+            go_on(cancelled)
         })();
         if let Err(e) = result {
             for (_, _, temp) in &staged {
@@ -451,6 +553,7 @@ impl Plan {
             if let (Step::Same, Some((steam, sha)), Some((game, _))) =
                 (entry.step, &entry.steam.found, &entry.game.found)
             {
+                self.base.left.remove(key);
                 self.base.files.insert(
                     key.clone(),
                     Synced {

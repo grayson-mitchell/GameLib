@@ -59,7 +59,7 @@ impl Rig {
         let root = home.path();
         let bottle = bottle_dir(root, "GameLibSteamBridge-400");
         let steamapps = bottle.join("drive_c/Program Files (x86)/Steam/steamapps");
-        fs::create_dir_all(&steamapps).unwrap();
+        fs::create_dir_all(steamapps.join("common/Portal")).unwrap();
         fs::write(bottle.join("cxbottle.conf"), "").unwrap();
         fs::write(steamapps.join("appmanifest_400.acf"), "").unwrap();
         fs::create_dir_all(bottle.join("drive_c/users/crossover")).unwrap();
@@ -235,11 +235,24 @@ fn a_stop_ends_the_wait_for_an_answer() {
     let rig = Rig::new(folder("com.game", "S/G"), None, true);
     fs::write(rig.steam("a.sav"), "cloud").unwrap();
     fs::write(rig.game("a.sav"), "game").unwrap();
-    rig.current.store(false, Ordering::SeqCst);
+    let (asked, current) = (rig.asked.clone(), rig.current.clone());
+    let stop = std::thread::spawn(move || {
+        while asked.load(Ordering::SeqCst) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        current.store(false, Ordering::SeqCst);
+    });
     assert_eq!(
         rig.before(rig.session(), true, false),
         SaveSyncOutcome::Declined
     );
+    stop.join().unwrap();
+    // A Stop before the question ends it as well.
+    assert_eq!(
+        rig.before(rig.session(), true, false),
+        SaveSyncOutcome::Declined
+    );
+    assert_eq!(rig.asked.load(Ordering::SeqCst), 1);
     assert_eq!(text(rig.game("a.sav")).as_deref(), Some("game"));
 }
 

@@ -68,17 +68,21 @@ impl Rig {
         found
     }
 
-    fn plan_for(&self, account: &str) -> io::Result<Plan> {
+    fn plan_for(&self, account: &str, install: &str) -> io::Result<Plan> {
         let folder = Folder {
             rule: self.rule.clone(),
             steam: self.side("steam"),
             game: self.side("game"),
         };
-        plan(&[folder], Base::read(&self.record()), account)
+        let owner = Owner {
+            steam_id: account.into(),
+            install: install.into(),
+        };
+        plan(&[folder], Base::read(&self.record()), &owner, &|| false)
     }
 
     fn plan(&self) -> Plan {
-        self.plan_for("1").unwrap()
+        self.plan_for("1", "i").unwrap()
     }
 
     fn apply(&self, choice: Option<Choice>, to_game: bool) -> Copied {
@@ -198,6 +202,16 @@ fn a_first_sync_with_saves_on_both_sides_asks_unless_they_are_the_same() {
     // No name in both, and still two sets of saves.
     rig.put("game", "b.sav", "other");
     assert!(rig.plan().needs_choice);
+    // Saves of a slot the player's choice did not cover stay where they are.
+    rig.put("steam", "c.sav", "cloud only");
+    rig.apply(Some(Choice::Steam), true);
+    assert_eq!(rig.get("game", "c.sav").as_deref(), Some("cloud only"));
+    assert_eq!(rig.get("steam", "b.sav"), None, "not sent to the cloud");
+    assert_eq!(rig.get("game", "b.sav").as_deref(), Some("other"));
+    assert!(!rig.plan().needs_choice);
+    assert_eq!(rig.apply(None, false), copied(0, 0), "nor after play");
+    rig.put("game", "b.sav", "played on");
+    assert_eq!(rig.apply(None, false), copied(0, 1), "until it is played");
     // Nothing in the cloud yet: this Mac's saves go out, as Steam itself would send them.
     let rig = Rig::new();
     rig.put("game", "b.sav", "other");
@@ -235,9 +249,9 @@ fn another_account_never_gets_these_saves_without_a_question() {
     let rig = Rig::synced();
     rig.put("game", "b.sav", "played");
     assert!(!rig.plan().needs_choice);
-    assert!(rig.plan_for("2").unwrap().needs_choice);
+    assert!(rig.plan_for("2", "i").unwrap().needs_choice);
     rig.remove("steam", "a.sav");
-    assert!(rig.plan_for("2").unwrap().needs_choice);
+    assert!(rig.plan_for("2", "i").unwrap().needs_choice);
 }
 
 #[test]
@@ -278,7 +292,7 @@ fn links_are_not_followed_and_a_rule_that_names_too_much_is_refused() {
     }
     assert_eq!(rig.apply(None, true), copied(1, 0));
     let mut full = (MAX_FILES, 0);
-    assert!(walk(&rig.rule, &rig.side("steam"), &mut full).is_err());
+    assert!(walk(&rig.rule, &rig.side("steam"), &mut full, &|| false).is_err());
 }
 
 #[test]
@@ -295,4 +309,63 @@ fn old_backups_go_and_the_ones_from_a_choice_stay() {
     assert!(!root.join("0000000000001").exists());
     assert!(root.join("0000000000002").exists());
     assert!(root.join("0000000000000-choice").exists());
+}
+
+/// The choice is one copy, not a mix: a change only the other copy has does not go across.
+#[test]
+fn a_choice_wins_for_every_file_that_differs() {
+    for (choice, winner) in [(Choice::Steam, "steam"), (Choice::Game, "game")] {
+        let rig = Rig::synced();
+        rig.put("steam", "b.sav", "both");
+        rig.put("steam", "c.sav", "both");
+        rig.apply(None, true);
+        rig.put("steam", "a.sav", "steam");
+        rig.put("game", "a.sav", "game");
+        rig.put("steam", "b.sav", "steam");
+        rig.put("game", "c.sav", "game");
+        rig.put("steam", "s.sav", "steam");
+        rig.put("game", "g.sav", "game");
+        assert!(rig.plan().needs_choice);
+        rig.apply(Some(choice), true);
+        assert_eq!(rig.get("steam", "a.sav"), rig.get("game", "a.sav"));
+        assert_eq!(rig.get("game", "a.sav").as_deref(), Some(winner));
+        assert_eq!(rig.get("steam", "b.sav"), rig.get("game", "b.sav"));
+        assert_eq!(rig.get("steam", "c.sav"), rig.get("game", "c.sav"));
+        let steam_wins = choice == Choice::Steam;
+        assert_eq!(rig.get("game", "s.sav").is_some(), steam_wins);
+        assert_eq!(rig.get("steam", "g.sav").is_some(), !steam_wins);
+        assert_eq!(rig.apply(None, true), copied(0, 0), "it holds");
+    }
+}
+
+/// A reinstalled game writes a blank save before its first sync: that is not progress on the old one.
+#[test]
+fn a_reinstalled_games_blank_save_does_not_replace_the_cloud_one() {
+    let rig = Rig::synced();
+    rig.put("game", "a.sav", "blank");
+    assert!(!rig.plan().needs_choice, "the same install: played");
+    assert!(rig.plan_for("1", "another install").unwrap().needs_choice);
+}
+
+#[test]
+fn a_save_written_after_the_comparison_is_not_replaced() {
+    let rig = Rig::synced();
+    rig.put("steam", "a.sav", "newer");
+    let plan = rig.plan();
+    rig.put("game", "a.sav", "written meanwhile");
+    assert!(plan
+        .apply(None, true, &rig.backups(), &rig.record(), &|| false)
+        .is_err());
+    assert_eq!(
+        rig.get("game", "a.sav").as_deref(),
+        Some("written meanwhile")
+    );
+}
+
+#[test]
+fn a_temporary_file_left_behind_is_removed() {
+    let rig = Rig::synced();
+    rig.put("steam", &format!("{TEMP_PREFIX}1-2"), "half");
+    rig.apply(None, true);
+    assert_eq!(rig.get("steam", &format!("{TEMP_PREFIX}1-2")), None);
 }

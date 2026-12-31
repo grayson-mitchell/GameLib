@@ -84,7 +84,7 @@ use super::effects::{
     arm_deadline, end_unmonitored, on_launch_rejected, on_wine_exit, send_spawned,
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
-use super::monitor::{start_monitor, MonitorSpec};
+use super::monitor::{derive_prefixes, matched_processes, start_monitor, MonitorSpec};
 use super::ports::{
     CrashSink, EnsureAnswer, PidSink, SaveSyncOutcome, SaveSyncStart, WineExit, WineLaunchSpec,
     WineSpawnClass,
@@ -532,7 +532,11 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
     };
     // 3b. The saves Steam syncs by folder reach the bottle before the game starts. The helper is up, so a launch that
     //     ends here is handled with the ones below.
+    let helper_cloud = cloud;
     let cloud = if ctx.registry.is_current(app_id, generation) {
+        // The record forgets a game whose monitor gave up or whose Stop was refused, so the processes are asked too.
+        let game_running =
+            game_running || (cloud.is_ready() && game_process_open(ctx, input, &bottle_name).await);
         let (registry, id) = (ctx.registry.clone(), input.app_id.clone());
         let saves = ctx
             .saves
@@ -588,7 +592,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             error.as_str()
         );
         // No game will use the helper, so with cloud on it must not be there for a later launch to reuse.
-        if cloud.is_ready() && ctx.registry.is_current(app_id, generation) {
+        if helper_cloud.is_ready() && ctx.registry.is_current(app_id, generation) {
             ctx.helper.stop(app_id).await;
         }
         ctx.library.mark_failed(app_id).await;
@@ -601,6 +605,21 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         helper: Some(status.as_str()),
         cloud,
     })
+}
+
+/// `true` when a process of the game is open, or when that cannot be told: its saves are then not touched.
+async fn game_process_open(ctx: &SessionCtx, input: &LaunchInput, bottle: &str) -> bool {
+    let Some(root) = input.install_root.as_deref().filter(|r| !r.is_empty()) else {
+        return true;
+    };
+    let Some(prefixes) = derive_prefixes(&bottle_dir(&ctx.user_home, bottle), Path::new(root))
+    else {
+        return true;
+    };
+    match ctx.lister.list().await {
+        Ok(listing) => !matched_processes(&listing, &prefixes).is_empty(),
+        Err(_) => true,
+    }
 }
 
 /// `true` only while a process the last launch's monitor matched as the game is alive under the start stamp it was

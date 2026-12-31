@@ -467,7 +467,14 @@ pub fn on_game_stopped<'a>(
         let reactions = ctx.reactions.get(app_id, generation);
 
         // 2. The saves and the helper, then 3. the engine selection, then 4. the running-games ledger.
-        end_helper(ctx, app_id, generation).await;
+        //    A monitor that can no longer list processes does not know the game is over: its saves are not final, and the
+        //    next launch makes the copy up.
+        if reason == StopReason::PsUnavailable {
+            ctx.helper.stop(app_id).await;
+        } else if !end_helper(ctx, app_id, generation).await {
+            ctx.reactions.remove(app_id, generation);
+            return;
+        }
         if quitting(ctx) {
             return;
         }
@@ -631,13 +638,19 @@ pub async fn on_launch_rejected(
 }
 
 /// Ends the helper of a session whose game is over. The game's saves go to Steam's folder first: Steam uploads when the
-/// helper ends. A Play made while they were copied has already replaced the helper, and keeps its own.
-pub(super) async fn end_helper(ctx: &SessionCtx, app_id: &str, generation: Generation) {
+/// helper ends. `false` when a Play made while they were copied now holds the appId: its helper, engine selection,
+/// ledger mark and flag are its own, so the caller must leave everything keyed by appId alone.
+pub(super) async fn end_helper(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
     let copied = ctx.saves.after_game(app_id, generation).await;
-    if quitting(ctx) || (copied && ctx.registry.generation_of(app_id).is_some()) {
-        return;
+    if quitting(ctx) {
+        return true;
+    }
+    if copied && ctx.registry.generation_of(app_id).is_some() {
+        log::info!("Steam {app_id}: a newer launch began while the saves were copied; leaving the rest to it");
+        return false;
     }
     ctx.helper.stop(app_id).await;
+    true
 }
 
 /// A session with no monitor whose launch failed (the wine child could not be started, or exited with a failure): nothing
@@ -659,8 +672,7 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
     if quitting(ctx) {
         return;
     }
-    end_helper(ctx, app_id, generation).await;
-    if quitting(ctx) {
+    if !end_helper(ctx, app_id, generation).await || quitting(ctx) {
         return;
     }
     if ended.launch_held {
@@ -1394,6 +1406,17 @@ mod tests {
                 calls.contains(&"helper-stop 206060".to_string()),
                 !replayed,
                 "{calls:?}"
+            );
+            if replayed {
+                assert_eq!(calls.len(), 1, "the rest is the new launch's: {calls:?}");
+            }
+            let generation = begin(&ctx, BottleFacts::default());
+            let before = probe.calls().len();
+            on_game_stopped(&ctx, "206060", generation, StopReason::PsUnavailable).await;
+            assert_eq!(
+                probe.calls()[before],
+                "helper-stop 206060",
+                "the game may still run"
             );
         }
     }

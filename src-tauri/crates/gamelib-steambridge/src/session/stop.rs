@@ -154,8 +154,8 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
             // A refused stop leaves the game running, so its saves are not final.
             if matches!(answer, StopAnswer::Refused(_)) {
                 ctx.helper.stop(app_id).await;
-            } else {
-                end_helper(ctx, app_id, ended.generation).await;
+            } else if !end_helper(ctx, app_id, ended.generation).await {
+                return StopOutcome { stopped: true };
             }
             // The engine session ends where the game ends (quick 261211-9uv, ported): a Stop cancels the monitor, whose
             // stop reaction never runs on a cancel, so the selection clear and the ledger stop are this arm's. A refused
