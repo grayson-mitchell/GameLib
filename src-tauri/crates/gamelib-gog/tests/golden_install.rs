@@ -103,6 +103,10 @@ const DELTAS: &[(&str, &[&str])] = &[
         "gog-update-keeps-the-installed-branch",
         &["update--darwin--installed-dlcs-kept"],
     ),
+    (
+        "gog-update-to-a-named-build-records-its-etag",
+        &["update--darwin--overwrites"],
+    ),
     ("gog-update-clears-the-resume-baseline", &[]),
     (
         "gog-resume-baseline-outlives-the-process",
@@ -175,6 +179,18 @@ fn expected_case(name: &str, golden: &Value) -> Value {
         words.push(json!("beta"));
         case["installed"]["after"][0]["branch"] = json!("beta");
         case["bus"][0]["args"][0]["install"]["branch"] = json!("beta");
+    }
+    // `gog-update-to-a-named-build-records-its-etag`: the CDN is not asked for the newest build's manifest.
+    if named("gog-update-to-a-named-build-records-its-etag") {
+        case["http"] = json!([]);
+        case["logs"]
+            .as_array_mut()
+            .expect("the recorded lines")
+            .retain(|line| {
+                !line["text"]
+                    .as_str()
+                    .is_some_and(|text| text.starts_with(CDN_FAILURE_LINE))
+            });
     }
     case
 }
