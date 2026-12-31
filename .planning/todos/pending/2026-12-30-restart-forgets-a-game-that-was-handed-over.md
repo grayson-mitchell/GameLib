@@ -39,9 +39,11 @@ left.
 
 1. PASSED 2026-12-31: Stellaris with "Launch without Steam" on, launcher left open. After a force quit and a new start:
    Playing. Launcher closed: Play.
-2. Stellaris with "Launch without Steam" on, only the launcher open: Stop closes the launcher, both without a restart and
-   after one. (Failed 2026-12-31, fixed in quick 261231-j1q.)
-3. A Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
-4. Stellaris through Steam with only its launcher open: Playing after the restart, and Stop closes the launcher.
+2. PASSED 2026-12-31: Stellaris with "Launch without Steam" on, only the launcher open: Stop closes the launcher, both without a restart and
+   after one. (Failed first, fixed in quick 261231-j1q.)
+3. PASSED 2026-12-31 (Avadon 2): a Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
+4. Stellaris, "Launch without Steam" off, Play pressed in GameLib, only its launcher open: Playing after the restart, and
+   Stop closes the launcher. (Tried 2026-12-31 with a start from the Steam app itself, which GameLib on a Mac never sees.)
 5. An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
 6. Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
+7. Avadon 2 with "Launch without Steam" on: answer No to the message: the page shows Play (quick 261231-jk8).

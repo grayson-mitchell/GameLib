@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-31T00:47:11.208Z"
+last_updated: "2026-12-31T01:08:50.743Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 021b1a38169a4ab5722e9085606f2cde06b749fe
+state_head: 36f3963372464595a633dda99812eee861a8835e
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-j1q: Stop closes the Paradox Launcher that a game opened
+Last activity: 2026-12-31 — Completed quick task 261231-jk8: Playing ends when GameLib offers to play a game with Steam
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3020,6 +3020,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart; live check owed | 2026-12-31 | 0f78241863 | live check owed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
 | 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
 | 261231-j1q | Stop closes the Paradox Launcher that a game opened; live check owed | 2026-12-31 | 021b1a3816 | live check owed | [261231-j1q-stop-closes-the-paradox-launcher-a-game-](./quick/261231-j1q-stop-closes-the-paradox-launcher-a-game-/) |
+| 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it; live check owed | 2026-12-31 | 36f3963372 | live check owed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
 
 ## Deferred Items
 
