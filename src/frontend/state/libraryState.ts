@@ -392,6 +392,11 @@ const useLibraryStateRaw = create<LibraryState>()(
           (game) => game.appName !== appName
         )
 
+        // The setup of a game (`redist`) runs at the end of its update, so the `done` after it ends the update too. A setup
+        // that belongs to a launch does not.
+        const isUpdate =
+          currentApp.status === 'updating' || !!currentApp.endsUpdate
+
         // in these cases we just add the new status
         // A game that ends into its save upload goes playing -> syncing-saves -> done. The funnel no longer sends a
         // done between the first two (quick 261128-dtb), so syncing-saves has to replace the entry; before, the done
@@ -419,7 +424,8 @@ const useLibraryStateRaw = create<LibraryState>()(
             context,
             progress,
             runner,
-            ...(managedBySteam ? { managedBySteam } : {})
+            ...(managedBySteam ? { managedBySteam } : {}),
+            ...(isUpdate && status === 'redist' ? { endsUpdate: true } : {})
           })
           set({ libraryStatus: newLibraryStatus })
         }
@@ -427,7 +433,7 @@ const useLibraryStateRaw = create<LibraryState>()(
         // when error or done we remove it from the status info
         if (['error', 'done'].includes(status)) {
           // also remove from updates if it was updating
-          if (currentApp.status === 'updating') {
+          if (isUpdate) {
             const updatedGamesUpdates = gameUpdates.filter(
               (game) => game !== appName
             )
