@@ -55,7 +55,10 @@ use gamelib_steamlaunch::prod::SettingsSteamLibraries;
 use gamelib_steamlaunch::route::{
     self, AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
-use gamelib_steamlaunch::uninstall_route::{self, NativeRule, RemovalFacts, UninstallAnswer};
+use gamelib_steamlaunch::uninstall_route::{
+    self, NativeRule, RemovalFacts, SteamInstall, UninstallAnswer,
+};
+use gamelib_steampoll::acf_state::AcfSource;
 use serde_json::{json, Map, Value};
 
 /// How long the pre-started fetch may take to reach its held store call.
@@ -1553,6 +1556,326 @@ fn the_native_rule_on_macos_follows_the_setting_and_starts_no_process() {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The one list of a title's Steam installs (quick 261230-l5r)
+// ---------------------------------------------------------------------------------------------
+
+/// Answers the two ACF reads [`uninstall_route::steam_installs`] makes, the shared-folder question keyed by
+/// the `steamapps` folder asked about. Every other op is refused.
+struct CopiesPoll {
+    copies: Result<Value, String>,
+    others: Vec<(String, Result<Value, String>)>,
+    calls: Mutex<Vec<(String, Value)>>,
+}
+
+impl PollOps for CopiesPoll {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        locked(&self.calls).push((op.to_string(), args.clone()));
+        match op {
+            "steampoll_acf_enumerate_copies" => self.copies.clone(),
+            "steampoll_acf_find_other_manifests" => {
+                let dir = args["steamappsDir"].as_str().unwrap_or_default();
+                self.others
+                    .iter()
+                    .find(|(asked, _)| asked == dir)
+                    .map_or_else(|| Ok(json!([])), |(_, answer)| answer.clone())
+            }
+            other => Err(format!("scripted:{other}")),
+        }
+    }
+}
+
+/// The three `steamapps` folders of the rule world's profile, in the order the sources are listed.
+fn steamapps_dirs(home: &Path) -> [PathBuf; 3] {
+    let in_bottle = |name: &str| {
+        gamelib_steaminstall::bridge_facts::bottle_dir(home, name)
+            .join("drive_c")
+            .join("Program Files (x86)")
+            .join("Steam")
+            .join("steamapps")
+    };
+    [
+        home.join("Library/Application Support/Steam/steamapps"),
+        in_bottle("GameLibSteam"),
+        in_bottle(&format!("GameLibSteamBridge-{ADOPTION_APP}")),
+    ]
+}
+
+fn copy_of(source: &str, path: &Path) -> Value {
+    json!({ "source": source, "installPath": path.to_string_lossy(), "sizeOnDisk": "0" })
+}
+
+/// The install folder `Game` of the source's library.
+fn game_folder(home: &Path, source: usize) -> PathBuf {
+    steamapps_dirs(home)[source].join("common").join("Game")
+}
+
+/// The three installs as the enumeration answers them.
+fn three_copies(home: &Path) -> Value {
+    json!([
+        copy_of("native", &game_folder(home, 0)),
+        copy_of("bottle", &game_folder(home, 1)),
+        copy_of("bridge", &game_folder(home, 2)),
+    ])
+}
+
+/// The rule world over a scripted enumeration.
+fn installs_world(
+    platform: &str,
+    setting: bool,
+    record: Record,
+    copies: impl FnOnce(&Path) -> Result<Value, String>,
+    others: impl FnOnce(&Path) -> Vec<(String, Result<Value, String>)>,
+) -> (AdoptionReplay, Arc<Probe>, Arc<CopiesPoll>) {
+    let (mut replay, probe) = rule_world(platform, setting, Steam::Running, record);
+    let poll = Arc::new(CopiesPoll {
+        copies: copies(replay.home.path()),
+        others: others(replay.home.path()),
+        calls: Mutex::new(Vec::new()),
+    });
+    replay.ctx.poll = poll.clone();
+    (replay, probe, poll)
+}
+
+fn listed(replay: &AdoptionReplay) -> Option<Vec<SteamInstall>> {
+    uninstall_route::steam_installs(&replay.ctx, &replay.host, ADOPTION_APP)
+}
+
+fn steamapps_text(home: &Path, source: usize) -> String {
+    steamapps_dirs(home)[source].to_string_lossy().into_owned()
+}
+
+fn sources_of(installs: &[SteamInstall]) -> Vec<AcfSource> {
+    installs.iter().map(|install| install.source).collect()
+}
+
+#[test]
+fn the_steam_installs_are_listed_in_order_and_only_the_own_bridge_bottle_goes() {
+    let (replay, probe, poll) = installs_world(
+        "darwin",
+        true,
+        Record::None,
+        |home| Ok(three_copies(home)),
+        |_| Vec::new(),
+    );
+    let home = replay.home.path().to_path_buf();
+    let installs = listed(&replay).expect("a readable list");
+    assert_eq!(
+        sources_of(&installs),
+        [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge]
+    );
+    for (i, install) in installs.iter().enumerate() {
+        assert_eq!(
+            install.install_path,
+            game_folder(&home, i).to_string_lossy()
+        );
+        assert!(!install.folder_shared, "{i}");
+        assert!(!install.steam_asks, "{i}");
+    }
+    let bottles: Vec<Option<&str>> = installs.iter().map(|i| i.bottle.as_deref()).collect();
+    assert_eq!(bottles, [None, None, Some("GameLibSteamBridge-900200")]);
+    // The shared-folder question names the library two levels up, the folder and the app.
+    let asked: Vec<Value> = locked(&poll.calls)
+        .iter()
+        .filter(|(op, _)| op == "steampoll_acf_find_other_manifests")
+        .map(|(_, args)| args.clone())
+        .collect();
+    let expected: Vec<Value> = (0..3)
+        .map(|i| {
+            json!({
+                "steamappsDir": steamapps_text(&home, i),
+                "installdir": "Game",
+                "appId": ADOPTION_APP,
+            })
+        })
+        .collect();
+    assert_eq!(asked, expected);
+    assert!(locked(&probe.argv).is_empty(), "macOS starts no process");
+    // The wire shape.
+    assert_eq!(
+        serde_json::to_value(&installs[2]).expect("serialises"),
+        json!({
+            "source": "bridge",
+            "installPath": game_folder(&home, 2).to_string_lossy(),
+            "bottle": "GameLibSteamBridge-900200",
+            "bottleContents": { "found": [], "complete": true },
+            "folderShared": false,
+            "steamAsks": false,
+        })
+    );
+    assert!(
+        !format!("{:?}", installs[2]).contains("common"),
+        "the Debug form holds no path (T-28-04)"
+    );
+}
+
+/// quick 261231-cdj: the entry whose bottle goes says what else that bottle holds; no other entry says anything.
+#[test]
+fn the_bridge_install_says_what_its_bottle_holds_beyond_the_game() {
+    let (replay, _, _) = installs_world(
+        "darwin",
+        true,
+        Record::None,
+        |home| Ok(three_copies(home)),
+        |_| Vec::new(),
+    );
+    let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+        replay.home.path(),
+        "GameLibSteamBridge-900200",
+    )
+    .join("drive_c");
+    std::fs::create_dir_all(drive_c.join("Games")).expect("a folder in the bottle");
+    std::fs::write(drive_c.join("Games/a"), "x").expect("a file in it");
+    let installs = listed(&replay).expect("a readable list");
+    let found: Vec<Option<Vec<String>>> = installs
+        .iter()
+        .map(|i| i.bottle_contents.as_ref().map(|c| c.found.clone()))
+        .collect();
+    assert_eq!(found, [None, None, Some(vec!["drive_c/Games".to_string()])]);
+    assert!(!format!("{:?}", installs[2]).contains("Games"));
+}
+
+#[test]
+fn a_shared_folder_takes_no_bottle_with_it() {
+    let (replay, _, _) = installs_world(
+        "darwin",
+        true,
+        Record::None,
+        |home| Ok(three_copies(home)),
+        |home| {
+            vec![
+                (steamapps_text(home, 0), Ok(json!(["70"]))),
+                (steamapps_text(home, 2), Ok(json!(["70"]))),
+            ]
+        },
+    );
+    let installs = listed(&replay).expect("a readable list");
+    let shared: Vec<bool> = installs.iter().map(|i| i.folder_shared).collect();
+    assert_eq!(shared, [true, false, true]);
+    assert_eq!(installs[2].bottle, None);
+}
+
+#[test]
+fn a_bridge_install_outside_its_own_bottle_takes_no_bottle_with_it() {
+    let elsewhere: [fn(&Path) -> PathBuf; 4] = [
+        // Another bottle whose name starts with this one's.
+        |home| {
+            gamelib_steaminstall::bridge_facts::bottle_dir(home, "GameLibSteamBridge-9002001")
+                .join("drive_c/Steam/steamapps/common/Game")
+        },
+        // The shared Steam bottle.
+        |home| game_folder(home, 1),
+        // The native library.
+        |home| game_folder(home, 0),
+        // A path that climbs out of the own bottle.
+        |home| {
+            gamelib_steaminstall::bridge_facts::bottle_dir(home, "GameLibSteamBridge-900200")
+                .join("../Other/steamapps/common/Game")
+        },
+    ];
+    for path in elsewhere {
+        let (replay, _, _) = installs_world(
+            "darwin",
+            true,
+            Record::None,
+            |home| Ok(json!([copy_of("bridge", &path(home))])),
+            |_| Vec::new(),
+        );
+        let installs = listed(&replay).expect("a readable list");
+        assert_eq!(installs.len(), 1);
+        assert_eq!(installs[0].bottle, None, "{}", installs[0].install_path);
+    }
+}
+
+#[test]
+fn steam_asks_only_for_a_native_install_that_steam_removes() {
+    for (setting, record, asks) in [
+        (false, Record::None, true),
+        (false, Record::NeverAdopted, false),
+        (true, Record::None, false),
+        (true, Record::NeverAdopted, false),
+    ] {
+        let (replay, probe, _) = installs_world(
+            "darwin",
+            setting,
+            record,
+            |home| Ok(three_copies(home)),
+            |_| Vec::new(),
+        );
+        let installs = listed(&replay).expect("a readable list");
+        let got: Vec<bool> = installs.iter().map(|i| i.steam_asks).collect();
+        assert_eq!(got, [asks, false, false], "{setting} {record:?}");
+        assert!(locked(&probe.argv).is_empty(), "{setting} {record:?}");
+    }
+}
+
+#[test]
+fn an_unreadable_enumeration_is_no_list_and_an_unreadable_entry_is_left_out() {
+    for copies in [
+        Err("poll:down".to_string()),
+        Ok(json!({ "copies": [] })),
+        Ok(Value::Null),
+    ] {
+        let (replay, _, _) =
+            installs_world("darwin", true, Record::None, |_| copies, |_| Vec::new());
+        assert_eq!(listed(&replay), None);
+    }
+    for answer in [
+        Err("poll:down".to_string()),
+        Ok(json!("no")),
+        Ok(Value::Null),
+    ] {
+        let (replay, _, _) = installs_world(
+            "darwin",
+            true,
+            Record::None,
+            |home| Ok(three_copies(home)),
+            |home| vec![(steamapps_text(home, 1), answer)],
+        );
+        let installs = listed(&replay).expect("a readable list");
+        assert_eq!(
+            sources_of(&installs),
+            [AcfSource::Native, AcfSource::Bridge]
+        );
+    }
+    let (replay, _, _) = installs_world(
+        "darwin",
+        true,
+        Record::None,
+        |home| {
+            let native = game_folder(home, 0).to_string_lossy().into_owned();
+            Ok(json!([
+                { "source": "cloud", "installPath": native },
+                { "source": "native" },
+                { "source": "native", "installPath": "" },
+                { "installPath": native },
+                // Not `<steamapps>/common/<one folder>`: it cannot be removed, so it is not listed.
+                { "source": "bottle", "installPath": format!("{native}/Nested") },
+                copy_of("bridge", &game_folder(home, 2)),
+            ]))
+        },
+        |_| Vec::new(),
+    );
+    let installs = listed(&replay).expect("a readable list");
+    assert_eq!(sources_of(&installs), [AcfSource::Bridge]);
+}
+
+#[test]
+fn off_macos_there_are_no_installs_and_nothing_is_read() {
+    for platform in ["win32", "linux"] {
+        let (replay, probe, poll) = installs_world(
+            platform,
+            true,
+            Record::None,
+            |home| Ok(three_copies(home)),
+            |_| Vec::new(),
+        );
+        assert_eq!(listed(&replay), Some(Vec::new()), "{platform}");
+        assert!(locked(&poll.calls).is_empty(), "{platform}");
+        assert!(locked(&probe.argv).is_empty(), "{platform}");
+    }
+}
+
 /// Rows 1 to 8 of the decision table.
 #[test]
 fn the_uninstall_mode_on_windows_and_linux_is_the_decision_table() {
@@ -1666,4 +1989,82 @@ fn the_route_query_and_the_uninstall_agree() {
             }
         }
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// `uninstall_native_copy`: the native leg of a several-installs removal (quick 261230-l5r)
+// ---------------------------------------------------------------------------------------------
+
+/// The arguments of the one removal the native leg sends.
+fn native_copy_removal(replay: &AdoptionReplay) -> (Value, uninstall_route::NativeCopyEnd) {
+    let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
+    let seen = "/seen/steamapps/common/Game";
+    let end = uninstall_route::uninstall_native_copy(
+        &replay.ctx,
+        &replay.host,
+        ADOPTION_APP,
+        &facts,
+        seen,
+    );
+    let mut removals = replay.terminals.take_removals();
+    assert_eq!(removals.len(), 1, "one removal is sent: {removals:?}");
+    let sent = removals.remove(0);
+    let mut expected = facts.to_inputs();
+    expected.insert("appId".to_string(), json!(ADOPTION_APP));
+    expected.insert("mode".to_string(), sent["mode"].clone());
+    expected.insert("nativeCopy".to_string(), json!(true));
+    expected.insert("expectedPath".to_string(), json!(seen));
+    assert_eq!(sent, Value::Object(expected), "the facts, unchanged");
+    (sent, end)
+}
+
+#[test]
+fn the_native_copy_removal_goes_by_the_one_rule_and_marks_its_path_source() {
+    for (setting, record, mode) in [
+        (true, Record::None, "gamelib"),
+        (false, Record::None, "delegate"),
+        (false, Record::NeverAdopted, "direct"),
+    ] {
+        let at = format!("setting {setting} {record:?}");
+        let (replay, _probe) = rule_world("darwin", setting, Steam::Running, record);
+        let (sent, _end) = native_copy_removal(&replay);
+        assert_eq!(sent["mode"], json!(mode), "{at}");
+    }
+}
+
+#[test]
+fn the_native_copy_removal_reaches_the_native_terminal_of_a_bridge_title() {
+    use gamelib_steaminstall::bridge_facts::{bottle_dir, bottle_steamapps_dir};
+
+    let (replay, _probe) = rule_world("darwin", true, Steam::Running, Record::None);
+    let bottle = format!("GameLibSteamBridge-{ADOPTION_APP}");
+    let home = replay.ctx.paths.home.clone();
+    let steamapps = bottle_steamapps_dir(&home, &bottle);
+    std::fs::create_dir_all(&steamapps).expect("the bridge library");
+    std::fs::write(bottle_dir(&home, &bottle).join("cxbottle.conf"), "").expect("a bottle");
+    std::fs::write(
+        steamapps.join(format!("appmanifest_{ADOPTION_APP}.acf")),
+        "",
+    )
+    .expect("a bridge manifest");
+
+    // With a bridge install the ordinary route answers Bridge and sends no native removal.
+    let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
+    let ordinary =
+        uninstall_route::uninstall(&replay.ctx, &replay.host, ADOPTION_APP, &facts, true);
+    assert!(
+        matches!(ordinary, UninstallAnswer::Bridge { .. }),
+        "{ordinary:?}"
+    );
+    assert!(replay.terminals.take_removals().is_empty());
+
+    let (sent, _end) = native_copy_removal(&replay);
+    assert_eq!(sent["mode"], json!("gamelib"));
+}
+
+#[test]
+fn the_ordinary_uninstall_never_carries_native_copy() {
+    let (replay, _probe) = rule_world("darwin", true, Steam::Running, Record::None);
+    // `removal_mode` asserts the arguments are exactly the facts, the app id and the mode.
+    assert_eq!(removal_mode(&replay, true), "gamelib");
 }

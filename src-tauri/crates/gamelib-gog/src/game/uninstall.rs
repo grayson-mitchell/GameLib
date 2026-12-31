@@ -32,7 +32,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::install::log;
-use super::keep_saves::{install_save_locations, plan_kept_saves, KeptSavesPlan};
+use super::keep_saves::{plan_kept_saves, uninstall_save_locations, KeptSavesPlan};
 use super::InstallPorts;
 use crate::ctx::{GogCtx, KnownInstalls, Platform};
 use crate::elevation::{gog_uninstall_step, gog_uninstaller_switches, run_elevated_steps};
@@ -41,7 +41,6 @@ use crate::library::overlay::refresh_installed;
 use crate::library::reads::game_info_or_stub;
 use crate::library::{installed_edit, write_installed};
 use crate::saves::sync_saves::forget_timestamps;
-use crate::saves::SaveLocation;
 use crate::setup::{announce_uninstall_elevation, wait_for_permission_notice, WineCommand};
 use crate::stores::{store, GogStore};
 
@@ -329,46 +328,6 @@ fn stopped(reason: &str, flag: &str) -> Value {
     Value::Object(out)
 }
 
-/// The `gogSaves` of the game's settings and the library entry's cached save templates resolved under the install folder: the
-/// save folders an uninstall keeps.
-fn kept_save_locations(
-    ctx: &GogCtx,
-    app: &str,
-    settings: &Value,
-    install_path: &str,
-) -> Vec<SaveLocation> {
-    let from_settings = |value: &Value| -> Vec<SaveLocation> {
-        value
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|item| SaveLocation {
-                name: item
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-                location: item
-                    .get("location")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-            })
-            .collect()
-    };
-    let mut locations = settings
-        .get("gogSaves")
-        .map(from_settings)
-        .unwrap_or_default();
-    let templates = game_info_or_stub(ctx, app)
-        .get("gog_save_location")
-        .map(Json::to_value)
-        .map(|value| from_settings(&value))
-        .unwrap_or_default();
-    locations.extend(install_save_locations(install_path, &templates));
-    locations
-}
-
 /// `GOGGame.uninstall`. `Err` is where the TS rejected (a fixed text): a game that is not installed, a record with no folder, an
 /// elevated launch that could not start, or the shutdown that ended the wait for the permission notice. A refusal or a failed
 /// delete is not an error: it is the answer (`{stdout, stderr: <reason>, refused | failed: true}`) with the notice sent.
@@ -442,7 +401,10 @@ async fn uninstall_claimed(
 
     // 261127-v8b: `unins000.exe /KEEPSAVES` keeps saves, and the delete below must not undo that for a save folder inside the
     // install folder.
-    let locations = kept_save_locations(ctx, app, &settings, &install_path);
+    let templates = game_info_or_stub(ctx, app)
+        .get("gog_save_location")
+        .map(Json::to_value);
+    let locations = uninstall_save_locations(&settings, templates.as_ref(), &install_path);
     let insensitive = folds_case(ctx);
     let plan = {
         let path = install_path.clone();

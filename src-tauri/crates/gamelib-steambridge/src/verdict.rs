@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::auto_cloud::rules::{SaveFolder, SaveRules};
 use crate::ports::BridgeStore;
 
 /// Serialises every read-modify-write of a `.bridge` record in this process. The writers read the record,
@@ -81,6 +82,13 @@ pub struct ScanVerdict {
     pub managed_scan: Option<ManagedScan>,
     #[serde(default)]
     pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
+    /// The entries of `missing_symbols` that a PE of the game really imports (quick 261230-r7h): a likely crash, where a
+    /// name found only as a string or a lazy P/Invoke is not. Absent when there is none.
+    #[serde(default)]
+    pub missing_imports: Option<Vec<String>>,
+    /// The missing-imports notice was shown for this scan. It lives in the scan, so a new scan warns again.
+    #[serde(default)]
+    pub missing_imports_notice_shown: Option<bool>,
 }
 
 /// `scan.drmWrapper`.
@@ -180,6 +188,13 @@ pub struct BridgeVerdict {
     pub limited_notice_shown: Option<bool>,
     #[serde(default)]
     pub identity_fallback: Option<bool>,
+    /// Steam's app info lists save folders (Auto-Cloud) that Mac Steam has no place for, so a bridged game's saves
+    /// there do not sync. Absent until a full PICS answer was read.
+    #[serde(default)]
+    pub auto_cloud: Option<bool>,
+    /// The Auto-Cloud save folders GameLib copies between Mac Steam and the bottle. Absent as `auto_cloud` is.
+    #[serde(default)]
+    pub save_folders: Option<Vec<SaveFolder>>,
     #[serde(default)]
     pub launch_target: Option<LaunchTarget>,
     #[serde(default)]
@@ -192,13 +207,15 @@ pub struct BridgeVerdict {
     pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
 }
 
-const VERDICT_OPTIONALS: [&str; 11] = [
+const VERDICT_OPTIONALS: [&str; 13] = [
     "scan",
     "steamApi",
     "userRoute",
     "noticeAcknowledgedFor",
     "limitedNoticeShown",
     "identityFallback",
+    "autoCloud",
+    "saveFolders",
     "launchTarget",
     "drm",
     "mode",
@@ -206,7 +223,13 @@ const VERDICT_OPTIONALS: [&str; 11] = [
     "originalFingerprints",
 ];
 
-const SCAN_OPTIONALS: [&str; 3] = ["drmWrapper", "managedScan", "originalFingerprints"];
+const SCAN_OPTIONALS: [&str; 5] = [
+    "drmWrapper",
+    "managedScan",
+    "originalFingerprints",
+    "missingImports",
+    "missingImportsNoticeShown",
+];
 
 /// A present member that is `null` (zod's `optional()` takes `undefined`, never `null`).
 fn has_null(object: &Map<String, Value>, keys: &[&str]) -> bool {
@@ -579,6 +602,21 @@ pub fn mark_limited_notice_shown(store: &dyn BridgeStore, app_id: &str) -> Resul
     })
 }
 
+/// Marks the missing-imports notice as shown for the stored scan, as `.bridge.scan.missingImportsNoticeShown = true`
+/// (quick 261230-r7h). A record with no scan is left alone.
+pub fn mark_missing_imports_notice_shown(
+    store: &dyn BridgeStore,
+    app_id: &str,
+) -> Result<bool, String> {
+    write_bridge_record(store, "markMissingImportsNoticeShown", app_id, |record| {
+        let Some(Value::Object(scan)) = record.get_mut("scan") else {
+            return Err("no-stored-scan");
+        };
+        scan.insert("missingImportsNoticeShown".to_string(), Value::Bool(true));
+        Ok(())
+    })
+}
+
 /// `setBridgeIdentityFallback` (D-51-04): records whether the bridge helper fell back to AppID 480
 /// identity-only for this game, as `.bridge.identityFallback` (a boolean, `false` is stored as `false`).
 ///
@@ -596,6 +634,22 @@ pub fn set_identity_fallback(
             "identityFallback".to_string(),
             Value::Bool(identity_fallback),
         );
+        Ok(())
+    })
+}
+
+/// Records a game's Auto-Cloud rules: `.bridge.saveFolders`, the folders GameLib copies, and `.bridge.autoCloud`,
+/// whether some saves do not sync. Same write rules as [`set_identity_fallback`]: the `.bridge` sub-record only, and no
+/// write for values already stored.
+pub fn set_save_rules(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    rules: &SaveRules,
+) -> Result<bool, String> {
+    let folders = serde_json::to_value(&rules.folders).map_err(|e| e.to_string())?;
+    write_bridge_record(store, "setBridgeSaveRules", app_id, |record| {
+        record.insert("autoCloud".to_string(), Value::Bool(rules.unsynced));
+        record.insert("saveFolders".to_string(), folders);
         Ok(())
     })
 }
@@ -639,13 +693,20 @@ mod tests {
                 "scannedAt": "2026-01-01T00:00:00.000Z",
                 "drmWrapper": "steamstub",
                 "managedScan": { "kind": "mono", "assemblies": 3.0, "unservedFamilyImports": 0.0 },
-                "originalFingerprints": { "a.dll": { "size": 1.0, "sha1": "ab" } }
+                "originalFingerprints": { "a.dll": { "size": 1.0, "sha1": "ab" } },
+                "missingImports": ["A"],
+                "missingImportsNoticeShown": true
             },
             "steamApi": "both",
             "userRoute": "bridge",
             "noticeAcknowledgedFor": "x",
             "limitedNoticeShown": true,
             "identityFallback": false,
+            "autoCloud": true,
+            "saveFolders": [{
+                "steamRoot": "appSupport", "steamPath": "com.g", "gameRoot": "localLow", "gamePath": "S/G",
+                "pattern": "*.sav", "siblings": ["tga"], "recursive": true
+            }],
             "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w", "arguments": "-x" },
             "drm": "ceg",
             "mode": "steamclient-layer",
@@ -989,6 +1050,34 @@ mod tests {
         assert_eq!(set_user_route(&bare, "70", None), Ok(false));
         assert_eq!(bare.entry("70"), Some(json!({ "mac_arch": "64" })));
         assert_eq!(bare.writes(), 0);
+    }
+
+    #[test]
+    fn set_save_rules_writes_both_members_once_and_only_in_the_bridge_record() {
+        let store = Entries::with(
+            "400",
+            json!({ "mac_arch": "64", "bridge": { "steamApi": "x86" } }),
+        );
+        let rules = SaveRules {
+            folders: Vec::new(),
+            unsynced: true,
+        };
+        assert_eq!(set_save_rules(&store, "400", &rules), Ok(true));
+        assert_eq!(set_save_rules(&store, "400", &rules), Ok(true));
+        assert_eq!(store.writes(), 1);
+        assert_eq!(
+            store.entry("400"),
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": { "steamApi": "x86", "autoCloud": true, "saveFolders": [] }
+            }))
+        );
+        let read = read_bridge_verdict(&store, "400").expect("a record");
+        assert_eq!(
+            (read.auto_cloud, read.save_folders),
+            (Some(true), Some(vec![]))
+        );
+        assert_eq!(set_save_rules(&store, "401", &rules), Ok(false));
     }
 
     #[test]

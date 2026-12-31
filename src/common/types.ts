@@ -231,6 +231,8 @@ export type ExecResult = {
  * end; for Amazon, `clean` and `repaired` come from GameLib's own check of the files. A run that
  * says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
  * bridge Verify that skipped a depot: what it could check is fine now, the rest was not looked at.
+ * `needsSteamRestart` and `needsSteamSignIn` are a game GameLib installed that the running Steam has not
+ * loaded yet: nothing was checked.
  */
 export type VerifyResult = {
   outcome:
@@ -242,6 +244,8 @@ export type VerifyResult = {
     | 'failed'
     | 'busy'
     | 'handedOffToSteam'
+    | 'needsSteamRestart'
+    | 'needsSteamSignIn'
     | 'stopped'
     | 'offline'
   /** The damaged files put right: only with `repaired`, where the store counts them. */
@@ -439,6 +443,8 @@ export interface GameStatus {
   /** True while the Steam client owns the download (steam://install hand-off):
    *  no queue element exists, and pause/cancel are not available from GameLib. */
   managedBySteam?: boolean
+  /** Set by the renderer on a `redist` entry that an update went into (the game's setup): its end is the update's end. */
+  endsUpdate?: boolean
 }
 
 export interface InstallProgress {
@@ -849,6 +855,15 @@ export interface MoveGameArgs {
   appName: string
   path: string
   runner: Runner
+}
+
+/** A folder an interrupted move left behind, from GameLib's own record of the move. */
+export interface InterruptedMove {
+  /** Names the record; the renderer never sends a folder to delete. */
+  id: string
+  folder: string
+  /** The `moveInstall` path that resumes the move, or null when it cannot go on. */
+  resumeInto: string | null
 }
 
 export interface DiskSpaceData {

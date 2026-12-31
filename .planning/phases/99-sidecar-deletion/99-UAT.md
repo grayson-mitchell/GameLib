@@ -1413,7 +1413,7 @@ steps:
 4. Start a fresh copy, begin a Wine version download, then press "Install".
 
 expected: step 2 shows a notice that the update is downloading and GameLib comes back as 0.16.1; step 3 offers no update and the log says `cannot update in place`; step 4 asks before the Wine download is cut off.
-result: pending
+result: pass — on 2026-12-31 with a debug build of `bbe739394a` as version 0.7.9 and its own home folder. Step 2: `updater: 0.16.1 offered`, "Install", the macOS notification log shows a GameLib banner presented at 09:17:50, and the app came back by itself as 0.16.1 (`codesign --verify --deep --strict` and `spctl` accept it, notarized). Step 3, from a read-only disk image: `updater: skipped (cannot update in place)`. Step 4: Game-Porting-Toolkit-latest was downloading when "Install" was pressed; GameLib asked, the operator kept it running, the download went on and finished (`09:22:16`), and the app stayed a whole 0.7.9. Not covered: answering Yes to that question.
 rule: before the next release
 source: 99-VERIFICATION.md, 99-REVIEW-FIX.md WR-01 to WR-04
 
@@ -1425,7 +1425,7 @@ steps:
 2. Start it with an empty home folder and press "Install".
 
 expected: 0.16.1 is offered, downloads over a normal secure connection and starts, and the AppImage that was started is the file that was replaced.
-result: pending
+result: pass — on 2026-12-31 on Pop!_OS 24.04 (not Fedora) with an AppImage of `383307a526` built there as version 0.7.9, with an empty home folder, its own session bus and its own nested X display; Claude pressed the button. `(10:24:02) updater: 0.16.1 offered`; after "Install" the "Downloading update" notification was sent at 10:24:41, `exit finished in 2 ms`, and GameLib came back by itself at 10:25:04 as 0.16.1, then `(10:25:21) updater: up to date`. The file that was started is the file that was replaced: same path, executable, digest equal to the release asset (`4039a29b8b30…`), nothing left beside it. The download used port 443 only; the relaunched process had inherited `SSL_CERT_FILE` and `SSL_CERT_DIR` with GameLib's own marker (WR-05). CR-01 the other way round: the plain build of the same commit, started with the `APPIMAGE` and `APPDIR` of another program, logged `updater: skipped (cannot update in place)` and left that file unchanged. The operator's real GameLib folders did not change. Not covered: Fedora's certificate paths, a game's TLS, and an update with stores signed in or work running.
 rule: before the next release
 source: 99-VERIFICATION.md, 99-REVIEW-FIX.md CR-01 and WR-05
 

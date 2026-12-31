@@ -10,8 +10,10 @@ import { FactAction } from './FactRow'
  *
  * The changelog is HTML from the store, so it renders only through
  * GameChangeLog (sanitize-html); nothing here inlines it (T-100-12).
+ *
+ * `lead` is shown before the link, and only with it: the status line's separator.
  */
-const WhatsNewLink = () => {
+const WhatsNewLink = ({ lead }: { lead?: string }) => {
   const { t } = useTranslation('gamelib')
   const { gameInfo, gameExtraInfo } = useContext(GameContext)
   const [showChangelog, setShowChangelog] = useState(false)
@@ -20,6 +22,7 @@ const WhatsNewLink = () => {
 
   return (
     <>
+      {lead}
       <FactAction
         variant="link"
         label={t('gamelib:gamepage.installTab.whatsNew', "What's new")}

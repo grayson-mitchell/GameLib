@@ -403,6 +403,9 @@ pub(crate) enum AppOp {
     LoginWindowOpen,
     /// `login_window::rpc_humble_login_close` (98.4-10): `[label]`; closes the window and answers whether one existed.
     LoginWindowClose,
+    /// `app_lifecycle::rpc_app_in_front` (quick 261231-eq7): no args; answers whether a GameLib window is in front. It
+    /// waits up to 1 s for the main thread, so callers run it off it.
+    AppInFront,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -456,6 +459,7 @@ impl NativeHost for AppNativeHost {
             AppOp::ExitApp => crate::app_lifecycle::rpc_app_exit(&self.0),
             AppOp::LoginWindowOpen => crate::login_window::rpc_humble_login_open(&args, &self.0),
             AppOp::LoginWindowClose => crate::login_window::rpc_humble_login_close(&args, &self.0),
+            AppOp::AppInFront => crate::app_lifecycle::rpc_app_in_front(&self.0),
             AppOp::TraySetIcon => {
                 let app = self.0.clone();
                 self.0
@@ -918,6 +922,10 @@ impl NativeRouter {
         // Phase 98.2 (98.2-20): the renderer's move of an installed game, `move_native` over `gamelib_app::move_game`. It
         // moves and deletes files; the sidecar no longer registers it (one owner).
         invoke.insert("moveInstall", move_native::move_install);
+        // Quick 261230-l01: what an interrupted move left behind, listed for the Install tab.
+        invoke.insert("getInterruptedMoves", move_native::get_interrupted_moves);
+        // Quick 261230-l01: and its delete. It takes a record's id, never a folder.
+        invoke.insert("deleteMoveLeftover", move_native::delete_move_leftover);
         // Phase 98.3 (98.3-08): the renderer's Verify for every store, `game_control_native` over `gamelib_app::repair`. It
         // rewrites a game's files; the sidecar no longer registers it (one owner).
         invoke.insert("repair", game_control_native::repair);
@@ -1509,8 +1517,14 @@ impl NativeRouter {
             "getSteamDeleteRoute",
             steamlaunch_dispatch::get_steam_delete_route,
         );
+        // quick 261230-l5r: the Steam installs of a title, for "Remove all Steam installs" and its confirmation.
+        invoke.insert(
+            "getSteamInstallCopies",
+            steamlaunch_dispatch::get_steam_install_copies,
+        );
         // Phase 98.3 (98.3-03): the three small Steam bridge channels, `steam_bridge_native`: the pre-install size, the
-        // bridge or bottle override and the remove-all-copies sweep (it deletes files). The sidecar no longer registers
+        // bridge or bottle override and the removal of every Steam install of a title, over the list its confirmation
+        // named (it deletes files). The sidecar no longer registers
         // any of them (one owner).
         invoke.insert(
             "getSteamInstallSize",
@@ -2654,6 +2668,7 @@ mod tests {
         "listSteamLibraryTargets",
         "getSteamInstallAppTargets",
         "getSteamDeleteRoute",
+        "getSteamInstallCopies",
         // 98.3-03: the three small Steam bridge channels (`steam_bridge_native`).
         "getSteamInstallSize",
         "setSteamBridgeUserRoute",

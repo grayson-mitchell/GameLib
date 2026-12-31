@@ -1083,6 +1083,32 @@ const WIRE_STACK_BUFFER_MAX_BYTES = 4096 + 64
  * 58-12..58-21 add more. Parameter names are the served manifests' own
  * (identical across SteamUtils005..010). */
 export const SHIM_LOCAL_BODIES: Readonly<Record<string, string>> = {
+  // quick 261230-vn4: ISteamRemoteStorage (REMOTE_STORAGE_LOCAL_C). Keyed by
+  // family, so GL_ORD / GL_SLOT stand for the emitting version's ordinal/slot.
+  'SteamRemoteStorage.FileWrite':
+    '  return gl_rs_file_write(GL_ORD, GL_SLOT, pchFile, pvData, cubData);',
+  'SteamRemoteStorage.FileRead':
+    '  return gl_rs_file_read(GL_ORD, GL_SLOT, pchFile, pvData, cubDataToRead);',
+  'SteamRemoteStorage.FileWriteAsync':
+    '  return gl_rs_file_write_async(GL_ORD, GL_SLOT, pchFile, pvData, cubData);',
+  'SteamRemoteStorage.FileReadAsync':
+    '  return gl_rs_file_read_async(GL_ORD, GL_SLOT, pchFile, nOffset, cubToRead);',
+  'SteamRemoteStorage.FileReadAsyncComplete':
+    '  return gl_rs_file_read_async_complete(GL_ORD, GL_SLOT, hReadCall, pvBuffer, cubToRead);',
+  'SteamRemoteStorage.FileWriteStreamOpen':
+    '  return gl_rs_stream_open(GL_ORD, GL_SLOT, pchFile);',
+  'SteamRemoteStorage.FileWriteStreamWriteChunk':
+    '  return gl_rs_stream_chunk(GL_ORD, GL_SLOT, writeHandle, pvData, cubData);',
+  'SteamRemoteStorage.FileWriteStreamClose':
+    '  return gl_rs_stream_close(GL_ORD, GL_SLOT, writeHandle);',
+  'SteamRemoteStorage.FileWriteStreamCancel':
+    '  return gl_rs_stream_cancel(GL_ORD, GL_SLOT, writeHandle);',
+  'SteamRemoteStorage.GetFileNameAndSize':
+    '  return gl_rs_file_name_and_size(GL_ORD, GL_SLOT, iFile, pnFileSizeInBytes);',
+  'SteamRemoteStorage.GetQuota':
+    '  return gl_rs_get_quota(GL_ORD, GL_SLOT, pnTotalBytes, puAvailableBytes, sizeof(*pnTotalBytes));',
+  'SteamRemoteStorage.GetLocalFileChange':
+    '  return gl_rs_local_file_change(GL_ORD, GL_SLOT, iFile, pEChangeType, pEFilePathType);',
   'SteamUtils.IsAPICallCompleted':
     '  return gl_md_is_api_call_completed(hSteamAPICall, (uint8_t *)pbFailed);',
   'SteamUtils.GetAPICallResult':
@@ -1527,6 +1553,350 @@ export const MANUAL_DISPATCH_EXPORT_BODIES: Readonly<Record<string, string>> = {
     '  gl_md_run_frame();\n' +
     '}'
 }
+
+/** quick 261230-vn4: the largest cloud file the bridge moves either way. */
+export const REMOTE_STORAGE_MAX_FILE_BYTES = 100 * 1024 * 1024
+/** File bytes per frame: with the largest name and the headers it stays under
+ *  the 61440-byte argument cap. */
+export const REMOTE_STORAGE_CHUNK_BYTES = 57216
+
+/** quick 261230-vn4: the shim half of the ISteamRemoteStorage methods that need
+ *  more than one scalar frame. The helper half is
+ *  native/steam-bridge/helper/gamelib_remotestorage.h, which documents each
+ *  request and reply. Emitted only when a manifest uses it. */
+export const REMOTE_STORAGE_LOCAL_C = `/* ---- ISteamRemoteStorage (quick 261230-vn4) ----
+ * Every failure answers what the old stub answered (0 / "" and no out-value
+ * written), which is also what a game sees when the helper has cloud off.
+ * Nothing here logs; a file name only ever goes into a request frame. */
+#define GL_RS_MAX_FILE_BYTES ${REMOTE_STORAGE_MAX_FILE_BYTES}u
+#define GL_RS_CHUNK_BYTES ${REMOTE_STORAGE_CHUNK_BYTES}u
+#define GL_RS_NAME_MAX_BYTES ${WIRE_IN_STRING_MAX_BYTES}u
+#define GL_RS_REQ_BYTES ${WIRE_LARGE_MAX_BYTES}u
+#define GL_RS_REPLY_BYTES (8u + GL_RS_CHUNK_BYTES)
+#define GL_RS_NAME_SLOTS 8u
+#define GL_RS_STREAMS 16
+#define GL_RS_STREAM_INVALID 0xffffffffffffffffULL
+#define GL_RS_SLOT_HEALTH 0
+
+/* The largest request: a write chunk with the longest name. */
+_Static_assert(20u + GL_RS_NAME_MAX_BYTES + GL_RS_CHUNK_BYTES <= GL_RS_REQ_BYTES, "frame cap");
+
+/* All guarded by g_bridge_lock. */
+static uint8_t g_rs_req[GL_RS_REQ_BYTES];
+static uint8_t g_rs_reply[GL_RS_REPLY_BYTES];
+static uint32_t g_rs_token;
+static char g_rs_names[GL_RS_NAME_SLOTS][GL_RS_NAME_MAX_BYTES + 1];
+static uint32_t g_rs_name_next;
+static struct { uint64_t h; uint32_t total; int used; int poisoned; } g_rs_streams[GL_RS_STREAMS];
+
+/* Appends [u32 len][name]. A NULL or over-long name goes as length 0, which the
+ * helper refuses: a name is never cut. */
+static uint32_t gl_rs_put_name(uint32_t off, const char *name) {
+  uint32_t n = 0;
+  if (name != NULL) {
+    size_t raw = strlen(name);
+    if (raw <= GL_RS_NAME_MAX_BYTES) n = (uint32_t)raw;
+  }
+  memcpy(g_rs_req + off, &n, 4);
+  off += 4;
+  if (n > 0) memcpy(g_rs_req + off, name, n);
+  return off + n;
+}
+
+/* Sends g_rs_req at most once: a resend could apply a write twice. A HEALTH
+ * round trip first reconnects a socket the helper closed while idle. */
+static int gl_rs_send_once_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t *outLen) {
+  uint32_t n = 0;
+  int transportFailed = 0;
+  if (!bridge_transact_locked(BRIDGE_CONTROL_ORDINAL, GL_RS_SLOT_HEALTH, NULL, 0, g_rs_reply, sizeof g_rs_reply, &n)) return 0;
+  int ok = bridge_transact_once(ord, slot, g_rs_req, reqLen, g_rs_reply, sizeof g_rs_reply, outLen, &transportFailed);
+  if (!ok && transportFailed && g_bridge_sock != INVALID_SOCKET) {
+    closesocket(g_bridge_sock);
+    g_bridge_sock = INVALID_SOCKET;
+  }
+  return ok;
+}
+
+/* A whole file in chunks under one lock hold. The helper calls Mac Steam once,
+ * only when every byte arrived; \`tail\` receives the final reply. */
+static int gl_rs_send_file(uint16_t ord, uint16_t slot, const char *name, const void *data, uint32_t total, void *tail, uint32_t tailLen) {
+  int done = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t token = ++g_rs_token;
+  for (uint32_t off = 0; off < total;) {
+    uint32_t chunk = total - off > GL_RS_CHUNK_BYTES ? GL_RS_CHUNK_BYTES : total - off;
+    uint32_t p = 0, got = 0;
+    memcpy(g_rs_req + p, &token, 4); p += 4;
+    memcpy(g_rs_req + p, &total, 4); p += 4;
+    memcpy(g_rs_req + p, &off, 4); p += 4;
+    p = gl_rs_put_name(p, name);
+    memcpy(g_rs_req + p, &chunk, 4); p += 4;
+    memcpy(g_rs_req + p, (const uint8_t *)data + off, chunk); p += chunk;
+    if (!gl_rs_send_once_locked(ord, slot, p, &got)) break;
+    off += chunk;
+    if (off < total) {
+      if (got != 1 || g_rs_reply[0] != 0) break;
+    } else if (got == 1 + tailLen && g_rs_reply[0] == 1) {
+      memcpy(tail, g_rs_reply + 1, tailLen);
+      done = 1;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return done;
+}
+
+static int gl_rs_file_write(uint16_t ord, uint16_t slot, const char *name, const void *data, int32_t len) {
+  uint8_t ok = 0;
+  if (name == NULL || data == NULL || len <= 0 || (uint32_t)len > GL_RS_MAX_FILE_BYTES) return 0;
+  if (!gl_rs_send_file(ord, slot, name, data, (uint32_t)len, &ok, 1)) return 0;
+  return ok != 0;
+}
+
+static uint64_t gl_rs_file_write_async(uint16_t ord, uint16_t slot, const char *name, const void *data, uint32_t len) {
+  uint64_t h = 0;
+  if (name == NULL || data == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  if (!gl_rs_send_file(ord, slot, name, data, len, &h, 8)) return 0;
+  return h;
+}
+
+/* One attempt of gl_rs_read_locked. \`*partial\` is 1 when it failed after the
+ * first chunk had arrived. */
+static uint32_t gl_rs_read_once_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst, int *partial) {
+  uint8_t *tmp = NULL;
+  uint32_t total = 0, off = 0, result = 0;
+  for (;;) {
+    uint32_t got = 0, n = 0, t = 0;
+    memcpy(g_rs_req + offsetAt, &off, 4);
+    if (!bridge_transact_locked(ord, slot, g_rs_req, reqLen, g_rs_reply, sizeof g_rs_reply, &got) || got < 8) break;
+    memcpy(&t, g_rs_reply, 4);
+    memcpy(&n, g_rs_reply + 4, 4);
+    if (tmp == NULL) {
+      if (t == 0 || t > want) break;
+      total = t;
+      tmp = (uint8_t *)malloc(total);
+      if (tmp == NULL) break;
+    }
+    if (t != total || n == 0 || n > total - off || got != 8 + n) break;
+    memcpy(tmp + off, g_rs_reply + 8, n);
+    off += n;
+    if (off == total) {
+      memcpy(dst, tmp, total);
+      result = total;
+      break;
+    }
+  }
+  free(tmp);
+  *partial = result == 0 && off > 0;
+  return result;
+}
+
+/* Reads \`g_rs_req\` chunk by chunk (u32 offset at \`offsetAt\`) into a private
+ * buffer; \`dst\` is written only when every byte arrived. Caller holds the lock.
+ * A reconnect half way loses the helper's snapshot, and a read answered 0 looks
+ * like an empty save, so a read that broke off is started once more from 0. */
+static uint32_t gl_rs_read_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst) {
+  int partial = 0;
+  uint32_t n = gl_rs_read_once_locked(ord, slot, reqLen, offsetAt, want, dst, &partial);
+  if (partial) n = gl_rs_read_once_locked(ord, slot, reqLen, offsetAt, want, dst, &partial);
+  return n;
+}
+
+static int32_t gl_rs_file_read(uint16_t ord, uint16_t slot, const char *name, void *data, int32_t len) {
+  if (name == NULL || data == NULL || len <= 0) return 0;
+  uint32_t want = (uint32_t)len;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t token = ++g_rs_token;
+  memcpy(g_rs_req, &token, 4);
+  memcpy(g_rs_req + 4, &want, 4);
+  uint32_t reqLen = gl_rs_put_name(12, name);
+  uint32_t got = gl_rs_read_locked(ord, slot, reqLen, 8, want, data);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return (int32_t)got;
+}
+
+static uint64_t gl_rs_file_read_async(uint16_t ord, uint16_t slot, const char *name, uint32_t offset, uint32_t len) {
+  uint64_t h = 0;
+  uint32_t got = 0;
+  if (name == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &offset, 4);
+  memcpy(g_rs_req + 4, &len, 4);
+  uint32_t reqLen = gl_rs_put_name(8, name);
+  if (gl_rs_send_once_locked(ord, slot, reqLen, &got) && got == 8) memcpy(&h, g_rs_reply, 8);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return h;
+}
+
+static int gl_rs_file_read_async_complete(uint16_t ord, uint16_t slot, uint64_t h, void *data, uint32_t len) {
+  if (data == NULL || len == 0 || len > GL_RS_MAX_FILE_BYTES) return 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &h, 8);
+  memcpy(g_rs_req + 8, &len, 4);
+  uint32_t got = gl_rs_read_locked(ord, slot, 16, 12, len, data);
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return got == len;
+}
+
+/* ---- write streams ----
+ * A stream commits on Close only if every chunk the game sent arrived: the shim
+ * counts the bytes and poisons the handle on any refused or failed chunk, and
+ * the helper cancels instead of closing when the counts differ. */
+static int gl_rs_stream_find_locked(uint64_t h) {
+  for (int i = 0; i < GL_RS_STREAMS; i++)
+    if (g_rs_streams[i].used && g_rs_streams[i].h == h) return i;
+  return -1;
+}
+
+static uint64_t gl_rs_stream_open(uint16_t ord, uint16_t slot, const char *name) {
+  uint64_t h = GL_RS_STREAM_INVALID; /* what a game tests for */
+  uint32_t got = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  uint32_t reqLen = gl_rs_put_name(0, name);
+  if (gl_rs_send_once_locked(ord, slot, reqLen, &got) && got == 8) memcpy(&h, g_rs_reply, 8);
+  if (h == 0) h = GL_RS_STREAM_INVALID;
+  if (h != GL_RS_STREAM_INVALID) {
+    int i;
+    for (i = 0; i < GL_RS_STREAMS && g_rs_streams[i].used; i++) {}
+    if (i < GL_RS_STREAMS) {
+      g_rs_streams[i].h = h;
+      g_rs_streams[i].total = 0;
+      g_rs_streams[i].used = 1;
+      g_rs_streams[i].poisoned = 0;
+    } else {
+      h = GL_RS_STREAM_INVALID;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return h;
+}
+
+static int gl_rs_stream_chunk(uint16_t ord, uint16_t slot, uint64_t h, const void *data, int32_t len) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0 && !g_rs_streams[i].poisoned && len != 0) {
+    if (data == NULL || len < 0 || (uint32_t)len > GL_RS_MAX_FILE_BYTES - g_rs_streams[i].total) {
+      g_rs_streams[i].poisoned = 1;
+    } else {
+      uint32_t off = 0;
+      ok = 1;
+      while (ok && off < (uint32_t)len) {
+        uint32_t chunk = (uint32_t)len - off > GL_RS_CHUNK_BYTES ? GL_RS_CHUNK_BYTES : (uint32_t)len - off;
+        uint32_t got = 0;
+        memcpy(g_rs_req, &h, 8);
+        memcpy(g_rs_req + 8, &chunk, 4);
+        memcpy(g_rs_req + 12, (const uint8_t *)data + off, chunk);
+        ok = gl_rs_send_once_locked(ord, slot, 12 + chunk, &got) && got == 1 && g_rs_reply[0] != 0;
+        off += chunk;
+      }
+      if (ok) g_rs_streams[i].total += (uint32_t)len;
+      else g_rs_streams[i].poisoned = 1;
+    }
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+static int gl_rs_stream_close(uint16_t ord, uint16_t slot, uint64_t h) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0) {
+    uint32_t got = 0;
+    memcpy(g_rs_req, &h, 8);
+    memcpy(g_rs_req + 8, &g_rs_streams[i].total, 4);
+    g_rs_req[12] = g_rs_streams[i].poisoned ? 1 : 0;
+    ok = gl_rs_send_once_locked(ord, slot, 13, &got) && got == 1 && g_rs_reply[0] != 0;
+    g_rs_streams[i].used = 0;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+static int gl_rs_stream_cancel(uint16_t ord, uint16_t slot, uint64_t h) {
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  int i = gl_rs_stream_find_locked(h);
+  if (i >= 0) {
+    uint32_t got = 0;
+    memcpy(g_rs_req, &h, 8);
+    ok = gl_rs_send_once_locked(ord, slot, 8, &got) && got == 1 && g_rs_reply[0] != 0;
+    g_rs_streams[i].used = 0;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return ok;
+}
+
+/* ---- names and quota ---- */
+
+/* [u32 len][len bytes] copied into a ring, so a returned name stays valid until
+ * GL_RS_NAME_SLOTS - 1 further names were returned. NULL on a malformed reply. */
+static const char *gl_rs_keep_name_locked(const uint8_t *p, uint32_t avail) {
+  uint32_t n = 0;
+  if (avail < 4) return NULL;
+  memcpy(&n, p, 4);
+  if (n > GL_RS_NAME_MAX_BYTES || avail != 4 + n) return NULL;
+  char *s = g_rs_names[g_rs_name_next++ % GL_RS_NAME_SLOTS];
+  memcpy(s, p + 4, n);
+  s[n] = '\\0';
+  return s;
+}
+
+static const char *gl_rs_file_name_and_size(uint16_t ord, uint16_t slot, int32_t iFile, int32_t *size) {
+  const char *name = NULL;
+  uint32_t got = 0;
+  if (iFile < 0) return "";
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &iFile, 4);
+  if (bridge_transact_locked(ord, slot, g_rs_req, 4, g_rs_reply, sizeof g_rs_reply, &got) && got >= 8) {
+    name = gl_rs_keep_name_locked(g_rs_reply + 4, got - 4);
+    if (name != NULL && size != NULL) memcpy(size, g_rs_reply, 4);
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return name != NULL ? name : "";
+}
+
+static const char *gl_rs_local_file_change(uint16_t ord, uint16_t slot, int32_t iFile, void *changeType, void *pathType) {
+  const char *name = NULL;
+  uint32_t got = 0;
+  if (iFile < 0) return "";
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(g_rs_req, &iFile, 4);
+  if (bridge_transact_locked(ord, slot, g_rs_req, 4, g_rs_reply, sizeof g_rs_reply, &got) && got >= 12) {
+    name = gl_rs_keep_name_locked(g_rs_reply + 8, got - 8);
+    if (name != NULL && changeType != NULL) memcpy(changeType, g_rs_reply, 4);
+    if (name != NULL && pathType != NULL) memcpy(pathType, g_rs_reply + 4, 4);
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return name != NULL ? name : "";
+}
+
+/* \`width\` is the game's out-parameter size: int32 before version 016, uint64
+ * from it. The helper always answers uint64. */
+static int gl_rs_get_quota(uint16_t ord, uint16_t slot, void *total, void *avail, size_t width) {
+  uint64_t v[2] = {0, 0};
+  uint32_t got = 0;
+  int ok = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  if (bridge_transact_locked(ord, slot, NULL, 0, g_rs_reply, sizeof g_rs_reply, &got) && got == 17 && g_rs_reply[0] != 0) {
+    memcpy(v, g_rs_reply + 1, 16);
+    ok = 1;
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  if (!ok) return 0;
+  void *out[2] = {total, avail};
+  for (int i = 0; i < 2; i++) {
+    if (out[i] == NULL) continue;
+    if (width == 8) {
+      memcpy(out[i], &v[i], 8);
+    } else {
+      int32_t clamped = v[i] > INT32_MAX ? INT32_MAX : (int32_t)v[i];
+      memcpy(out[i], &clamped, 4);
+    }
+  }
+  return 1;
+}
+`
 
 /**
  * 58-14: the shim-local networking C block (identity and address helpers,
@@ -3177,13 +3547,24 @@ export const CALL_RESULT_TABLE: readonly { id: number; size: number }[] = [
   { id: 513, size: CALLBACK_LAYOUTS.LobbyCreated_t.x64.size },
   { id: 510, size: CALLBACK_LAYOUTS.LobbyMatchList_t.x64.size },
   { id: 504, size: CALLBACK_LAYOUTS.LobbyEnter_t.x64.size },
-  { id: 3401, size: CALLBACK_LAYOUTS.SteamUGCQueryCompleted_t.x64.size }
+  { id: 3401, size: CALLBACK_LAYOUTS.SteamUGCQueryCompleted_t.x64.size },
+  // quick 261230-vn4: ISteamRemoteStorage FileWriteAsync / FileReadAsync.
+  {
+    id: 1331,
+    size: CALLBACK_LAYOUTS.RemoteStorageFileWriteAsyncComplete_t.x64.size
+  },
+  {
+    id: 1332,
+    size: CALLBACK_LAYOUTS.RemoteStorageFileReadAsyncComplete_t.x64.size
+  }
 ]
 for (const name of [
   'LobbyCreated_t',
   'LobbyMatchList_t',
   'LobbyEnter_t',
-  'SteamUGCQueryCompleted_t'
+  'SteamUGCQueryCompleted_t',
+  'RemoteStorageFileWriteAsyncComplete_t',
+  'RemoteStorageFileReadAsyncComplete_t'
 ] as const) {
   if (CALLBACK_LAYOUTS[name].x64.size !== CALLBACK_LAYOUTS[name].x86.size) {
     throw new Error(`${name} differs between x64 and x86 call-result rows`)
@@ -6115,7 +6496,9 @@ function emitVtableStubBody(
       header +
       `static ${localReturn} THISCALL ${funcName}(${signatureParams}) {\n` +
       `  (void)self;\n` +
-      `${body}\n` +
+      `${body
+        .replace(/\bGL_ORD\b/g, String(manifest.ordinal))
+        .replace(/\bGL_SLOT\b/g, String(method.slot))}\n` +
       `}\n`
     )
   }
@@ -7838,8 +8221,15 @@ static void *resolve_iface_by_exact_version(const char *version);
   const ifaceTableAndBareAccessors =
     emitIfaceTableAndBareAccessors(sortedManifests)
 
+  const remoteStorageBlock = manifests.some(
+    (m) =>
+      m.family === 'SteamRemoteStorage' && m.methods.some((x) => x.shimLocal)
+  )
+    ? REMOTE_STORAGE_LOCAL_C
+    : ''
+
   return (
-    `${header}${emitX86NullObjects(manifests)}${vtableSections}\n` +
+    `${header}${remoteStorageBlock}${emitX86NullObjects(manifests)}${vtableSections}\n` +
     `// === Legacy bare accessors (51-06 Task 2, selected per game via gamelib_bridge.cfg's iface.<Family>=<Version>) ===\n\n` +
     `${ifaceTableAndBareAccessors}\n` +
     `// === Flat SteamAPI_* exports (acceptance-set superset, R3 finding #9) ===\n\n` +
@@ -8275,6 +8665,14 @@ function emitDispatchCase(
       `      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: ${manifest.family} is app-scoped -- refused in identity-only mode`
     )
   }
+  // quick 261230-vn4 (D-04): every ISteamRemoteStorage case, custom ones
+  // included, forwards nothing unless the helper was started with
+  // `--cloud ready`.
+  if (manifest.family === 'SteamRemoteStorage') {
+    lines.push(
+      `      if (!g_bd_cloud_ready) { *respLen = 0; return 1; } // D-04: cloud is off for this session`
+    )
+  }
   if (isAppIdReport) {
     lines.push(
       `      if (g_bd_identity_only) { // D-51-04: identity-only reports the launching game's real AppID, never 480`
@@ -8481,7 +8879,11 @@ function emitDispatchCase(
         `        ${varName} = ${bufName};`,
         `      } else {`,
         `        ${varName}_len = 0;`,
-        `      }`
+        `      }`,
+        // quick 261230-vn4: a NULL or empty file name never reaches Steam.
+        ...(manifest.family === 'SteamRemoteStorage'
+          ? [`      if (${varName}_len == 0) { *respLen = 0; return 1; }`]
+          : [])
       )
       callArgs.push(varName)
       offsetExpr = `(${offsetExpr} + 4 + ${varName}_len)`
@@ -8545,6 +8947,11 @@ function emitDispatchCase(
     ) {
       lines.push(
         `      ${returnType} __ret = ${callExpr};`,
+        // The flat export returns a C bool: only its low byte is defined.
+        ...(manifest.family === 'SteamRemoteStorage' &&
+        method.returns === 'bool'
+          ? ['      __ret &= 0xff;']
+          : []),
         ...emitPolicyHooks(method),
         `      if (respCap < ${width}) { *respLen = 0; return 1; }`,
         `      memcpy(resp, &__ret, ${width});`,
@@ -8959,6 +9366,15 @@ export function generateDispatchHeader(
     `// GetAppID.\n` +
     `static int g_bd_identity_only = 0;\n` +
     `static uint32_t g_bd_report_appid = 0;\n\n` +
+    `// quick 261230-vn4 (D-04): off unless bridge_helper.c's argv said\n` +
+    `// \`--cloud ready\`. The limits below are the shim's GL_RS_* values.\n` +
+    `static int g_bd_cloud_ready = 0;\n` +
+    `void bridge_dispatch_set_cloud_ready(int on) {\n` +
+    `  g_bd_cloud_ready = on ? 1 : 0;\n` +
+    `}\n` +
+    `#define BD_RS_MAX_FILE_BYTES ${REMOTE_STORAGE_MAX_FILE_BYTES}u\n` +
+    `#define BD_RS_CHUNK_BYTES ${REMOTE_STORAGE_CHUNK_BYTES}u\n` +
+    `#define BD_RS_NAME_MAX_BYTES ${WIRE_IN_STRING_MAX_BYTES}u\n\n` +
     `void bridge_dispatch_set_identity_only(int on, uint32_t reportAppId) {\n` +
     `  g_bd_identity_only = on ? 1 : 0;\n` +
     `  g_bd_report_appid = reportAppId;\n` +

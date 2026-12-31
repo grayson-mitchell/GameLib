@@ -574,9 +574,6 @@
             "resumeInstallHint": "Instalare incompletă — reia descărcarea în GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Aceasta elimină fiecare copie instalată a acestui joc din toate locațiile de instalare. Această acțiune nu poate fi anulată.",
-            "removeAllCopiesConfirmTitle": "Elimini toate copiile?",
-            "removeAllCopiesLabel": "Elimină toate copiile…"
         },
         "update": {
             "branchUnknown": "GameLib nu vede ramura {{branch}} a jocului {{title}}, deci nu îl poate actualiza.",

@@ -1743,5 +1743,149 @@
         }
       }
     }
+  },
+  "SteamRemoteStorage": {
+    "FileWrite": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWrite",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_write"
+    },
+    "FileRead": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileRead",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read"
+    },
+    "FileWriteAsync": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteAsync",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_write_async"
+    },
+    "FileReadAsync": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileReadAsync",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read_async"
+    },
+    "FileReadAsyncComplete": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileReadAsyncComplete",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read_async_complete"
+    },
+    "FileForget": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileForget",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "FileDelete": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileDelete",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "SetSyncPlatforms": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "FileExists": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileExists",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "FilePersisted": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FilePersisted",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "GetFileSize": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileSize",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "GetFileTimestamp": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileTimestamp",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "GetSyncPlatforms": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms",
+      "params": {
+        "pchFile": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "FileWriteStreamOpen": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_open"
+    },
+    "FileWriteStreamWriteChunk": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_chunk"
+    },
+    "FileWriteStreamClose": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_close"
+    },
+    "FileWriteStreamCancel": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_cancel"
+    },
+    "GetFileCount": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileCount"
+    },
+    "GetFileNameAndSize": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_name_and_size"
+    },
+    "GetQuota": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetQuota",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_get_quota"
+    },
+    "IsCloudEnabledForAccount": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount"
+    },
+    "IsCloudEnabledForApp": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp"
+    },
+    "GetLocalFileChangeCount": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetLocalFileChangeCount"
+    },
+    "GetLocalFileChange": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetLocalFileChange",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_local_file_change"
+    },
+    "BeginFileWriteBatch": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_BeginFileWriteBatch"
+    },
+    "EndFileWriteBatch": {
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_EndFileWriteBatch"
+    }
   }
 }

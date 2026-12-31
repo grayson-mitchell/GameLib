@@ -565,9 +565,6 @@
             "resumeInstallHint": "O'rnatish yakunlanmagan — yuklab olishni GameLib'da davom ettiring"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Bu barcha o'rnatish joylaridagi ushbu o'yinning barcha o'rnatilgan nusxalarini olib tashlaydi. Bu amalni bekor qilib bo'lmaydi.",
-            "removeAllCopiesConfirmTitle": "Barcha nusxalar olib tashlansinmi?",
-            "removeAllCopiesLabel": "Barcha nusxalarni olib tashlash…"
         },
         "update": {
             "branchUnknown": "GameLib {{title}} o'yinining {{branch}} tarmog'ini ko'ra olmaydi, shuning uchun uni yangilay olmaydi.",

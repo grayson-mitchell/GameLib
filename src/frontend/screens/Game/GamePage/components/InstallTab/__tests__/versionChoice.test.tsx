@@ -130,7 +130,8 @@ function Rows({
     isThirdPartyManaged: false,
     hasWinePrefix: false,
     hasChangelog: false,
-    cloudSavesAvailable: false
+    cloudSavesAvailable: false,
+    steamInstallCount: 0
   })
   const context = {
     appName: gameInfo.app_name,

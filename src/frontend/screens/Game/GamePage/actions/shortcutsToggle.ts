@@ -1,5 +1,4 @@
 import { Runner } from 'common/types'
-import { isInvokeTimeout, reportRowActionFailure } from './rowAction'
 
 // Not exported: used only within this module (same ts-prune precedent as
 // `rowAction.ts`).
@@ -40,9 +39,6 @@ interface ToggleShortcutsOptions {
  * a contradiction or a rejection reverts the switch by clearing the pending
  * position. A rejection leaves the state unchanged.
  *
- * An invoke timeout (CR-02) is not a failure: the backend may still be working,
- * so the state is re-read from disk (`shortcutsExists`) and no failure shows.
- *
  * `setBusy(false)` runs in `finally`, so the spinner cannot stick. This never
  * rethrows: React does not await an onClick promise, so a rethrow would become
  * an unhandled rejection.
@@ -78,11 +74,6 @@ export async function toggleShortcuts({
     // one does. An answer that contradicts the request is a failure (D-18).
     setFailed?.(hasShortcuts ? result === true : result !== true)
   } catch (error) {
-    if (isInvokeTimeout(error)) {
-      await rereadShortcuts(channel, appName, runner, setHasShortcuts)
-      return
-    }
-
     let errorText = '<unstringifiable error>'
     try {
       errorText =
@@ -115,32 +106,5 @@ export async function toggleShortcuts({
   } finally {
     setPending?.(null)
     setBusy(false)
-  }
-}
-
-/** CR-02: the outcome of a timed-out call is unknown, so ask the disk. */
-async function rereadShortcuts(
-  channel: string,
-  appName: string,
-  runner: Runner,
-  setHasShortcuts: (exists: boolean) => void
-): Promise<void> {
-  try {
-    window.api.logInfo(
-      `${channel} for ${appName}: the invoke timed out while the backend may still be working, so the switch re-reads the disk`
-    )
-  } catch {
-    // a missing log signal must not stop the re-read
-  }
-
-  try {
-    const exists = await window.api.shortcutsExists(appName, runner)
-    setHasShortcuts(exists === true)
-  } catch (probeError) {
-    reportRowActionFailure({
-      action: 'shortcutsExists',
-      appName,
-      error: probeError
-    })
   }
 }

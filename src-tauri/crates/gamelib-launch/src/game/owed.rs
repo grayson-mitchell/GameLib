@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 use super::capture::launch_file_stem;
 use super::readopt::record_names;
@@ -62,24 +62,32 @@ pub fn remove_owed(app_folder: &Path, app_id: &str) -> Result<(), RecordError> {
     remove_record(&owed_path(app_folder, app_id))
 }
 
-fn read_owed(path: &Path) -> Result<OwedScript, RecordError> {
+/// The checked read of one small file of the `launches` folder, of exactly `version`.
+pub(super) fn read_kept<T: DeserializeOwned>(path: &Path, version: u32) -> Result<T, RecordError> {
     let value: serde_json::Value =
         serde_json::from_slice(&read_checked(path)?).map_err(|_| RecordError::Decode)?;
-    if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(OWED_VERSION)) {
+    if value.get("version").and_then(serde_json::Value::as_u64) != Some(u64::from(version)) {
         return Err(RecordError::Version);
     }
     serde_json::from_value(value).map_err(|_| RecordError::Decode)
 }
 
-/// Every owed after script on disk, at most [`OWED_CAP`]; the rest waits for a later start. A file that is none (undecodable,
-/// or not at the path its own appId names) is removed when it is ours; a newer build's stays.
-pub fn owed_scripts(app_folder: &Path) -> Vec<OwedScript> {
+/// Every file of the `launches` folder ending in `suffix` that reads as a `T` of `version` and lies where `path_of` puts it,
+/// at most `cap` files looked at. A file that is none (undecodable, or not at its own path) is removed when it is ours; a
+/// newer build's stays.
+pub(super) fn kept_files<T: DeserializeOwned>(
+    app_folder: &Path,
+    suffix: &str,
+    version: u32,
+    cap: usize,
+    path_of: impl Fn(&T) -> PathBuf,
+) -> Vec<T> {
     let dir = app_folder.join("launches");
     let mut found = Vec::new();
-    for name in record_names(&dir, SUFFIX).into_iter().take(OWED_CAP) {
+    for name in record_names(&dir, suffix).into_iter().take(cap) {
         let path = dir.join(name);
-        match read_owed(&path) {
-            Ok(owed) if owed_path(app_folder, &owed.app_id) == path => found.push(owed),
+        match read_kept::<T>(&path, version) {
+            Ok(kept) if path_of(&kept) == path => found.push(kept),
             Ok(_) | Err(RecordError::Decode | RecordError::TooLarge | RecordError::Insecure) => {
                 if is_ours_regular_file(&path) {
                     let _ = remove_record(&path);
@@ -89,6 +97,18 @@ pub fn owed_scripts(app_folder: &Path) -> Vec<OwedScript> {
         }
     }
     found
+}
+
+/// Every owed after script on disk, at most [`OWED_CAP`]; the rest waits for a later start. A file that is none (undecodable,
+/// or not at the path its own appId names) is removed when it is ours; a newer build's stays.
+pub fn owed_scripts(app_folder: &Path) -> Vec<OwedScript> {
+    kept_files(
+        app_folder,
+        SUFFIX,
+        OWED_VERSION,
+        OWED_CAP,
+        |owed: &OwedScript| owed_path(app_folder, &owed.app_id),
+    )
 }
 
 #[cfg(test)]

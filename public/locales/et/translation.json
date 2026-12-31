@@ -450,8 +450,7 @@
     },
     "notify": {
         "error": {
-            "move": "Viga mängu liigutamisel",
-            "reparing": "Viga parandamisel"
+            "move": "Viga mängu liigutamisel"
         },
         "finished": {
             "add": {

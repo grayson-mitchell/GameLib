@@ -727,6 +727,16 @@ async fn launch_inner(
         return Ok(true);
     }
 
+    // The Godot default (`gamelib_knownfix::godot`).
+    gamelib_knownfix::godot::apply_launch_default(
+        &ctx.launch.knownfix,
+        app_name,
+        gamelib_knownfix::types::Runner::Sideload,
+        &settings,
+        Some(std::path::Path::new(&executable)),
+    )
+    .await;
+
     log_backend(
         ctx,
         Level::Info,

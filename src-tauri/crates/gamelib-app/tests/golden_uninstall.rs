@@ -19,7 +19,7 @@ use gamelib_app::uninstall::steam::{
 };
 use gamelib_app::uninstall::{
     finish_steam_uninstall, uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal,
-    Runner, RunnerCall, SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
+    Runner, RunnerCall, SafetyRequest, ShownBottle, StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use serde_json::{json, Value};
 
@@ -122,6 +122,10 @@ struct Scripted<'a> {
     remaining: RefCell<VecDeque<Value>>,
     ran: Cell<bool>,
     host: Host,
+    /// What the leftover removal answers; no golden records it, and none is answered by default.
+    leftovers: Vec<Removal>,
+    /// For each call of the leftover removal, the effect recorded next when it was made.
+    leftover_calls: RefCell<Vec<Value>>,
 }
 
 /// What the port answers that no golden records; [`Host::default`] is the recorder's host.
@@ -151,6 +155,8 @@ impl<'a> Scripted<'a> {
             ),
             ran: Cell::new(false),
             host: Host::default(),
+            leftovers: Vec::new(),
+            leftover_calls: RefCell::new(Vec::new()),
         }
     }
 
@@ -358,6 +364,14 @@ impl UninstallPorts for Scripted<'_> {
         self.next(json!({ "frontend": "steamRequestNotice", "payload": notice }));
     }
 
+    fn remove_move_leftovers(&self) -> Vec<Removal> {
+        let next = self.remaining.borrow().front().cloned();
+        self.leftover_calls
+            .borrow_mut()
+            .push(next.unwrap_or(Value::Null));
+        self.leftovers.clone()
+    }
+
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {
         let (channel, args) = match call {
             RunnerCall::Legendary { app_name } => {
@@ -413,6 +427,7 @@ fn request_of(input: &Value, runner: Runner) -> UninstallRequest {
         should_remove_prefix: input["shouldRemovePrefix"].as_bool().unwrap(),
         should_remove_setting: input["shouldRemoveSetting"].as_bool().unwrap(),
         confirmed: false,
+        bottle: None,
     }
 }
 
@@ -428,6 +443,18 @@ fn replay(name: &str, golden: &Value, effects: &Value) {
         VecDeque::<Value>::new(),
         "{name}: recorded effects never happened"
     );
+    // Leftovers go in exactly the cases that end uninstalled: after the last of the game's own files, right before the
+    // "uninstalled" notification.
+    let uninstalled = effects
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|effect| effect["notify"]["body"] == "notify.uninstalled");
+    let called = port.leftover_calls.borrow();
+    assert_eq!(called.len(), usize::from(uninstalled), "{name}");
+    for next in called.iter() {
+        assert_eq!(next["notify"]["body"], "notify.uninstalled", "{name}");
+    }
     // The callback always resolved with nothing; the port answers nothing.
     assert_eq!(golden["answer"], Value::Null, "{name}");
 }
@@ -575,6 +602,80 @@ fn an_unreadable_route_answer_never_reaches_a_removal() {
     }
 }
 
+/// quick 261231-cdj: the report the box showed reaches the bridge op as it came.
+#[test]
+fn the_shown_bottle_report_reaches_the_bridge_op() {
+    let (golden, mut effects) = case("steam--bridge-removed");
+    let shown =
+        json!({ "contents": { "found": ["drive_c/Games"], "complete": true }, "keep": true });
+    effects[2]["args"][0]["bottle"] = shown.clone();
+    let effects = Value::Array(effects);
+    let port = Scripted::new("a shown report", &golden["input"], &effects);
+    let mut request = request_of(&golden["input"], Runner::Steam);
+    request.bottle = Some(ShownBottle(shown));
+    assert!(!format!("{request:?}").contains("drive_c"));
+    uninstall(&request, &port);
+    assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+}
+
+/// quick 261231-cdj: a bottle that holds more than was shown removes nothing, says why and ends stopped.
+#[test]
+fn a_bottle_that_holds_more_than_was_shown_ends_with_its_own_notice() {
+    let (golden, effects) = case("steam--bridge-removed");
+    let mut bridge = effects[2].clone();
+    bridge.as_object_mut().unwrap().remove("reply");
+    bridge["reject"] = json!("steambridge_uninstall:contents-changed");
+    let expected = [
+        effects[0].clone(),
+        effects[1].clone(),
+        bridge,
+        json!({ "rust": "steampoll_next_notice_seq", "args": [], "reply": 7 }),
+        json!({ "frontend": "steamRequestNotice", "payload": {
+            "appId": "999000111", "title": "Test Game",
+            "kind": "uninstall-refused-bottle-contents", "seq": 7 } }),
+        done(),
+    ];
+    run_on(&golden, &expected, Host::default(), false);
+}
+
+/// quick 261231-cdj: an uninstall that keeps the bottle and could not remove the game removes nothing, says why
+/// with the notice the Steam uninstall already has for it, and ends stopped.
+#[test]
+fn a_kept_bottle_whose_game_stayed_ends_with_the_notice_of_why() {
+    for (word, kind) in [
+        ("steambridge_uninstall:running", "uninstall-refused-running"),
+        (
+            "steambridge_uninstall:check-failed",
+            "uninstall-check-failed",
+        ),
+        (
+            "steambridge_uninstall:unverified",
+            "uninstall-refused-unverified",
+        ),
+        (
+            "steambridge_uninstall:unfinished",
+            "uninstall-refused-unfinished",
+        ),
+        // Files are gone by then, so it is the failed uninstall's notice and not a "nothing was deleted" one.
+        ("steambridge_uninstall:delete-failed", "uninstall-failed"),
+    ] {
+        let (golden, effects) = case("steam--bridge-removed");
+        let mut bridge = effects[2].clone();
+        bridge.as_object_mut().unwrap().remove("reply");
+        bridge["reject"] = json!(word);
+        let expected = [
+            effects[0].clone(),
+            effects[1].clone(),
+            bridge,
+            json!({ "rust": "steampoll_next_notice_seq", "args": [], "reply": 7 }),
+            json!({ "frontend": "steamRequestNotice", "payload": {
+                "appId": "999000111", "title": "Test Game", "kind": kind, "seq": 7 } }),
+            done(),
+        ];
+        run_on(&golden, &expected, Host::default(), false);
+    }
+}
+
 #[test]
 fn a_bridge_uninstall_never_touches_the_stored_prefix() {
     // A bottled game's stored prefix is the shared Steam bottle: asked to remove it, the uninstall does nothing more.
@@ -637,4 +738,42 @@ fn a_bridge_refusal_outside_the_known_words_is_a_failure() {
         effects[2]["reply"] = reply;
         run_on(&golden, &effects, Host::default(), false);
     }
+}
+
+/// A folder an interrupted move left that stayed is told to the user, and the uninstall still ends as a finished one.
+#[test]
+fn a_leftover_that_stayed_pushes_one_refusal_and_the_uninstall_still_finishes() {
+    let (golden, mut effects) = case("legendary--success");
+    let input = &golden["input"];
+    let notify = effects
+        .iter()
+        .position(|effect| effect["notify"]["body"] == "notify.uninstalled")
+        .unwrap();
+    let refusal = |outcome: &str, reason: &str| {
+        json!({ "frontend": "removalRefusedNotice",
+                "payload": { "kind": "remove-move-leftover", "outcome": outcome, "reason": reason,
+                             "title": input["title"], "appName": input["appName"], "runner": "legendary" } })
+    };
+    // A word the notice does not know reads as `bad-reply`.
+    effects.splice(
+        notify..notify,
+        [
+            refusal("refused", "bad-reply"),
+            refusal("failed", "delete-failed"),
+        ],
+    );
+    let effects = Value::Array(effects);
+    let mut port = Scripted::new("a leftover that stayed", input, &effects);
+    let blocked = |reason: &str| Blocked {
+        reason: Some(reason.to_string()),
+        other_key: None,
+    };
+    port.leftovers = vec![
+        Removal::Removed,
+        Removal::Refused(blocked("holds-another-leftover")),
+        Removal::Failed(blocked("delete-failed")),
+    ];
+    uninstall(&request_of(input, Runner::Legendary), &port);
+    assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+    assert_eq!(port.leftover_calls.borrow().len(), 1);
 }

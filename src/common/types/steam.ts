@@ -199,6 +199,10 @@ export interface SteamBridgeRouteVerdict {
   /** D-51-04: true when the bridge helper fell back to AppID 480
    * identity-only for this game (real-AppID init failed). */
   identityFallback: boolean
+  /** Steam's app info lists save folders Steam syncs itself (Auto-Cloud). The
+   * bridge does not sync them, so the game page says so. `false` also means
+   * "not read yet". */
+  autoCloud: boolean
   /** D-51-10/11: the user's own override, persisted beside the scan verdict
    * (`bridge.userRoute` on `SteamMetadataCacheEntry`) — `null` means no
    * override has ever been set. */
@@ -235,6 +239,25 @@ export interface SteamSetupDownloadProgress {
 }
 
 /**
+ * quick 261231-gjo: one update the Steam client runs by itself, as `client_updates.rs` sends it on
+ * `steamClientUpdates`.
+ */
+export interface SteamClientUpdate {
+  appName: string
+  /** a whole number, 0 to 99 */
+  percent: number
+  /** the downloaded amount; left out while the total is unknown */
+  bytes?: string
+}
+
+/** The whole state, never a change to it. */
+export interface SteamClientUpdatesPayload {
+  updates: SteamClientUpdate[]
+  /** the apps that finished since the last snapshot */
+  finished: string[]
+}
+
+/**
  * quick 261106-pvk: Steam never picked up a delegated request. The renderer
  * maps `kind` to catalogue strings and shows each notice once per `seq`.
  */
@@ -244,6 +267,8 @@ export interface SteamRequestNoticePayload {
   kind: SteamRequestNoticeToastKind | SteamDirectExitDialogKind
   /** only for uninstall-steam-error */
   code?: number
+  /** only for uninstall-bottle-left and uninstall-bottle-kept: the bridge bottle that stayed */
+  bottle?: string
   /** only for adopt-restart-* kinds: the backend's direct-launch verdict applies (Phase 81 D-05) */
   launchWithoutSteam?: boolean
   /**
@@ -282,7 +307,15 @@ type SteamRequestNoticeToastKind =
   | 'verify-helper-failed'
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
+  /** quick 261231-cdj: the bridge bottle holds something the uninstall box did not show; nothing was removed */
+  | 'uninstall-refused-bottle-contents'
+  /** quick 261231-cdj: the game in a bridge bottle has an unfinished download or update; nothing was removed */
+  | 'uninstall-refused-unfinished'
   | 'uninstall-failed'
+  /** quick 261230-l5r: "Remove all Steam installs" deleted the bridge files and could not delete the bottle */
+  | 'uninstall-bottle-left'
+  /** quick 261231-cdj: the bridge files went and the bottle was kept, because it holds more than was shown */
+  | 'uninstall-bottle-kept'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
   | 'adopt-restart-quit-timeout'
@@ -385,6 +418,33 @@ interface SteamExtraInfo extends ExtraInfo {
   steamPlaytimeMinutes?: number
   /** Unix-seconds timestamp of the last play session from getUserOwnedApps(); undefined/0 when never played */
   steamLastPlayed?: number
+}
+
+/**
+ * quick 261231-cdj: what a game's bridge bottle holds beyond the game GameLib installed, as the Rust scan answers
+ * it. `found` are paths relative to the bottle, as `drive_c/Games/Foo`; `complete: false` means that not
+ * everything could be checked. The renderer shows it and sends back the one it showed.
+ */
+export interface BridgeBottleContents {
+  found: string[]
+  complete: boolean
+}
+
+/**
+ * One Steam install of a title, as `getSteamInstallCopies` lists it and `steamRemoveAllCopies` takes it back.
+ */
+export interface SteamInstallCopy {
+  source: 'native' | 'bottle' | 'bridge'
+  /** The folder on disk. */
+  installPath: string
+  /** The bottle that is deleted with this install, or `null` when no bottle goes. */
+  bottle: string | null
+  /** What that bottle holds beyond the game; set exactly when `bottle` is. */
+  bottleContents: BridgeBottleContents | null
+  /** Another game uses the folder: only Steam's record of this game is removed. */
+  folderShared: boolean
+  /** Steam removes this install, after its own confirmation (`native` only). */
+  steamAsks: boolean
 }
 
 /** @public Declared here and pinned to this file by common/__tests__/typesHomes.test.ts. */

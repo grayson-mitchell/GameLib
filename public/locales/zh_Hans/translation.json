@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "移动游戏时出错",
-            "reparing": "修复时出错"
+            "move": "移动游戏时出错"
         },
         "finished": {
             "add": {

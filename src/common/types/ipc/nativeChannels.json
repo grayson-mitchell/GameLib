@@ -720,6 +720,82 @@
         [{ "appName": "abc", "path": "/games/new", "runner": "gog" }, "again"]
       ]
     },
+    "getInterruptedMoves": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "InterruptedMove[]",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "deleteMoveLeftover": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "note": "names one of this game's own records of an unfinished move; no argument names a folder"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog", "0123456789ab"],
+        ["abc", "legendary", "ffffffffffff"],
+        ["abc", "nile", "000000000000"]
+      ],
+      "invalid": [
+        [],
+        ["abc", "gog"],
+        ["", "gog", "0123456789ab"],
+        ["abc", "epic", "0123456789ab"],
+        ["abc", "gog", ""],
+        ["abc", "gog", "0123456789AB"],
+        ["abc", "gog", "../../games"],
+        ["abc", "gog", 7],
+        ["abc", "gog", "0123456789ab", "extra"]
+      ]
+    },
     "importGame": {
       "kind": "invoke",
       "slice": "app-shell",
@@ -1087,6 +1163,12 @@
           "type": "boolean",
           "optional": true,
           "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        },
+        {
+          "name": "bridgeBottle",
+          "type": "{ contents: BridgeBottleContents; keep: boolean }",
+          "optional": true,
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete }, keep }` (`keep`: the bottle stays and only the game goes), at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void",
@@ -1098,7 +1180,27 @@
         ["220", "steam", false, false],
         ["220", "steam", false, false, true],
         ["220", "steam", false, false, false],
-        ["220", "steam", false, false, null]
+        ["220", "steam", false, false, null],
+        ["220", "steam", false, false, true, null],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "keep": false }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          {
+            "contents": { "found": ["drive_c/Games/Foo"], "complete": false },
+            "keep": true
+          }
+        ]
       ],
       "invalid": [
         [],
@@ -1116,7 +1218,72 @@
         ["abc", "gog", "true", false],
         ["abc", "gog", false, null],
         ["abc", "gog", false, false, "extra"],
-        ["abc", "gog", false, false, true, true]
+        ["abc", "gog", false, false, true, true],
+        ["220", "steam", false, false, true, {}],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [] }, "keep": false }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [7], "complete": true }, "keep": false }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          {
+            "contents": { "found": [], "complete": true },
+            "keep": false,
+            "name": "x"
+          }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          {
+            "contents": { "found": [], "complete": true, "path": "/x" },
+            "keep": false
+          }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true } }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "keep": "no" }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "keep": false },
+          null
+        ]
       ]
     },
     "getGameInfo": {
@@ -5155,11 +5322,34 @@
           "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
         }
       ],
-      "returns": "{ gamelibDelete: boolean, delegated: boolean }",
+      "returns": "{ gamelibDelete: boolean, delegated: boolean, bridgeBottle: { name: string, contents: BridgeBottleContents } | null }",
       "valid": [[], [null], ["570"], ["abc"], [""]],
       "invalid": [
         [42],
         [true],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
+    "getSteamInstallCopies": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed reply and reads nothing; so do every platform but macOS and every failure"
+        }
+      ],
+      "returns": "{ copies: SteamInstallCopy[] }",
+      "valid": [["570"], ["abc"], [""], ["5;70"]],
+      "invalid": [
+        [],
+        [null],
+        [42],
         [{}],
         ["570", "extra"],
         ["11111111111111111111111111111111111111111111111111111111111111111"]
@@ -7415,11 +7605,252 @@
           "name": "appName",
           "type": "string",
           "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        },
+        {
+          "name": "copies",
+          "type": "SteamInstallCopy[]",
+          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice, a bottle report only with a bottle; only one that is still equal to the current list, its bottle report apart, is removed, and a bridge bottle only when it holds nothing the report does not name"
+        },
+        {
+          "name": "keepBottle",
+          "type": "boolean",
+          "note": "the bridge bottle stays and only the game in it goes"
         }
       ],
-      "returns": "{ removed: number, refused: number, error?: string }",
-      "valid": [["abc"], [""], ["../570"], [570]],
-      "invalid": [[], ["570", null]]
+      "returns": "{ removed: number, refused: number, handedToSteam?: true, bottleLeft?: true, error?: string }",
+      "valid": [
+        [
+          "abc",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "../570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          570,
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          true
+        ]
+      ],
+      "invalid": [
+        [],
+        ["570"],
+        ["570", null],
+        ["570", [], false],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            },
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "shared",
+              "installPath": "/x"
+            }
+          ],
+          false
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false,
+          null
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ]
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          "no"
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          null
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": null,
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [7],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ]
+      ]
     }
   }
 }

@@ -23,8 +23,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_steaminstall::plan::CancelToken;
 use tokio_util::sync::CancellationToken;
 
+use super::cloud_sync::CloudVerdict;
 use super::lines::InitOutcome;
 use super::secret::Secret;
 
@@ -49,6 +51,9 @@ pub struct Entry {
     pub identity_only: bool,
     /// The per-spawn secret (env only, never argv).
     secret: Secret,
+    /// What the Steam Cloud download said for this play session (261230-vn4, D-05): the helper was spawned with
+    /// `--cloud ready` exactly when it is ready, and a later launch that reuses the entry keeps it.
+    pub cloud: CloudVerdict,
     /// Fires to end the child (the spawner kills the group through `gamelib-proc`).
     pub stop: CancellationToken,
     /// What the stderr lines have said.
@@ -62,9 +67,16 @@ impl Entry {
             app_id: app_id.to_string(),
             identity_only,
             secret,
+            cloud: CloudVerdict::NOT_ASKED,
             stop: CancellationToken::new(),
             state: Mutex::new(EntryState::default()),
         }
+    }
+
+    /// The entry with the Steam Cloud verdict its helper is spawned under.
+    pub fn with_cloud(mut self, cloud: CloudVerdict) -> Entry {
+        self.cloud = cloud;
+        self
     }
 
     /// The per-spawn secret, for the env var, the cfg file and the HELLO frame.
@@ -121,6 +133,8 @@ struct State {
     /// Advanced by every outside stop of an appId, present or not (the entry may already be gone: a Steam hold
     /// has none between its spawns).
     app_generations: HashMap<String, u64>,
+    /// What ends an appId's Steam Cloud download child early; the next outside stop fires it and drops it.
+    downloads: HashMap<String, CancelToken>,
 }
 
 impl State {
@@ -168,6 +182,15 @@ impl Registry {
         self.lock().stamp(app_id) == stamp
     }
 
+    /// The token the next [`Registry::stop`] of `app_id` fires: the download child runs under it (261230-vn4).
+    pub fn download_cancel(&self, app_id: &str) -> CancelToken {
+        self.lock()
+            .downloads
+            .entry(app_id.to_string())
+            .or_default()
+            .clone()
+    }
+
     /// The entry for `app_id`, or the one `make` builds and inserts, as one critical section (D-51-01: a live
     /// entry is reused whatever its identity-only flag). The flag is `true` when `make` ran. `make` runs under
     /// the lock, so it must not wait or spawn.
@@ -209,15 +232,34 @@ impl Registry {
         }
     }
 
-    /// An outside stop of the helper for `app_id` (the user's Stop): advances `app_id`'s stop generation, removes
-    /// its entry, fires its stop token (the spawner ends the child) and logs it. An ensure already running for the
+    /// An outside stop of the helper for `app_id` (the user's Stop): advances `app_id`'s stop generation, ends a
+    /// running Steam Cloud download, removes its entry, fires its stop token (the spawner ends the child) and logs it. An ensure already running for the
     /// appId is stale from here on and spawns nothing more (WR-03). `false` for an appId with no entry; the
     /// generation advances either way.
     pub fn stop(&self, app_id: &str) -> bool {
-        let removed = {
+        let (removed, download) = {
             let mut state = self.lock();
             *state.app_generations.entry(app_id.to_string()).or_insert(0) += 1;
-            state.take(app_id)
+            (state.take(app_id), state.downloads.remove(app_id))
+        };
+        // Outside the lock: a token runs its listeners on this thread.
+        if let Some(download) = download {
+            download.cancel();
+        }
+        stop_taken(removed)
+    }
+
+    /// [`Registry::stop`] only when the appId's helper was spawned with Steam Cloud on: the one kind that must not
+    /// outlive its session, because a later launch could reuse it without a download (261230-vn4).
+    pub fn stop_if_cloud_ready(&self, app_id: &str) -> bool {
+        let removed = {
+            let mut state = self.lock();
+            if find(&state.entries, app_id).is_some_and(|e| e.cloud.is_ready()) {
+                *state.app_generations.entry(app_id.to_string()).or_insert(0) += 1;
+                state.take(app_id)
+            } else {
+                None
+            }
         };
         stop_taken(removed)
     }
@@ -282,6 +324,7 @@ fn stop_entry(entry: &Entry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::helper::cloud_sync::HasCloud;
     use crate::helper::secret::new_secret;
 
     fn entry(app_id: &str, identity_only: bool) -> Arc<Entry> {
@@ -360,6 +403,17 @@ mod tests {
     }
 
     #[test]
+    fn a_stop_ends_the_download_of_its_own_app_only_and_the_next_one_gets_a_fresh_token() {
+        let reg = Registry::new();
+        let (a, b) = (reg.download_cancel("1"), reg.download_cancel("2"));
+        reg.retire("1");
+        assert!(!a.is_cancelled(), "the machine's own replacement ends none");
+        reg.stop("1");
+        assert!(a.is_cancelled() && !b.is_cancelled());
+        assert!(!reg.download_cancel("1").is_cancelled());
+    }
+
+    #[test]
     fn a_stop_of_another_app_overtakes_no_stamp() {
         let reg = Registry::new();
         let (a, b) = (reg.stamp("1"), reg.stamp("2"));
@@ -385,6 +439,26 @@ mod tests {
         assert!(reg
             .insert_if_absent_at("5", stamp, || entry("5", false))
             .is_ok());
+    }
+
+    #[test]
+    fn only_a_cloud_ready_helper_is_stopped_by_the_cloud_stop() {
+        let reg = Registry::new();
+        let (off, _) = reg.insert_if_absent("1", || entry("1", false));
+        let (on, _) = reg.insert_if_absent("2", || {
+            Arc::new(Entry::new("2", false, new_secret().unwrap()).with_cloud(
+                CloudVerdict::Ready {
+                    has_cloud: HasCloud::Yes,
+                },
+            ))
+        });
+        let stamp = reg.stamp("2");
+        assert!(!reg.stop_if_cloud_ready("1"));
+        assert!(!off.stop.is_cancelled() && reg.get("1").is_some());
+        assert!(reg.stop_if_cloud_ready("2"));
+        assert!(on.stop.is_cancelled() && reg.get("2").is_none());
+        assert!(!reg.is_current("2", stamp), "it is an outside stop");
+        assert!(!reg.stop_if_cloud_ready("3"));
     }
 
     #[test]

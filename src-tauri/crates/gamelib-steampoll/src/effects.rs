@@ -213,7 +213,7 @@ impl Continuation {
                             title: NotifyText::Literal(title),
                             body: key_text(
                                 "gamelib:steam.uninstall.copySurvives",
-                                "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+                                "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
                                 params,
                             ),
                         }

@@ -16,6 +16,9 @@ export const listSteamLibraryTargets = makeHandlerInvoker('listSteamLibraryTarge
 export const getSteamInstallAppTargets = makeHandlerInvoker('getSteamInstallAppTargets')
 // quick 261106-s3n: backend-authoritative "GameLib deletes this Steam game" verdict.
 export const getSteamDeleteRoute = makeHandlerInvoker('getSteamDeleteRoute')
+// quick 261230-l5r: the Steam installs of a title, for "Remove all Steam installs".
+/** @public reached only as `window.api.getSteamInstallCopies` through the preload api bundle, which knip cannot trace */
+export const getSteamInstallCopies = makeHandlerInvoker('getSteamInstallCopies')
 export const logoutSteam = makeListenerCaller('logoutSteam')
 
 // Phase 17 (17-04): dedicated Steam CrossOver bottle provisioning + status.
@@ -31,9 +34,11 @@ export const getSteamBridgeRoute = makeHandlerInvoker('getSteamBridgeRoute')
 export const handleSteamRequestNotice = frontendListenerSlot('steamRequestNotice')
 /** @public reached only as `window.api.handleSteamAdoptionStatusChanged` through the preload api bundle, which knip cannot trace (Phase 81 D-07, D-03: the game page's adoption status, pushed live) */
 export const handleSteamAdoptionStatusChanged = frontendListenerSlot('steamAdoptionStatusChanged')
+/** @public reached only as `window.api.handleSteamClientUpdates` through the preload api bundle, which knip cannot trace (quick 261231-gjo: the updates Steam runs by itself) */
+export const handleSteamClientUpdates = frontendListenerSlot('steamClientUpdates')
 export const setSteamBridgeUserRoute = makeHandlerInvoker('setSteamBridgeUserRoute')
-// quick-260821-le0 (Task 3): sweeps every recorded install root for a Steam
-// title in one action — registered on BOTH runtimes.
+// quick-260821-le0 (Task 3), quick 261230-l5r: removes the Steam installs of a
+// title that the confirmation listed, in one action.
 export const steamRemoveAllCopies = makeHandlerInvoker('steamRemoveAllCopies')
 // quick 261117-p38: "Launch without Steam" -- the eligibility verdict and the launch (sidecar-only).
 /** @public reached only as `window.api.steamDirectLaunchVerdict` through the preload api bundle, which knip cannot trace */

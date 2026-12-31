@@ -112,6 +112,10 @@ interface GameInstallInfo {
 }
 
 export interface DLCInfo {
+  /**
+   * legendary answers null for an owned add-on that has nothing to install. `getInstallInfo` (frontend/helpers)
+   * leaves such an entry out, so every screen can rely on the text.
+   */
   app_name: string
   title: string
   is_installed?: boolean

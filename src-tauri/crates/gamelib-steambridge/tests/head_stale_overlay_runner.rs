@@ -325,6 +325,7 @@ fn a_launch_with_the_overlay_off_leaves_the_previous_clone() {
 fn a_launch_without_steam_leaves_the_previous_clone() {
     let opts = HeadOptions {
         without_steam: Some(Vec::new()),
+        ..HeadOptions::default()
     };
     assert_left_the_clone(&play("darwin", None, opts));
 }

@@ -1279,6 +1279,7 @@ describe('Console Steam platform offer (quick 261107-mr0)', () => {
     noticeRequired: false,
     stubbedInterfaces: [],
     identityFallback: false,
+    autoCloud: false,
     userRoute: null,
     installedIn: null
   })

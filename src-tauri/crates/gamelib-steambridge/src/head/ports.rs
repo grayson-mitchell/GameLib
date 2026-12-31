@@ -24,6 +24,7 @@ use super::input::LaunchParts;
 use super::settings::RunnerEntry;
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::Wrapper;
+use crate::helper::cloud_sync::CloudVerdict;
 use crate::place::PlaceArgs;
 use crate::session::launch::LaunchAnswer;
 
@@ -50,6 +51,14 @@ pub trait KnownFixPorts: Send + Sync {
         settings: Value,
         command_parts: Vec<String>,
         wait: bool,
+    ) -> BoxFuture<Result<WineRun, String>>;
+
+    /// One wine `reg add` in the bottle `settings` name, bounded at 15 s and answered when `reg.exe` exits, not when the
+    /// wine session it started does. A command that ran out of time answers no code, like one that did not run.
+    fn reg_add(
+        &self,
+        settings: Value,
+        command_parts: Vec<String>,
     ) -> BoxFuture<Result<WineRun, String>>;
 
     /// `winetricksInstallVerbs` (the `wine_winetricks_install` channel): one outcome word per verb, one after another,
@@ -497,6 +506,9 @@ pub struct DrmReady {
     /// The overlay's `CX_ENV` tokens for the DRM clone (`prepareOverlayTokens`), which the fire step merges into the launch's
     /// environment. Empty when the overlay is off or its route failed open (97.2-06): the launch then goes without it.
     pub overlay_tokens: Vec<String>,
+    /// What the Steam Cloud download before this launch said (261230-vn4). A DRM game reaches Steam itself, so this
+    /// gates nothing: it only decides the head's notice.
+    pub cloud: CloudVerdict,
 }
 
 /// What the DRM seam answers.

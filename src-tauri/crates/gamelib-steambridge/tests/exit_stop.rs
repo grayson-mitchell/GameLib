@@ -82,7 +82,12 @@ impl BottleControl for Probe {
 }
 
 impl HelperControl for Probe {
-    fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+    // No helper here serves Steam Cloud, so there is none to stop.
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         self.note(format!("helper-ensure {app_id}"));
         Box::pin(async { EnsureAnswer::Rejected("probe-has-no-helper") })
     }

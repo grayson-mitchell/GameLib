@@ -307,26 +307,35 @@ describe('Install tab source gates', () => {
     expect(zone).toContain('gates.removeAllCopies')
     expect(zone).toContain('aria-disabled')
     const hook = read(ACTIONS_DIR, 'useUninstallActions.ts')
-    expect(hook).toContain('uninstallNeedsConfirm(appName, runner)')
-    // The route query and its closed fallback, shared with the library card.
+    // The route query and its closed fallback, which the box reads.
     const decision = read(ACTIONS_DIR, 'steamUninstallConfirm.ts')
     expect(decision).toContain('.getSteamDeleteRoute(appName)')
     expect(decision).toContain('.catch(() => CLOSED_STEAM_DELETE_ROUTE)')
-    expect(decision).toContain('steamUninstallNeedsConfirm(route)')
+    expect(hook).toMatch(/showDialogModal\(\{[\s\S]*removeAllInstallsTitle/)
+    expect(hook).toContain('createElement(SteamInstallsConfirm')
+    // Yes sends the list its box was built from, and the choice the box showed (quick 261231-cdj).
     expect(hook).toMatch(
-      /showDialogModal\(\{[\s\S]*removeAllCopiesConfirmTitle/
+      /steamRemoveAllCopies\(\s*appName,\s*installs,\s*keepBottle\s*\)/
     )
-    expect(hook).toContain('steamRemoveAllCopies')
+    expect(hook).toContain('onRemoveAllCopiesYesClick(installs, !removeBottle)')
   })
 
-  it('no fact or switch row calls window.api.uninstall; the danger zone hook alone does (D-01)', () => {
+  it('the tab asks for the Steam installs on a Mac only and gates the button on their count (quick 261230-l5r)', () => {
+    const tab = read(TAB_DIR, 'index.tsx')
+    expect(tab).toMatch(
+      /useSteamInstalls\(gameInfo, \{\s*enabled:\s*is\.mac &&/
+    )
+    expect(tab).toContain('steamInstallCount: steamInstalls.installs.length')
+  })
+
+  it('no fact or switch row calls window.api.uninstall, nor does the danger zone hook: only UninstallModal does (D-01, quick 261231-g7a)', () => {
     for (const { name, code } of tabSources) {
       expect({ name, hit: code.includes('window.api.uninstall') }).toEqual({
         name,
         hit: false
       })
     }
-    expect(read(ACTIONS_DIR, 'useUninstallActions.ts')).toContain(
+    expect(read(ACTIONS_DIR, 'useUninstallActions.ts')).not.toContain(
       'window.api.uninstall('
     )
   })

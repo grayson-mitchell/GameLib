@@ -2,8 +2,12 @@
 //!
 //! An offline app does nothing and answers so. Otherwise the tile is told `repairing` with a zero progress (so it does
 //! not read the last operation's 100%), the store's own verify runs, and the tile is told `done` whatever happened. How
-//! it ended is answered as a [`RepairReport`] and, unless the run was stopped or handed to Steam, said in a
-//! notification. Pinned to `tests/fixtures/golden/repair/`, recorded from the real TypeScript.
+//! it ended is answered as a [`RepairReport`]. A failure found with the connection down is answered as offline
+//! ([`RepairPorts::looks_offline`]).
+//!
+//! **One rule for every result.** The renderer shows each one in the app. While no GameLib window is in front
+//! ([`RepairPorts::in_front`]) it is said in a notification too, in the same words. A run the user stopped is said
+//! nowhere. Pinned to `tests/fixtures/golden/repair/`, recorded from the real TypeScript.
 //!
 //! **A store answer is not evidence.** `legendary`, `gogdl` and `nile` exit 0 after several refusals and failures. For
 //! the first two "verified", "repaired" and "finished" come only from a line of the helper's own output that says the
@@ -15,11 +19,14 @@
 //! [`gamelib_core::helper_output`]; those only Verify reads are here.
 //!
 //! Where this departs from the TypeScript, `golden/repair/deltas.json` names it: a store answer that carries an error is
-//! a failure, not a finished repair; a store answer with no evidence is not a finished repair either; and a notification
-//! that could not be shown does not strand the tile (a port's [`RepairPorts::notify`] cannot fail).
+//! a failure, not a finished repair; a store answer with no evidence is not a finished repair either; a notification
+//! that could not be shown does not strand the tile (a port's [`RepairPorts::notify`] cannot fail); the notification
+//! uses the in-app words; and an offline or handed-to-Steam ending is announced as well.
 //!
 //! The Steam arm: the bridge's own verify for a title installed in its bridge bottle, else Mac Steam's validate for a
-//! title with a native manifest, else a refusal. Both are asked only for a numeric app id.
+//! title with a native manifest, else a refusal. Both are asked only for a numeric app id. Mac Steam refuses a game it has
+//! not loaded yet (GameLib installed it while Steam ran), so that is asked first ([`RepairPorts::steam_wait`]) and the
+//! answer says what the user has to do before a Verify can work.
 
 use gamelib_core::helper_output::{gogdl, legendary, nile, FileCheck, FILE_CHECK_FIELD};
 use serde::Serialize;
@@ -39,14 +46,38 @@ pub struct Text {
 
 /// The verify did not finish.
 pub const FAILED: Text = Text {
-    key: "notify.error.reparing",
-    default: "Error Repairing",
+    key: "gamelib:gamepage.installTab.failure.verify",
+    default: "Verify failed. Details are in the log.",
+};
+
+/// Another task holds the game or its store.
+pub const BUSY: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.busy",
+    default: "Another task for this game or store is still running. Try Verify again when it has finished.",
+};
+
+/// Steam verifies the files itself.
+pub const HANDED_TO_STEAM: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.steam",
+    default: "Steam is checking the files. Its Downloads page shows the progress.",
+};
+
+/// The computer is offline, so the verify did not finish.
+pub const OFFLINE: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.offline",
+    default: "You're offline. Verify needs an internet connection.",
 };
 
 /// The verify put damaged files right.
 pub const REPAIRED: Text = Text {
     key: "gamelib:steam.verify.repaired",
     default: "Repaired damaged files",
+};
+
+/// The verify put damaged files right, and the store counted them.
+pub const REPAIRED_COUNT: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.repairedCount",
+    default: "Repaired {{count}} damaged files",
 };
 
 /// The verify found nothing to repair.
@@ -74,7 +105,22 @@ pub const PARTLY_CHECKED: Text = Text {
         "Only part of this game could be checked. Everything that could be checked is fine now.",
 };
 
-/// The log line of such a run.
+/// GameLib installed the game while Steam ran, and Steam has not loaded it yet.
+pub const NEEDS_STEAM_RESTART: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.steamRestart",
+    default: "Steam hasn't picked up this game yet. Choose Restart Steam now on the game's page, then verify again.",
+};
+
+/// The same, with Steam at its sign-in screen.
+pub const NEEDS_STEAM_SIGN_IN: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.steamSignIn",
+    default: "Steam is signed out. Sign in to Steam, then verify again.",
+};
+
+/// The log line of a run that ran to its end.
+const FINISHED_LINE: &str = "Finished repairing";
+
+/// The log line of a run that partly checked the game.
 const PARTLY_CHECKED_LINE: &str = "Verify could check only part of the game";
 
 /// The log line of such a run.
@@ -96,8 +142,19 @@ pub enum VerifyOutcome {
     Failed,
     Busy,
     HandedOffToSteam,
+    /// Steam has not loaded the install yet: it has to be restarted first.
+    NeedsSteamRestart,
+    /// Steam has not loaded the install yet, and is signed out.
+    NeedsSteamSignIn,
     Stopped,
     Offline,
+}
+
+/// What the running Steam needs before it can verify a game GameLib installed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SteamWait {
+    Restart,
+    SignIn,
 }
 
 /// What a Verify answers the renderer.
@@ -160,12 +217,19 @@ pub struct RepairLine {
 /// What a repair reaches. Every method may block; the caller runs [`repair`] on a plain thread.
 pub trait RepairPorts {
     fn is_online(&self) -> bool;
+    /// One fresh, bounded look at the connection: whether the computer is offline right now. [`repair`] takes it at most
+    /// once, and only after a failure. An implementation answers false when it cannot tell.
+    fn looks_offline(&self) -> bool;
     fn send_status(&self, update: &StatusUpdate);
     fn send_progress(&self, update: &ProgressUpdate);
+    /// Whether a GameLib window is in front of the user. An implementation answers false when it cannot tell, so that a
+    /// result is said twice rather than missed.
+    fn in_front(&self) -> bool;
     /// The game's title, for the notification.
     fn title(&self) -> String;
-    /// Shows an OS notification. It cannot fail: an implementation that could not show one says so itself.
-    fn notify(&self, title: &str, body: &Text);
+    /// Shows an OS notification; `count` fills a counted text. It cannot fail: an implementation that could not show one
+    /// says so itself.
+    fn notify(&self, title: &str, body: &Text, count: Option<u64>);
     fn log(&self, line: &RepairLine);
     /// The GOG, Epic or Amazon crate's own `repair`: its answer, or the text of a call that did not answer one.
     fn store_repair(&self) -> Result<Value, String>;
@@ -175,6 +239,9 @@ pub trait RepairPorts {
     fn bridge_verify(&self) -> Result<Value, String>;
     /// Whether Mac Steam's library has a readable manifest for the title.
     fn acf_listed(&self) -> bool;
+    /// What Steam needs before it can verify the title; `None` when it can be asked. Asked only right before
+    /// [`steam_validate`](Self::steam_validate).
+    fn steam_wait(&self) -> Option<SteamWait>;
     /// `steaminstall_validate`: Mac Steam verifies the title.
     fn steam_validate(&self) -> Result<Value, String>;
 }
@@ -188,11 +255,25 @@ enum Ended {
     Unconfirmed,
     PartlyChecked,
     HandedToSteam,
+    /// Steam was not asked.
+    Waiting(SteamWait),
     Stopped,
     /// Another task holds the game or the store. The text is logged.
     Busy(String),
     /// `Some` text is logged; `None` when the store's own line already said it.
     Failed(Option<String>),
+}
+
+/// Why a verify has no answer.
+enum Unanswered {
+    Waiting(SteamWait),
+    Error(String),
+}
+
+impl From<String> for Unanswered {
+    fn from(error: String) -> Self {
+        Self::Error(error)
+    }
 }
 
 /// What a store helper's own output says about its check.
@@ -416,7 +497,11 @@ fn ended(request: &RepairRequest, answer: &Value) -> Ended {
 }
 
 /// A call that answered nothing.
-fn not_answered(runner: Runner, error: String) -> Ended {
+fn not_answered(runner: Runner, why: Unanswered) -> Ended {
+    let error = match why {
+        Unanswered::Waiting(wait) => return Ended::Waiting(wait),
+        Unanswered::Error(error) => error,
+    };
     if matches!(runner, Runner::Gog | Runner::Nile) && error.ends_with(ALREADY_RUNNING) {
         Ended::Busy(error)
     } else {
@@ -429,22 +514,25 @@ fn error_of(answer: &Value) -> Option<&str> {
 }
 
 /// The Steam arm's route.
-fn steam<P: RepairPorts>(app_id: &str, ports: &P) -> Result<Value, String> {
+fn steam<P: RepairPorts>(app_id: &str, ports: &P) -> Result<Value, Unanswered> {
     // T-98.3-19: no bottle or manifest path is built from anything but digits.
     let numeric = !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit());
     if numeric && ports.bridge_install() {
-        ports.bridge_verify()
+        Ok(ports.bridge_verify()?)
     } else if numeric && ports.acf_listed() {
-        ports.steam_validate()
+        match ports.steam_wait() {
+            Some(wait) => Err(Unanswered::Waiting(wait)),
+            None => Ok(ports.steam_validate()?),
+        }
     } else {
-        Err(format!(
+        Err(Unanswered::Error(format!(
             "Steam verifies this game inside its bottle (appId {app_id})"
-        ))
+        )))
     }
 }
 
 /// The store's verify, with the store's own log lines.
-fn verify<P: RepairPorts>(request: &RepairRequest, ports: &P) -> Result<Value, String> {
+fn verify<P: RepairPorts>(request: &RepairRequest, ports: &P) -> Result<Value, Unanswered> {
     let app_name = &request.app_name;
     match request.runner {
         Runner::Steam => steam(app_name, ports),
@@ -472,7 +560,37 @@ fn verify<P: RepairPorts>(request: &RepairRequest, ports: &P) -> Result<Value, S
             Ok(answer)
         }
         // The Amazon crate logs its own failed run.
-        Runner::Nile => ports.store_repair(),
+        Runner::Nile => Ok(ports.store_repair()?),
+    }
+}
+
+/// The text `report` is announced with; `None` for a stop.
+fn text_of(report: &RepairReport) -> Option<Text> {
+    Some(match report.outcome {
+        VerifyOutcome::Clean => CLEAN,
+        VerifyOutcome::Repaired if report.files.is_some() => REPAIRED_COUNT,
+        VerifyOutcome::Repaired => REPAIRED,
+        VerifyOutcome::Finished => FINISHED,
+        VerifyOutcome::Unconfirmed => UNCONFIRMED,
+        VerifyOutcome::PartlyChecked => PARTLY_CHECKED,
+        VerifyOutcome::Failed => FAILED,
+        VerifyOutcome::Busy => BUSY,
+        VerifyOutcome::HandedOffToSteam => HANDED_TO_STEAM,
+        VerifyOutcome::NeedsSteamRestart => NEEDS_STEAM_RESTART,
+        VerifyOutcome::NeedsSteamSignIn => NEEDS_STEAM_SIGN_IN,
+        VerifyOutcome::Offline => OFFLINE,
+        VerifyOutcome::Stopped => return None,
+    })
+}
+
+/// Says `report` in a notification while no GameLib window is in front. In front or not, the renderer shows every result
+/// itself, and a stop is said nowhere.
+fn announce<P: RepairPorts>(ports: &P, title: &str, report: &RepairReport) {
+    let Some(text) = text_of(report) else {
+        return;
+    };
+    if !ports.in_front() {
+        ports.notify(title, &text, report.files);
     }
 }
 
@@ -481,16 +599,18 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
     let app_name = &request.app_name;
     let runner = request.runner.as_str();
     if !ports.is_online() {
+        let report = RepairReport {
+            outcome: VerifyOutcome::Offline,
+            files: None,
+        };
+        announce(ports, &ports.title(), &report);
         line(
             ports,
             RepairLevel::Warning,
             LineSource::App,
             format!("App offline, skipping repair for game '{app_name}'."),
         );
-        return RepairReport {
-            outcome: VerifyOutcome::Offline,
-            files: None,
-        };
+        return report;
     }
 
     ports.send_status(&StatusUpdate {
@@ -512,68 +632,91 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
     let title = ports.title();
     let how = match verify(request, ports) {
         Ok(answer) => ended(request, &answer),
-        Err(error) => not_answered(request.runner, error),
-    };
-    let app = |level, message: &str| line(ports, level, LineSource::App, message.to_string());
-    let finished = |body: Text| {
-        ports.notify(&title, &body);
-        app(RepairLevel::Info, "Finished repairing");
-    };
-    let failed = |error: Option<String>| {
-        ports.notify(&title, &FAILED);
-        if let Some(error) = error {
-            app(RepairLevel::Error, &error);
-        }
+        Err(why) => not_answered(request.runner, why),
     };
     let mut files = None;
+    // The ending's log lines, written once the result has been announced.
+    let mut said = Vec::new();
+    let mut app = |level, message: &str| said.push((level, message.to_string()));
     let outcome = match how {
         Ended::HandedToSteam => {
             app(RepairLevel::Info, "Verify handed to Steam");
             VerifyOutcome::HandedOffToSteam
+        }
+        Ended::Waiting(wait) => {
+            let (why, outcome) = match wait {
+                SteamWait::Restart => (
+                    "Verify not started: Steam has not loaded this install yet and has to be restarted",
+                    VerifyOutcome::NeedsSteamRestart,
+                ),
+                SteamWait::SignIn => (
+                    "Verify not started: Steam has not loaded this install yet and is signed out",
+                    VerifyOutcome::NeedsSteamSignIn,
+                ),
+            };
+            app(RepairLevel::Warning, why);
+            outcome
         }
         Ended::Stopped => {
             app(RepairLevel::Info, "Verify stopped");
             VerifyOutcome::Stopped
         }
         Ended::Clean => {
-            finished(CLEAN);
+            app(RepairLevel::Info, FINISHED_LINE);
             VerifyOutcome::Clean
         }
         Ended::Repaired(count) => {
-            finished(REPAIRED);
+            app(RepairLevel::Info, FINISHED_LINE);
             files = count;
             VerifyOutcome::Repaired
         }
         Ended::Finished => {
-            finished(FINISHED);
+            app(RepairLevel::Info, FINISHED_LINE);
             VerifyOutcome::Finished
         }
         Ended::Unconfirmed => {
-            ports.notify(&title, &UNCONFIRMED);
             app(RepairLevel::Warning, UNCONFIRMED_LINE);
             VerifyOutcome::Unconfirmed
         }
         Ended::PartlyChecked => {
-            ports.notify(&title, &PARTLY_CHECKED);
             app(RepairLevel::Warning, PARTLY_CHECKED_LINE);
             VerifyOutcome::PartlyChecked
         }
         Ended::Busy(error) => {
-            failed(Some(error));
+            app(RepairLevel::Error, &error);
             VerifyOutcome::Busy
         }
         Ended::Failed(error) => {
-            failed(error);
-            VerifyOutcome::Failed
+            // A connection that dropped just before is no fault of the verify's.
+            let down = ports.looks_offline();
+            if let Some(error) = error {
+                app(RepairLevel::Error, &error);
+            }
+            if down {
+                app(
+                    RepairLevel::Warning,
+                    &format!(
+                        "The connection is down, so Verify could not finish for game '{app_name}'"
+                    ),
+                );
+                VerifyOutcome::Offline
+            } else {
+                VerifyOutcome::Failed
+            }
         }
     };
+    let report = RepairReport { outcome, files };
+    announce(ports, &title, &report);
+    for (level, message) in said {
+        line(ports, level, LineSource::App, message);
+    }
 
     ports.send_status(&StatusUpdate {
         app_name: app_name.clone(),
         runner,
         status: DONE,
     });
-    RepairReport { outcome, files }
+    report
 }
 
 #[cfg(test)]
@@ -595,9 +738,19 @@ mod tests {
         "[cli] ERROR: Verification failed, 2 file(s) corrupted, 1 file(s) are missing.";
     const EPIC_OK: &str = "[cli] INFO: Verification finished successfully.";
 
-    /// Online, with the store's answer scripted. A Steam game is installed in its bridge bottle.
+    /// Online, with the store's answer scripted. A Steam game is installed in its bridge bottle, or in the Steam
+    /// library when `native`.
     struct Fake {
         online: bool,
+        /// What the look at the connection after a failure finds.
+        down: bool,
+        looks: RefCell<u32>,
+        /// Whether a GameLib window is in front.
+        front: bool,
+        counts: RefCell<Vec<Option<u64>>>,
+        native: bool,
+        wait: Option<SteamWait>,
+        validated: RefCell<u32>,
         answer: Result<Value, String>,
         notices: RefCell<Vec<Text>>,
         lines: RefCell<Vec<RepairLine>>,
@@ -608,6 +761,13 @@ mod tests {
         fn answering(answer: Result<Value, String>) -> Self {
             Self {
                 online: true,
+                down: false,
+                looks: RefCell::default(),
+                front: false,
+                counts: RefCell::default(),
+                native: false,
+                wait: None,
+                validated: RefCell::default(),
                 answer,
                 notices: RefCell::default(),
                 lines: RefCell::default(),
@@ -620,15 +780,23 @@ mod tests {
         fn is_online(&self) -> bool {
             self.online
         }
+        fn looks_offline(&self) -> bool {
+            *self.looks.borrow_mut() += 1;
+            self.down
+        }
         fn send_status(&self, update: &StatusUpdate) {
             self.statuses.borrow_mut().push(update.status);
         }
         fn send_progress(&self, _update: &ProgressUpdate) {}
+        fn in_front(&self) -> bool {
+            self.front
+        }
         fn title(&self) -> String {
             "Fixture".to_string()
         }
-        fn notify(&self, _title: &str, body: &Text) {
+        fn notify(&self, _title: &str, body: &Text, count: Option<u64>) {
             self.notices.borrow_mut().push(*body);
+            self.counts.borrow_mut().push(count);
         }
         fn log(&self, line: &RepairLine) {
             self.lines.borrow_mut().push(line.clone());
@@ -637,15 +805,19 @@ mod tests {
             self.answer.clone()
         }
         fn bridge_install(&self) -> bool {
-            true
+            !self.native
         }
         fn bridge_verify(&self) -> Result<Value, String> {
             self.answer.clone()
         }
         fn acf_listed(&self) -> bool {
-            false
+            self.native
+        }
+        fn steam_wait(&self) -> Option<SteamWait> {
+            self.wait
         }
         fn steam_validate(&self) -> Result<Value, String> {
+            *self.validated.borrow_mut() += 1;
             self.answer.clone()
         }
     }
@@ -723,7 +895,8 @@ mod tests {
         let stderr = lines_of(&[DAMAGED, "[cli] INFO: Preparing download", ALL_DONE]);
         let (report, fake) = printed(Runner::Legendary, &stderr, "");
         assert_eq!(report, repaired(3));
-        assert_eq!(*fake.notices.borrow(), [REPAIRED]);
+        assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT]);
+        assert_eq!(*fake.counts.borrow(), [Some(3)]);
 
         let crlf = stderr.replace('\n', "\r\n");
         assert_eq!(printed(Runner::Legendary, &crlf, "").0, repaired(3));
@@ -769,7 +942,8 @@ mod tests {
             &pipe(GOG_BROKEN, "stdout"),
         );
         assert_eq!(report, repaired(1));
-        assert_eq!(*fake.notices.borrow(), [REPAIRED]);
+        assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT]);
+        assert_eq!(*fake.counts.borrow(), [Some(1)]);
 
         for clean in ["[V1] ", "[V2] ", "[LINUX] "] {
             let stderr = format!("{clean}INFO: All files look good");
@@ -808,7 +982,8 @@ mod tests {
         for stdout in ["", checksum] {
             let (report, fake) = checked(json!({ "damaged": 3, "left": 0 }), complete, stdout);
             assert_eq!(report, repaired(3), "{stdout}");
-            assert_eq!(*fake.notices.borrow(), [REPAIRED], "{stdout}");
+            assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT], "{stdout}");
+            assert_eq!(*fake.counts.borrow(), [Some(3)], "{stdout}");
         }
 
         let space = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
@@ -905,7 +1080,8 @@ mod tests {
             let (report, fake) = printed(runner, &format!("{stderr}\n{tail}"), stdout);
             let row = format!("{stderr}{stdout}");
             assert_eq!(report, of(outcome), "{row}");
-            assert_eq!(*fake.notices.borrow(), [FAILED], "{row}");
+            let said = if outcome == Busy { BUSY } else { FAILED };
+            assert_eq!(*fake.notices.borrow(), [said], "{row}");
             let errors = errors(&fake);
             assert_eq!(errors.len(), 1, "{row}: {errors:?}");
             assert!(!errors[0].contains("SECRET"), "{row}: {errors:?}");
@@ -976,7 +1152,7 @@ mod tests {
         ] {
             let fake = Fake::answering(Err(word.to_string()));
             assert_eq!(run(runner, &fake), of(VerifyOutcome::Busy), "{word}");
-            assert_eq!(*fake.notices.borrow(), [FAILED], "{word}");
+            assert_eq!(*fake.notices.borrow(), [BUSY], "{word}");
             assert_eq!(errors(&fake), [word], "{word}");
         }
     }
@@ -1051,11 +1227,49 @@ mod tests {
     }
 
     #[test]
+    fn repair_steam_that_has_not_loaded_the_install_is_not_asked() {
+        for (wait, outcome, word, text) in [
+            (
+                SteamWait::Restart,
+                VerifyOutcome::NeedsSteamRestart,
+                "needsSteamRestart",
+                NEEDS_STEAM_RESTART,
+            ),
+            (
+                SteamWait::SignIn,
+                VerifyOutcome::NeedsSteamSignIn,
+                "needsSteamSignIn",
+                NEEDS_STEAM_SIGN_IN,
+            ),
+        ] {
+            let mut fake = Fake::answering(Err("Steam refused to verify Fixture".to_string()));
+            fake.native = true;
+            fake.wait = Some(wait);
+            assert_eq!(run(Runner::Steam, &fake), of(outcome));
+            assert_eq!(*fake.validated.borrow(), 0, "{word}");
+            assert_eq!(*fake.notices.borrow(), [text], "{word}");
+            assert_eq!(*fake.statuses.borrow(), [REPAIRING, DONE], "{word}");
+            assert!(errors(&fake).is_empty(), "{word}");
+            assert_eq!(json!(of(outcome)), json!({ "outcome": word }));
+
+            // A bridge install is GameLib's own to verify, whatever Steam waits for.
+            fake.native = false;
+            fake.answer = Ok(json!({ "repaired": false }));
+            assert_eq!(run(Runner::Steam, &fake), of(VerifyOutcome::Clean));
+        }
+
+        let mut loaded = Fake::answering(Ok(json!({})));
+        loaded.native = true;
+        assert_eq!(run(Runner::Steam, &loaded), of(VerifyOutcome::Finished));
+        assert_eq!(*loaded.validated.borrow(), 1);
+    }
+
+    #[test]
     fn repair_offline_says_offline_and_reaches_nothing() {
         let mut fake = Fake::answering(Err("unused".to_string()));
         fake.online = false;
         assert_eq!(run(Runner::Gog, &fake), of(VerifyOutcome::Offline));
-        assert!(fake.notices.borrow().is_empty());
+        assert_eq!(*fake.notices.borrow(), [OFFLINE]);
         assert!(fake.statuses.borrow().is_empty());
         let lines = fake.lines.borrow();
         assert_eq!(lines.len(), 1);
@@ -1087,6 +1301,281 @@ mod tests {
                 of(VerifyOutcome::Unconfirmed),
                 "{stderr}"
             );
+        }
+    }
+
+    /// The three ways a verify fails: a call that answered nothing, an answered error and a helper's refusal line.
+    fn failures() -> [(Runner, Result<Value, String>); 3] {
+        [
+            (Runner::Gog, Err("gog_repair:failed".to_string())),
+            (Runner::Legendary, Ok(json!({ "error": "no" }))),
+            (
+                Runner::Gog,
+                Ok(json!({ "stderr": "Unable to repair game, no credentials", "stdout": "" })),
+            ),
+        ]
+    }
+
+    #[test]
+    fn repair_a_failure_with_the_connection_down_ends_as_offline() {
+        for (runner, answer) in failures() {
+            let shown = format!("{answer:?}");
+            let up = Fake::answering(answer.clone());
+            assert_eq!(run(runner, &up), of(VerifyOutcome::Failed), "{shown}");
+            assert_eq!(*up.notices.borrow(), [FAILED], "{shown}");
+
+            let mut down = Fake::answering(answer);
+            down.down = true;
+            assert_eq!(run(runner, &down), of(VerifyOutcome::Offline), "{shown}");
+            assert_eq!(*down.notices.borrow(), [OFFLINE], "{shown}");
+            assert_eq!(*down.statuses.borrow(), [REPAIRING, DONE], "{shown}");
+            // The failure's own text is still an error line.
+            assert_eq!(errors(&down), errors(&up), "{shown}");
+            assert!(!errors(&down).is_empty(), "{shown}");
+            let warnings: Vec<String> = down
+                .lines
+                .borrow()
+                .iter()
+                .filter(|line| line.level == RepairLevel::Warning)
+                .map(|line| line.message.clone())
+                .collect();
+            assert_eq!(
+                warnings,
+                [format!(
+                    "The connection is down, so Verify could not finish for game '{APP}'"
+                )],
+                "{shown}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_looks_at_the_connection_once_and_only_after_a_failure() {
+        for (runner, answer) in failures() {
+            for down in [false, true] {
+                let mut fake = Fake::answering(answer.clone());
+                fake.down = down;
+                run(runner, &fake);
+                assert_eq!(*fake.looks.borrow(), 1, "{answer:?}");
+            }
+        }
+
+        let stderr = |text: &str| Ok(json!({ "stderr": text, "stdout": "" }));
+        let damaged = lines_of(&[DAMAGED, ALL_DONE]);
+        for (runner, answer, outcome) in [
+            (Runner::Legendary, stderr(EPIC_OK), VerifyOutcome::Clean),
+            (Runner::Legendary, stderr(&damaged), VerifyOutcome::Repaired),
+            (
+                Runner::Gog,
+                stderr("[LINUX] INFO: Verifying files"),
+                VerifyOutcome::Finished,
+            ),
+            (Runner::Gog, stderr(""), VerifyOutcome::Unconfirmed),
+            (
+                Runner::Steam,
+                Ok(json!({ "partial": true })),
+                VerifyOutcome::PartlyChecked,
+            ),
+            (
+                Runner::Gog,
+                Err("gog_repair:already-running".to_string()),
+                VerifyOutcome::Busy,
+            ),
+            (
+                Runner::Steam,
+                Ok(json!({ "handedOffToSteam": true })),
+                VerifyOutcome::HandedOffToSteam,
+            ),
+            (
+                Runner::Steam,
+                Ok(json!({ "abort": true })),
+                VerifyOutcome::Stopped,
+            ),
+        ] {
+            let shown = format!("{answer:?}");
+            let mut fake = Fake::answering(answer);
+            fake.down = true;
+            assert_eq!(run(runner, &fake).outcome, outcome, "{shown}");
+            assert_eq!(*fake.looks.borrow(), 0, "{shown}");
+        }
+
+        let mut waiting = Fake::answering(Ok(json!({})));
+        waiting.down = true;
+        waiting.native = true;
+        waiting.wait = Some(SteamWait::Restart);
+        assert_eq!(
+            run(Runner::Steam, &waiting),
+            of(VerifyOutcome::NeedsSteamRestart)
+        );
+        assert_eq!(*waiting.looks.borrow(), 0);
+
+        let mut offline = Fake::answering(Err("unused".to_string()));
+        offline.down = true;
+        offline.online = false;
+        assert_eq!(run(Runner::Gog, &offline), of(VerifyOutcome::Offline));
+        assert_eq!(*offline.looks.borrow(), 0);
+    }
+
+    /// Every way a Verify ends, each over a fresh fake: the runner, the fake, the report and the text it is said with.
+    fn endings() -> Vec<(Runner, Fake, RepairReport, Option<Text>)> {
+        use Runner::{Gog, Legendary, Steam};
+        use VerifyOutcome as Outcome;
+        let fake = |answer: Value| Fake::answering(Ok(answer));
+        let printed = |stderr: &str| fake(json!({ "stderr": stderr, "stdout": "" }));
+        let refused = |word: &str| Fake::answering(Err(word.to_string()));
+        let waiting = |wait| {
+            let mut waiting = fake(json!({}));
+            waiting.native = true;
+            waiting.wait = Some(wait);
+            waiting
+        };
+        let mut offline = refused("unused");
+        offline.online = false;
+        let mut dropped = refused("gog_repair:failed");
+        dropped.down = true;
+        vec![
+            (Legendary, printed(EPIC_OK), of(Outcome::Clean), Some(CLEAN)),
+            (
+                Legendary,
+                printed(&lines_of(&[DAMAGED, ALL_DONE])),
+                repaired(3),
+                Some(REPAIRED_COUNT),
+            ),
+            (
+                Steam,
+                fake(json!({ "repaired": true })),
+                of(Outcome::Repaired),
+                Some(REPAIRED),
+            ),
+            (
+                Gog,
+                printed("[LINUX] INFO: Verifying files"),
+                of(Outcome::Finished),
+                Some(FINISHED),
+            ),
+            (
+                Gog,
+                printed(""),
+                of(Outcome::Unconfirmed),
+                Some(UNCONFIRMED),
+            ),
+            (
+                Steam,
+                fake(json!({ "partial": true })),
+                of(Outcome::PartlyChecked),
+                Some(PARTLY_CHECKED),
+            ),
+            (
+                Gog,
+                refused("gog_repair:failed"),
+                of(Outcome::Failed),
+                Some(FAILED),
+            ),
+            (
+                Gog,
+                refused("gog_repair:already-running"),
+                of(Outcome::Busy),
+                Some(BUSY),
+            ),
+            (
+                Steam,
+                fake(json!({ "handedOffToSteam": true })),
+                of(Outcome::HandedOffToSteam),
+                Some(HANDED_TO_STEAM),
+            ),
+            (
+                Steam,
+                waiting(SteamWait::Restart),
+                of(Outcome::NeedsSteamRestart),
+                Some(NEEDS_STEAM_RESTART),
+            ),
+            (
+                Steam,
+                waiting(SteamWait::SignIn),
+                of(Outcome::NeedsSteamSignIn),
+                Some(NEEDS_STEAM_SIGN_IN),
+            ),
+            (
+                Steam,
+                fake(json!({ "abort": true })),
+                of(Outcome::Stopped),
+                None,
+            ),
+            (Gog, offline, of(Outcome::Offline), Some(OFFLINE)),
+            (Gog, dropped, of(Outcome::Offline), Some(OFFLINE)),
+        ]
+    }
+
+    #[test]
+    fn repair_behind_every_ending_but_a_stop_is_notified_once_with_its_text() {
+        for (runner, fake, report, said) in endings() {
+            assert_eq!(run(runner, &fake), report, "{said:?}");
+            let notices: Vec<Text> = said.into_iter().collect();
+            assert_eq!(*fake.notices.borrow(), notices, "{report:?}");
+            let counts: Vec<Option<u64>> = said.map(|_| report.files).into_iter().collect();
+            assert_eq!(*fake.counts.borrow(), counts, "{report:?}");
+        }
+    }
+
+    #[test]
+    fn repair_in_front_nothing_is_notified_and_the_report_is_the_same() {
+        for (runner, mut fake, report, _) in endings() {
+            fake.front = true;
+            assert_eq!(run(runner, &fake), report);
+            assert!(fake.notices.borrow().is_empty(), "{report:?}");
+        }
+    }
+
+    #[test]
+    fn repair_each_text_says_what_the_app_says() {
+        const GAMELIB: &str = include_str!("../../../../public/locales/en/gamelib.json");
+        const TRANSLATION: &str = include_str!("../../../../public/locales/en/translation.json");
+        const COMPONENT: &str =
+            include_str!("../../../../src/frontend/components/UI/ActionOutcomeNotice/index.tsx");
+        use VerifyOutcome as Outcome;
+        let outcomes = [
+            Outcome::Clean,
+            Outcome::Repaired,
+            Outcome::Finished,
+            Outcome::Unconfirmed,
+            Outcome::PartlyChecked,
+            Outcome::Failed,
+            Outcome::Busy,
+            Outcome::HandedOffToSteam,
+            Outcome::NeedsSteamRestart,
+            Outcome::NeedsSteamSignIn,
+            Outcome::Stopped,
+            Outcome::Offline,
+        ];
+        let mut texts: Vec<Text> = Vec::new();
+        for outcome in outcomes {
+            for files in [None, Some(3)] {
+                match text_of(&RepairReport { outcome, files }) {
+                    Some(text) if !texts.contains(&text) => texts.push(text),
+                    Some(_) => {}
+                    None => assert_eq!(outcome, Outcome::Stopped),
+                }
+            }
+        }
+        // Every outcome but the stop, and the counted repair.
+        assert_eq!(texts.len(), 12, "{texts:?}");
+
+        for text in texts {
+            let (catalog, path) = match text.key.split_once(':') {
+                Some(("gamelib", path)) => (GAMELIB, path),
+                None => (TRANSLATION, text.key),
+                Some(_) => panic!("{}: an unknown namespace", text.key),
+            };
+            let form = if text == REPAIRED_COUNT { "_other" } else { "" };
+            let catalog: Value = serde_json::from_str(catalog).unwrap();
+            let pointer = format!("/{}{form}", path.replace('.', "/"));
+            assert_eq!(
+                catalog.pointer(&pointer).and_then(Value::as_str),
+                Some(text.default),
+                "{}",
+                text.key
+            );
+            assert!(COMPONENT.contains(text.key), "{}: not in the app", text.key);
         }
     }
 

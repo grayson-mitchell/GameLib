@@ -16,6 +16,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import { useEngineState } from 'frontend/state/EngineState'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
 import { liveLaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
+import { bridgeBottlePath } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
@@ -65,7 +66,11 @@ type RequestKind =
   | 'verify-helper-failed'
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
+  | 'uninstall-refused-bottle-contents'
+  | 'uninstall-refused-unfinished'
   | 'uninstall-failed'
+  | 'uninstall-bottle-left'
+  | 'uninstall-bottle-kept'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
   | 'adopt-restart-quit-timeout'
@@ -87,7 +92,11 @@ const REQUEST_KINDS: readonly string[] = [
   'verify-helper-failed',
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
+  'uninstall-refused-bottle-contents',
+  'uninstall-refused-unfinished',
   'uninstall-failed',
+  'uninstall-bottle-left',
+  'uninstall-bottle-kept',
   'adopt-restart-game-running',
   'adopt-restart-busy',
   'adopt-restart-quit-timeout',
@@ -120,9 +129,17 @@ interface ShownRequest {
   /** 90.5 IN-06: the Undo write failed, so the notice now says to turn the setting on by hand */
   undoFailed?: boolean
   code?: number
+  /** quick 261230-l5r: the bridge bottle that stayed */
+  bottle?: string
   seq: number
   phase: NoticePhase
 }
+// quick 261230-l5r: a bottle notice is persistent too. It is the only place
+// that says the bottle is still there, so it leaves on dismiss or replacement only.
+const isBottleKind = (k: RequestKind): boolean =>
+  k === 'uninstall-bottle-left' || k === 'uninstall-bottle-kept'
+const isPersistentKind = (k: RequestKind): boolean =>
+  isBridgeWaitKind(k) || isBottleKind(k)
 
 const AUTO_HIDE_MS = 8000
 const TOAST_CLASS = 'steamEngineLaunchNotice'
@@ -452,6 +469,7 @@ export default function SteamEngineLaunchNotice() {
       title: typeof n.title === 'string' ? n.title : '',
       ...(n.launchWithoutSteam === true ? { launchWithoutSteam: true } : {}),
       ...(typeof n.code === 'number' ? { code: n.code } : {}),
+      ...(typeof n.bottle === 'string' ? { bottle: n.bottle } : {}),
       ...(n.kind === 'direct-launch-exit-steam-took-over'
         ? { turnedOff: n.turnedOff === true }
         : {}),
@@ -619,7 +637,7 @@ export default function SteamEngineLaunchNotice() {
   const requestPhase = shownRequest?.phase
   useEffect(() => {
     if (!shownRequest || shownRequest.phase !== 'in') return
-    if (isBridgeWaitKind(shownRequest.kind)) return
+    if (isPersistentKind(shownRequest.kind)) return
     if (hoveredRequest || waitingRequest) return
     const startedAt = Date.now()
     const id = setTimeout(
@@ -779,7 +797,8 @@ export default function SteamEngineLaunchNotice() {
       case 'uninstall-not-started':
         return t(
           'steam.uninstall.notStarted',
-          "Steam didn't start the uninstall. Make sure Steam is signed in, then try again."
+          "Steam didn't uninstall {{game}}. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again.",
+          { game }
         )
       case 'uninstall-refused-running':
         return t(
@@ -805,6 +824,18 @@ export default function SteamEngineLaunchNotice() {
           'Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.',
           { game }
         )
+      case 'uninstall-refused-bottle-contents':
+        return t(
+          'steam.uninstall.refusedBottleContents',
+          "The Steam bridge install of {{game}} was not removed. GameLib found something new in its bottle, or couldn't check all of it. Uninstall again to see what it found.",
+          { game }
+        )
+      case 'uninstall-refused-unfinished':
+        return t(
+          'steam.uninstall.refusedUnfinished',
+          '{{game}} has an unfinished download or update, so it was not uninstalled. Finish it first, then uninstall again.',
+          { game }
+        )
       case 'uninstall-refused-unverified':
         return t(
           'steam.uninstall.refusedUnverified',
@@ -823,6 +854,25 @@ export default function SteamEngineLaunchNotice() {
           "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
           { game }
         )
+      // The path follows as plain text: it is no part of a translation.
+      case 'uninstall-bottle-left':
+        return [
+          t(
+            'steam.uninstall.bottleLeft',
+            'The bottle {{bottle}} of {{game}} could not be deleted. You can delete it yourself. It is here:',
+            { bottle: req.bottle, game }
+          ),
+          bridgeBottlePath(req.bottle ?? '')
+        ].join(' ')
+      case 'uninstall-bottle-kept':
+        return [
+          t(
+            'steam.uninstall.bottleKept',
+            "GameLib kept the bottle {{bottle}} of {{game}}, because it holds something that was not in the list you confirmed, or GameLib couldn't check all of it. Look inside it here:",
+            { bottle: req.bottle, game }
+          ),
+          bridgeBottlePath(req.bottle ?? '')
+        ].join(' ')
       case 'adopt-restart-game-running':
         return t(
           'steam.adoptRestart.gameRunning',
@@ -954,13 +1004,14 @@ export default function SteamEngineLaunchNotice() {
         overlay: false,
         paused: hoveredRequest,
         waiting: waitingRequest,
-        persistent: isBridgeWaitKind(shownRequest.kind),
+        persistent: isPersistentKind(shownRequest.kind),
         icon:
           isBridgeWaitKind(shownRequest.kind) ||
           shownRequest.kind === 'launch-steam-updating'
             ? faHourglassHalf
             : shownRequest.kind.startsWith('direct-launch-') ||
-                shownRequest.kind === 'launch-not-started'
+                shownRequest.kind === 'launch-not-started' ||
+                isBottleKind(shownRequest.kind)
               ? faTriangleExclamation
               : faRightToBracket,
         title: isBridgeWaitKind(shownRequest.kind)

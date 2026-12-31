@@ -207,8 +207,21 @@ impl ShellInstallNotifier {
     }
 }
 
+/// The heading of a game's toast: its title, else the catalogue's text for a game nobody can name (the download
+/// manager's own notifications use the same one).
+fn toast_title(title: Option<&str>) -> NotifyText {
+    match title {
+        Some(title) => NotifyText::Literal(title.to_string()),
+        None => NotifyText::Key {
+            key: "gamelib:notify.unknownGame".to_string(),
+            default: "A game".to_string(),
+            params: serde_json::Map::new(),
+        },
+    }
+}
+
 impl Notifier for ShellInstallNotifier {
-    fn notify(&self, title: &str, body_key: &'static str, body_default: &'static str) {
+    fn notify(&self, title: Option<&str>, body_key: &'static str, body_default: &'static str) {
         let Some(profile) = &self.profile else {
             return;
         };
@@ -217,7 +230,7 @@ impl Notifier for ShellInstallNotifier {
             profile,
             &self.locales_dir,
             Notification {
-                title: NotifyText::Literal(title.to_string()),
+                title: toast_title(title),
                 body: NotifyText::Key {
                     key: body_key.to_string(),
                     default: body_default.to_string(),
@@ -1063,6 +1076,70 @@ impl ShellSessionDialogs {
     }
 }
 
+/// The question a launch asks when a game's saves changed on this Mac and in Steam Cloud (quick 261231-ia7). Copy keys
+/// with their inline English defaults.
+const SAVE_CLASH_TITLE: (&str, &str) = (
+    "gamelib:steam.bridge.saveClash.title",
+    "Which saves do you want to use?",
+);
+const SAVE_CLASH_BODY: (&str, &str) = (
+    "gamelib:steam.bridge.saveClash.body",
+    "{{title}} has different saves on this Mac and in Steam Cloud. GameLib keeps a backup of every save it replaces.",
+);
+const SAVE_CLASH_STEAM: (&str, &str) = (
+    "gamelib:steam.bridge.saveClash.useCloud",
+    "Use Steam Cloud saves",
+);
+const SAVE_CLASH_GAME: (&str, &str) = (
+    "gamelib:steam.bridge.saveClash.useMac",
+    "Use this Mac's saves",
+);
+const SAVE_CLASH_SKIP: (&str, &str) = (
+    "gamelib:steam.bridge.saveClash.skip",
+    "Play without syncing",
+);
+
+/// The `dialog_message` arguments of that question.
+fn save_clash_argument(catalog: &gamelib_i18n::Catalog, title: &str) -> Value {
+    let mut params = serde_json::Map::new();
+    params.insert("title".to_string(), json!(title));
+    let say = |(key, default): (&str, &str)| catalog.t_unescaped(key, default, &params);
+    json!({
+        "title": say(SAVE_CLASH_TITLE),
+        "message": say(SAVE_CLASH_BODY),
+        "buttons": [say(SAVE_CLASH_STEAM), say(SAVE_CLASH_GAME), say(SAVE_CLASH_SKIP)],
+    })
+}
+
+/// The pressed button; a dismissed or failed dialog plays without syncing.
+fn save_clash_choice(
+    answer: Result<Value, String>,
+) -> Option<gamelib_steambridge::auto_cloud::sync::Choice> {
+    use gamelib_steambridge::auto_cloud::sync::Choice;
+    match answer.ok()?.as_u64()? {
+        0 => Some(Choice::Steam),
+        1 => Some(Choice::Game),
+        _ => None,
+    }
+}
+
+/// [`ClashPrompt`](gamelib_steambridge::auto_cloud::ClashPrompt) over the shell's message dialog.
+struct ShellClashPrompt {
+    app: AppHandle,
+}
+
+impl gamelib_steambridge::auto_cloud::ClashPrompt for ShellClashPrompt {
+    fn ask(&self, title: &str) -> Option<gamelib_steambridge::auto_cloud::sync::Choice> {
+        // A window GameLib hid for a launch comes back first, so the question is seen.
+        if crate::app_lifecycle::hidden_by_gamelib().is_set() {
+            let _ = crate::app_lifecycle::rpc_main_window_raise(&self.app);
+        }
+        let catalog = steaminstall_dispatch::op_catalog().unwrap_or_default();
+        let argument = save_clash_argument(&catalog, title);
+        save_clash_choice(crate::dialogs::rpc_dialog_message(&[argument], &self.app))
+    }
+}
+
 /// The inline English default of a session copy key: what the catalogue answers when it lacks the key.
 fn session_copy_default(key: &str) -> &str {
     use gamelib_steambridge::bottled::launch::{
@@ -1789,6 +1866,14 @@ fn session_ctx(
         reactions,
     )
     .with_app_folder(app_folder.to_path_buf())
+    .with_saves(Arc::new(
+        gamelib_steambridge::auto_cloud::ProdSaveSync::new(
+            global().clone(),
+            home.to_path_buf(),
+            app_folder.to_path_buf(),
+            Box::new(ShellClashPrompt { app: app.clone() }),
+        ),
+    ))
 }
 
 /// The DRM sub-steps over the shell's production ports (97.1-11): the engine context's tool runner, component fetch and Valve
@@ -2506,12 +2591,12 @@ pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<V
     Ok(json!({ "live": live, "settings": settings }))
 }
 
-/// `steambridge_remove_all_copies`: the remove-all-copies sweep of one Steam title (96.3-12). The generated decode runs
-/// first (the shape zod sent); the crate decodes strictly again, then sweeps every install copy in turn (the safety
-/// pre-check over the TS-gathered facts, the copy's removal, the app's own per-game bridge bottle through the engine's
-/// guarded op) and makes the owner's one closing observe. The bottle is never an argument. Answers `{ removed, refused,
-/// error? }`; not macOS-only (a native copy is swept on every platform); a second sweep or uninstall of the same app
-/// answers `steambridge_uninstall:busy`.
+/// `steambridge_remove_all_copies`: the bottle and bridge leg of the removal of one Steam title's installs (96.3-12;
+/// quick 261230-l5r). The generated decode runs first; the crate decodes strictly again, then removes the listed
+/// installs in turn (the safety pre-check over the gathered facts, the removal, the app's own per-game bridge bottle
+/// through the engine's guarded op) and, unless a native removal follows, makes the owner's one closing observe. The
+/// bottle is never an argument. Answers `{ removed, refused, bottleLeft?, bottleChanged?, contentsChanged?, error? }`; a second sweep or uninstall of
+/// the same app answers `steambridge_uninstall:busy`.
 pub(crate) fn rpc_steambridge_remove_all_copies(args: &[Value]) -> Result<Value, String> {
     SteambridgeRemoveAllCopiesArgs::from_args(args)?;
     run_op("steambridge_remove_all_copies", args)
@@ -2723,7 +2808,7 @@ pub(crate) mod tests {
     struct Quiet;
 
     impl Notifier for Quiet {
-        fn notify(&self, _: &str, _: &'static str, _: &'static str) {}
+        fn notify(&self, _: Option<&str>, _: &'static str, _: &'static str) {}
     }
 
     /// 95.2-05: the boot builds and installs the install context with no I/O, over a home that does not exist, and
@@ -3059,7 +3144,8 @@ pub(crate) mod tests {
             "observe": {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "bottle": { "contents": { "found": [], "complete": true }, "keep": false }
         })
     }
 
@@ -3151,7 +3237,13 @@ pub(crate) mod tests {
             "observe": {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "copies": [{
+                "source": "bottle",
+                "installPath": "/gamelib-steambridge-test-home/GameLibSteam/common/Game",
+                "bottleContents": null
+            }],
+            "nativeFollows": false
         })
     }
 
@@ -3187,6 +3279,15 @@ pub(crate) mod tests {
             rpc_steambridge_remove_all_copies(&[with("observe", json!({ "roots": {} }))]),
             Err(bad.clone())
         );
+        for member in ["copies", "nativeFollows"] {
+            let mut call = remove_all_call("70");
+            call.as_object_mut().map(|call| call.remove(member));
+            assert_eq!(
+                rpc_steambridge_remove_all_copies(&[call]),
+                Err(bad.clone()),
+                "{member}"
+            );
+        }
         // ...and the crate's own strict decode refuses a planted bottle, which the generated one tolerates.
         assert_eq!(
             rpc_steambridge_remove_all_copies(&[with("bottle", json!("GameLibSteamBridge"))]),
@@ -4119,6 +4220,16 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_toast_for_a_game_with_no_known_title_says_a_game() {
+        assert!(matches!(toast_title(Some("Game")), NotifyText::Literal(t) if t == "Game"));
+        assert!(matches!(
+            toast_title(None),
+            NotifyText::Key { key, default, .. }
+                if key == "gamelib:notify.unknownGame" && default == "A game"
+        ));
+    }
+
+    #[test]
     fn the_title_port_answers_none_before_the_owner() {
         assert_eq!(ShellHelperLibrary.title("70"), None);
     }
@@ -4265,6 +4376,21 @@ pub(crate) mod tests {
             .set_phase(PHASE_APP, generation, Phase::Running));
         assert_eq!(ask(), Ok(json!({ "phase": "running", "launching": false })));
         gamelib_steambridge::session::reset_for_test();
+    }
+
+    #[test]
+    fn the_save_question_offers_three_ways_and_a_dismissal_syncs_nothing() {
+        use gamelib_steambridge::auto_cloud::sync::Choice;
+        let asked = save_clash_argument(&gamelib_i18n::Catalog::default(), "Portal & Co");
+        assert_eq!(asked["buttons"].as_array().map(Vec::len), Some(3));
+        assert!(asked["message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Portal & Co has different saves")));
+        assert_eq!(save_clash_choice(Ok(json!(0))), Some(Choice::Steam));
+        assert_eq!(save_clash_choice(Ok(json!(1))), Some(Choice::Game));
+        for nothing in [Ok(json!(2)), Ok(Value::Null), Err("x".to_string())] {
+            assert_eq!(save_clash_choice(nothing), None);
+        }
     }
 
     /// 96.2-11: `steambridge_session_stop` over the wire from the shell's handler: it refuses a malformed payload, waits for

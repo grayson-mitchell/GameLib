@@ -154,6 +154,8 @@ fn verdict_of(raw: &Value) -> Option<BridgeVerdict> {
             drm_wrapper: None,
             managed_scan: None,
             original_fingerprints: None,
+            missing_imports: None,
+            missing_imports_notice_shown: None,
         });
     }
     verdict.limited_notice_shown = object.get("limitedNoticeShown").and_then(Value::as_bool);
@@ -212,6 +214,8 @@ fn run_step(step: &Step, ports: &ReplayNoticePorts, store: &MemStore) -> Result<
                 APP,
                 verdict.as_ref(),
                 input["identityFallback"].as_bool().unwrap_or(false),
+                // The recording predates the cloud download (261230-vn4): no launch of it had cloud on.
+                false,
             );
             Ok(Value::Null)
         }

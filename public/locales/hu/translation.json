@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Hiba a játék áthelyezésekor",
-            "reparing": "Hiba a javításkor"
+            "move": "Hiba a játék áthelyezésekor"
         },
         "finished": {
             "add": {

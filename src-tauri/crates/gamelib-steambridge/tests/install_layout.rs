@@ -322,7 +322,7 @@ impl FixReporter for Fakes {
 }
 
 impl Notifier for Fakes {
-    fn notify(&self, _: &str, _: &'static str, _: &'static str) {
+    fn notify(&self, _: Option<&str>, _: &'static str, _: &'static str) {
         self.notified.fetch_add(1, Ordering::SeqCst);
     }
 }

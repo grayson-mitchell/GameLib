@@ -574,9 +574,6 @@
             "resumeInstallHint": "Instalação incompleta — retome o download no GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Isto remove todas as cópias instaladas deste jogo em todos os locais de instalação. Esta ação não pode ser desfeita.",
-            "removeAllCopiesConfirmTitle": "Remover todas as cópias?",
-            "removeAllCopiesLabel": "Remover todas as cópias…"
         },
         "update": {
             "branchUnknown": "O GameLib não consegue ver o ramo {{branch}} de {{title}}, por isso não o pode atualizar.",

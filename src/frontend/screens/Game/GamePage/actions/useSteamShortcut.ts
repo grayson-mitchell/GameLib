@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Runner } from 'common/types'
-import {
-  isInvokeTimeout,
-  optimisticChecked,
-  reportRowActionFailure
-} from './rowAction'
+import { optimisticChecked, reportRowActionFailure } from './rowAction'
 import { logShowInSteamActivation, type RowActivation } from './rowActivation'
 
 /**
@@ -16,8 +12,7 @@ import { logShowInSteamActivation, type RowActivation } from './rowActivation'
  * backend's answer, so clearing the pending position reverts it. A rejection,
  * or an add or a removal that answers false (which contradicts the request),
  * marks the row failed so it shows fixed text with Retry instead of an error
- * dialog; the raw error reaches only the log (T-100-19). An invoke timeout is not a failure
- * (CR-02): the state is re-read with `isAddedToSteam`. `handleAddToSteam` never
+ * dialog; the raw error reaches only the log (T-100-19). `handleAddToSteam` never
  * rethrows and always clears `steamRefresh`.
  *
  * `enabled` gates the probe: Steam games are already in Steam and never ask.
@@ -91,12 +86,8 @@ export function useSteamShortcut(
         })
       }
     } catch (error) {
-      if (isInvokeTimeout(error)) {
-        await rereadAddedToSteam()
-        return
-      }
-      // A rejection (an unset GAMELIB_SHELL_EXE, a corrupt shortcuts.vdf, the
-      // invoke bound) used to leave steamRefresh true until remount.
+      // A rejection (an unset GAMELIB_SHELL_EXE, a corrupt
+      // shortcuts.vdf) used to leave steamRefresh true until remount.
       reportRowActionFailure({
         action: addedToSteam ? 'removeFromSteam' : 'addToSteam',
         appName,
@@ -106,23 +97,6 @@ export function useSteamShortcut(
     } finally {
       setSteamPending(null)
       setSteamRefresh(false)
-    }
-  }
-
-  // CR-02: the outcome of a timed-out call is unknown, so ask Steam's file.
-  async function rereadAddedToSteam() {
-    try {
-      window.api.logInfo(
-        `${addedToSteam ? 'removeFromSteam' : 'addToSteam'} for ${appName}: the invoke timed out while the backend may still be working, so the switch re-reads Steam`
-      )
-    } catch {
-      // a missing log signal must not stop the re-read
-    }
-
-    try {
-      setAddedToSteam(await window.api.isAddedToSteam(appName, runner))
-    } catch (error) {
-      reportRowActionFailure({ action: 'isAddedToSteam', appName, error })
     }
   }
 

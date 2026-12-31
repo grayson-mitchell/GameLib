@@ -565,9 +565,6 @@
             "resumeInstallHint": "A telepítés nem fejeződött be — folytasd a letöltést a GameLib-ben"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Ez eltávolítja a játék minden telepített példányát az összes telepítési helyről. Ez nem vonható vissza.",
-            "removeAllCopiesConfirmTitle": "Eltávolítod az összes példányt?",
-            "removeAllCopiesLabel": "Összes példány eltávolítása…"
         },
         "update": {
             "branchUnknown": "A GameLib nem látja a(z) {{title}} {{branch}} ágát, ezért nem tudja frissíteni.",

@@ -1809,7 +1809,7 @@ impl FixReporter for Scripted {
 
 impl Notifier for Scripted {
     /// The toast, recorded as the oracle recorded it: the title and the body's English default.
-    fn notify(&self, title: &str, _body_key: &'static str, body_default: &'static str) {
+    fn notify(&self, title: Option<&str>, _body_key: &'static str, body_default: &'static str) {
         locked(&self.state)
             .notifies
             .push(json!({ "title": title, "body": body_default }));

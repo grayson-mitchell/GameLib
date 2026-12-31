@@ -53,7 +53,7 @@ now provably the real one, not merely the originally-transcribed one.
 
 | | Count |
 |---|---:|
-| Unique channels | 255 |
+| Unique channels | 258 |
 | Ported to sidecar | 99 |
 | **Unported** | **159** |
 
@@ -802,3 +802,23 @@ no Electron leg.
 `getInstallFolderSize`
 
 **Unique channels raised 254 → 255 (quick 261220-gt0, 2026-12-20):** `Ported to sidecar` is unchanged.
+
+## Quick 261230-l01 — a leftover folder from an interrupted move (2 channels) — **NATIVE**
+
+`getInterruptedMoves` and `deleteMoveLeftover` are BRAND NEW, invoke-kind (`makeHandlerInvoker`,
+`src/preload/api/menu.ts`), served natively by the Rust shell (`src-tauri/src/move_native.rs`). There is
+no sidecar and no Electron leg.
+
+`getInterruptedMoves`, `deleteMoveLeftover`
+
+**Unique channels raised 255 → 257 (quick 261230-l01, 2026-12-30):** `Ported to sidecar` is unchanged.
+
+## Quick 261230-l5r — the Steam installs of a title (1 channel) — **NATIVE**
+
+`getSteamInstallCopies` is BRAND NEW, invoke-kind (`makeHandlerInvoker`, `src/preload/api/steam.ts`),
+served natively by the Rust shell (`src-tauri/src/steamlaunch_dispatch.rs`), never by the sidecar. There is
+no Electron leg.
+
+`getSteamInstallCopies`
+
+**Unique channels raised 257 → 258 (quick 261230-l5r, 2026-12-30):** `Ported to sidecar` is unchanged.

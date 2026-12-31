@@ -23,6 +23,10 @@ use gamelib_launch::funnel::session::{SessionFacts, SessionGuard};
 use gamelib_launch::game::capture::{
     capture_file, capture_file_labelled, capture_files_of_launch, create_capture,
 };
+use gamelib_launch::game::followed::{
+    followed_games, followed_path, write_followed, FollowedGame, FOLLOWED_VERSION,
+};
+use gamelib_launch::game::owed::{owed_path, owed_scripts, write_owed, OwedScript, OWED_VERSION};
 use gamelib_launch::game::readopt::{
     announce, start, start_bounded, start_with_host, READOPT_RECORD_CAP, RE_ADOPTED_LINE,
     RE_ADOPTED_RESUMED_LINE,
@@ -32,6 +36,7 @@ use gamelib_launch::game::record::{
     RecordState, RECORD_MAX_BYTES, RECORD_VERSION,
 };
 use gamelib_launch::game::registry::RunIds;
+use gamelib_launch::prepare::dialogs::testing::ScriptedDialogs;
 use gamelib_launch::runner::call_runner::{
     call_runner, call_runner_opening_app, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
@@ -926,6 +931,28 @@ async fn a_quit_killed_record_runs_its_after_script_at_boot_then_is_removed() {
         ctx.engine.shutdown.drain(Duration::from_secs(2)),
         Vec::<&'static str>::new()
     );
+}
+
+/// An owed after script that is gone by the next start is lost with its record, so the user is told.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_owed_after_script_that_cannot_start_tells_the_user() {
+    let home = FakeHome::new("readopt-owed-missing-");
+    let dialogs = Arc::new(ScriptedDialogs::default());
+    let mut ctx = ctx_over(&home);
+    ctx.dialogs = Some(dialogs.clone());
+    let script = home.root().join("gone.sh");
+    let mut record = running_record("stubapp", dead_pid(), 12345);
+    record.state = RecordState::QuitKilled;
+    record.killed_at_ms = Some(now_ms());
+    record.after_script = Some(after_script(&script, "stubapp"));
+    let path = write_record(&home, &record);
+
+    start_with_host(&ctx, &script_host());
+    wait_async("the dialog", || !dialogs.asked().is_empty()).await;
+    wait_async("the record to be removed", || !path.exists()).await;
+    let asked = dialogs.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].message.contains("gone.sh"), "{asked:?}");
 }
 
 /// 88.3 WR-01: a record written while the leader lived carries no members. When the leader later exits and
@@ -1839,4 +1866,45 @@ async fn a_stop_of_an_adopted_run_ends_its_opened_app() {
     let _ = opened.wait();
     let _ = already_open.kill();
     let _ = already_open.wait();
+}
+
+/// Quick 261231-fqv: the record a Steam game's watch keeps lies beside the launch records, and neither boot scan of the
+/// other two kinds reads or removes it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_followed_record_survives_the_boot_scan_beside_the_other_records() {
+    let home = FakeHome::new("readopt-followed-");
+    let ctx = ctx_over(&home);
+    let app_folder = ctx.engine.paths.app_folder.clone();
+    let followed = FollowedGame {
+        version: FOLLOWED_VERSION,
+        app_id: "281990".to_string(),
+        pids: vec![RecordMember { pid: 7, stamp: 9 }],
+    };
+    write_followed(&app_folder, &followed).expect("write the record");
+    let path = followed_path(&app_folder, "281990");
+
+    let report = start(&ctx);
+    assert_eq!(
+        (
+            report.adopted,
+            report.removed,
+            report.owed_scripts,
+            report.skipped
+        ),
+        (0, 0, 0, 0)
+    );
+    assert!(path.exists(), "the boot scan left the record");
+    assert!(owed_scripts(&app_folder).is_empty());
+    assert!(path.exists(), "the owed scan left the record");
+
+    let launch = write_record(&home, &running_record("stubapp", dead_pid(), 1));
+    let owed = OwedScript {
+        version: OWED_VERSION,
+        app_id: "400".to_string(),
+        prefix: None,
+        game: None,
+    };
+    write_owed(&app_folder, &owed).expect("write the owed script");
+    assert_eq!(followed_games(&app_folder), [followed]);
+    assert!(launch.exists() && owed_path(&app_folder, "400").exists());
 }

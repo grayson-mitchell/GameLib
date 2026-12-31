@@ -20,8 +20,8 @@ use std::sync::{Arc, OnceLock};
 
 use gamelib_steambridge::coverage::{is_scan_verdict_now_covered, uncovered};
 use gamelib_steambridge::verdict::{
-    parse_bridge_verdict, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi, UserRoute,
-    VerdictDrm,
+    parse_bridge_verdict, BridgeMode, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi,
+    UserRoute, VerdictDrm,
 };
 use gamelib_steaminstall::bridge_facts::{
     bottle_steam_root, bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
@@ -439,6 +439,8 @@ pub struct RouteVerdict {
     pub notice_required: bool,
     pub stubbed_interfaces: Vec<String>,
     pub identity_fallback: bool,
+    /// Steam syncs this game's save folder itself (Auto-Cloud), which a bridged install misses.
+    pub auto_cloud: bool,
     pub user_route: Option<UserRoute>,
     pub installed_in: Option<InstalledIn>,
 }
@@ -454,6 +456,7 @@ impl RouteVerdict {
             notice_required: false,
             stubbed_interfaces: Vec::new(),
             identity_fallback: false,
+            auto_cloud: false,
             user_route: None,
             installed_in: None,
         }
@@ -516,6 +519,12 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             .map(|s| s.stubbed_interfaces.clone())
             .unwrap_or_default(),
         identity_fallback: verdict.and_then(|v| v.identity_fallback).unwrap_or(false),
+        // In DRM mode there is no helper to hold Steam's exit sync back, so GameLib copies no save folders there.
+        auto_cloud: verdict.is_some_and(|v| {
+            v.auto_cloud == Some(true)
+                || (v.mode == Some(BridgeMode::SteamclientLayer)
+                    && v.save_folders.as_ref().is_some_and(|f| !f.is_empty()))
+        }),
         user_route,
         ..RouteVerdict::rejected()
     };

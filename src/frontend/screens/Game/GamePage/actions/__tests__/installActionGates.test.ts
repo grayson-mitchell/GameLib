@@ -59,6 +59,7 @@ const gates = (
     hasWinePrefix: true,
     hasChangelog: true,
     cloudSavesAvailable: true,
+    steamInstallCount: 0,
     ...rest
   })
 }
@@ -84,7 +85,7 @@ describe('installActionGates', () => {
     expect(g.locate.show).toBe(false)
   })
 
-  it('steam installed off macOS: move, set folder, update and modify hide; verify, uninstall, remove-all show; no prefix', () => {
+  it('steam installed off macOS: move, set folder, update, modify and remove-all hide; verify and uninstall show; no prefix', () => {
     const g = gates('steam')
     expect(g.move.show).toBe(false)
     expect(g.setFolder.show).toBe(false)
@@ -92,8 +93,44 @@ describe('installActionGates', () => {
     expect(g.modify.show).toBe(false)
     expect(g.verify.show).toBe(true)
     expect(g.uninstall.show).toBe(true)
-    expect(g.removeAllCopies.show).toBe(true)
+    expect(g.removeAllCopies.show).toBe(false)
     expect(g.openPrefix.show).toBe(false)
+  })
+
+  describe('Remove all Steam installs (quick 261230-l5r)', () => {
+    it.each([0, 1])('hides with %i Steam installs', (steamInstallCount) => {
+      expect(
+        gates('steam', { steamInstallCount, is: { mac: true } }).removeAllCopies
+      ).toEqual({ show: false, disabled: false })
+    })
+
+    it.each([2, 3])('shows with %i Steam installs', (steamInstallCount) => {
+      expect(
+        gates('steam', { steamInstallCount, is: { mac: true } }).removeAllCopies
+      ).toEqual({ show: true, disabled: false })
+    })
+
+    it('hides for a game that is not installed and for another store', () => {
+      expect(
+        gates('steam', { isInstalled: false, steamInstallCount: 2 })
+          .removeAllCopies.show
+      ).toBe(false)
+      expect(
+        gates('legendary', { steamInstallCount: 2 }).removeAllCopies.show
+      ).toBe(false)
+    })
+
+    it.each([
+      ['playing', 'playing'],
+      ['uninstalling', 'uninstalling'],
+      ['moving', 'moving'],
+      ['updating', 'updating']
+    ] as const)('is.%s disables it with reason %s', (flag, reason) => {
+      expect(
+        gates('steam', { steamInstallCount: 2, is: { [flag]: true } })
+          .removeAllCopies
+      ).toEqual({ show: true, disabled: true, reason })
+    })
   })
 
   describe('steam Move on macOS (quick 261122-9sl)', () => {

@@ -64,6 +64,7 @@ use gamelib_steambridge::drm::valve_client::{
 use gamelib_steambridge::head::notices::notify_drm_mode_failed;
 use gamelib_steambridge::head::ports::{DrmSetupArgs as HeadArgs, NoticePorts};
 use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::helper::cloud_sync::CloudVerdict;
 use serde_json::{Map, Value};
 
 static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -247,6 +248,10 @@ struct LaunchPorts {
 }
 
 impl DrmLaunchPorts for LaunchPorts {
+    fn cloud_sync(&self, _app_id: &str, _offline: bool) -> BoxFuture<CloudVerdict> {
+        Box::pin(async { CloudVerdict::NOT_ASKED })
+    }
+
     fn user_home(&self) -> PathBuf {
         self.home.clone()
     }

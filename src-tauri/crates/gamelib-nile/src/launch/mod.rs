@@ -462,6 +462,17 @@ async fn launch_inner(
         caller_args: &request.args,
     })?;
 
+    // The Godot default (`gamelib_knownfix::godot`), once the program that runs is known.
+    let program = crate::library::fuel::launch_program(ctx, app_name);
+    gamelib_knownfix::godot::apply_launch_default(
+        &ctx.launch.knownfix,
+        app_name,
+        gamelib_knownfix::types::Runner::Nile,
+        &settings,
+        program.as_deref(),
+    )
+    .await;
+
     send_game_status(ctx, app_name, "playing");
 
     // A run that cannot begin (no nile to start) leaves the launch log's rotation with the writer: the hand-off to a run claims it

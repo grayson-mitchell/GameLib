@@ -32,7 +32,7 @@ pub trait InstallLibrary: Send + Sync + 'static {
     fn bridge_installed(&self, app_id: &str, install_path: &str) -> Result<(), String>;
     /// Marks (`mark`) or clears the app's bridge-failed flag.
     fn bridge_failed(&self, app_id: &str, mark: bool) -> Result<(), String>;
-    /// The library entry's title, `None` when there is no entry or no title.
+    /// The game's title, `None` when it is not known.
     fn title(&self, app_id: &str) -> Option<String>;
 }
 
@@ -54,7 +54,8 @@ pub trait FixReporter: Send + Sync + 'static {
     fn report_ceg(&self, app_id: &str);
 }
 
-/// The one toast the install shows: a title literal and a catalogue key with its English default.
+/// The one toast the install shows: the game's title and a catalogue key with its English default. A `None` title is
+/// shown as the catalogue's text for a game nobody can name, never as an app id.
 pub trait Notifier: Send + Sync + 'static {
-    fn notify(&self, title: &str, body_key: &'static str, body_default: &'static str);
+    fn notify(&self, title: Option<&str>, body_key: &'static str, body_default: &'static str);
 }

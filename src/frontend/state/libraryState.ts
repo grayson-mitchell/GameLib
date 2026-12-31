@@ -392,6 +392,11 @@ const useLibraryStateRaw = create<LibraryState>()(
           (game) => game.appName !== appName
         )
 
+        // The setup of a game (`redist`) runs at the end of its update, so the `done` after it ends the update too. A setup
+        // that belongs to a launch does not.
+        const isUpdate =
+          currentApp.status === 'updating' || !!currentApp.endsUpdate
+
         // in these cases we just add the new status
         // A game that ends into its save upload goes playing -> syncing-saves -> done. The funnel no longer sends a
         // done between the first two (quick 261128-dtb), so syncing-saves has to replace the entry; before, the done
@@ -419,7 +424,8 @@ const useLibraryStateRaw = create<LibraryState>()(
             context,
             progress,
             runner,
-            ...(managedBySteam ? { managedBySteam } : {})
+            ...(managedBySteam ? { managedBySteam } : {}),
+            ...(isUpdate && status === 'redist' ? { endsUpdate: true } : {})
           })
           set({ libraryStatus: newLibraryStatus })
         }
@@ -427,7 +433,7 @@ const useLibraryStateRaw = create<LibraryState>()(
         // when error or done we remove it from the status info
         if (['error', 'done'].includes(status)) {
           // also remove from updates if it was updating
-          if (currentApp.status === 'updating') {
+          if (isUpdate) {
             const updatedGamesUpdates = gameUpdates.filter(
               (game) => game !== appName
             )
@@ -1070,6 +1076,12 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
     derive: () => ({ amazonLibrary: loadAmazonLibrary() })
   },
   {
+    // `addNewApp` is a send, so the refresh after it can read the list before the new game is stored.
+    subscribe: [(cb) => sideloadLibrary.onChange(cb)],
+    raw: () => [sideloadLibrary.get_nodefault('games')],
+    derive: () => ({ sideloadedLibrary: loadSideloadedLibrary() })
+  },
+  {
     subscribe: [(cb) => steamLibraryStore.onChange(cb)],
     raw: () => [steamLibraryStore.get('games')],
     derive: deriveSteamFromSnapshot,
@@ -1078,7 +1090,7 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
 ]
 
 /**
- * Keeps the Epic, GOG, Amazon and Steam library arrays following the renderer's store snapshot, so a list
+ * Keeps the Epic, GOG, Amazon, sideload and Steam library arrays following the renderer's store snapshot, so a list
  * the backend writes becomes visible however its push is ordered against the RPC that caused it.
  *
  * Why this exists: `refresh()` reads each runner's cache from the snapshot, and a scoped

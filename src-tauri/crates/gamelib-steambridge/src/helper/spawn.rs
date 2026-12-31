@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use super::cloud_sync::CloudVerdict;
 use super::lines::{
     parse_init_failed, parse_listen, parse_ready, relay_line, LineRelay, Pipe, RelayLevel,
 };
@@ -79,10 +80,13 @@ pub fn is_valid_app_id(app_id: &str) -> bool {
 }
 
 /// The helper's argv: `--appid <id> --port 0`, or for the identity-only fallback `--appid 480 --port 0
-/// --identity-only --report-appid <id>`, then `--steam-api-dylib <path>` when a non-empty pin is given.
+/// --identity-only --report-appid <id>`, then `--cloud ready` when `cloud_ready` (never for the fallback: the
+/// helper serves cloud calls only with it, 261230-vn4 D-04), then `--steam-api-dylib <path>` when a non-empty pin
+/// is given.
 pub fn spawn_argv(
     app_id: &str,
     identity_only: bool,
+    cloud_ready: bool,
     steam_api_dylib: Option<&Path>,
 ) -> Vec<String> {
     let mut argv: Vec<String> = if identity_only {
@@ -104,6 +108,10 @@ pub fn spawn_argv(
             .map(str::to_string)
             .collect()
     };
+    if cloud_ready && !identity_only {
+        argv.push("--cloud".to_string());
+        argv.push("ready".to_string());
+    }
     if let Some(pin) = steam_api_dylib.filter(|p| !p.as_os_str().is_empty()) {
         argv.push("--steam-api-dylib".to_string());
         argv.push(pin.to_string_lossy().into_owned());
@@ -216,7 +224,8 @@ pub fn ensure_spawned(
     identity_only: bool,
     steam_api_dylib: Option<&Path>,
 ) -> Result<Arc<Entry>, SpawnError> {
-    ensure_spawned_for(ctx, app_id, identity_only, steam_api_dylib, None)
+    let cloud = CloudVerdict::NOT_ASKED;
+    ensure_spawned_for(ctx, app_id, identity_only, steam_api_dylib, None, cloud)
 }
 
 /// [`ensure_spawned`] for an ensure that holds the [`StopStamp`] it started under (WR-03). The stamp is checked
@@ -224,12 +233,17 @@ pub fn ensure_spawned(
 /// cannot slip between the check and the entry), and once more just before the spawner is handed the request. A
 /// stamp a stop has moved past answers [`SpawnError::Stopped`] with nothing spawned and nothing left registered.
 /// `None` is an ensure with no stamp (the plain [`ensure_spawned`]).
+///
+/// `cloud` is what the Steam Cloud download said for this play session (261230-vn4): a new spawn gets `--cloud
+/// ready` only when it is [`CloudVerdict::Ready`], and keeps the verdict on its entry. The identity-only fallback
+/// is never ready. A live entry is answered as it is, with the verdict it was spawned with (D-05).
 pub fn ensure_spawned_for(
     ctx: &HelperCtx,
     app_id: &str,
     identity_only: bool,
     steam_api_dylib: Option<&Path>,
     stamp: Option<StopStamp>,
+    cloud: CloudVerdict,
 ) -> Result<Arc<Entry>, SpawnError> {
     if !is_valid_app_id(app_id) {
         return Err(SpawnError::BadAppId);
@@ -250,7 +264,12 @@ pub fn ensure_spawned_for(
     }
     let secret = new_secret().map_err(|_| SpawnError::NoRng)?;
     let env = vec![(BRIDGE_SECRET_ENV.to_string(), secret.as_str().to_string())];
-    let argv = spawn_argv(app_id, identity_only, steam_api_dylib);
+    let cloud = if identity_only {
+        cloud.identity_only()
+    } else {
+        cloud
+    };
+    let argv = spawn_argv(app_id, identity_only, cloud.is_ready(), steam_api_dylib);
     let pinned = steam_api_dylib.is_some_and(|p| !p.as_os_str().is_empty());
     let dylib_note = if pinned {
         "pinned libsteam_api"
@@ -258,7 +277,7 @@ pub fn ensure_spawned_for(
         "Steam client libsteam_api"
     };
 
-    let make = || Arc::new(Entry::new(app_id, identity_only, secret));
+    let make = || Arc::new(Entry::new(app_id, identity_only, secret).with_cloud(cloud));
     let (entry, made) = match stamp {
         Some(stamp) => ctx
             .registry
@@ -344,6 +363,7 @@ pub fn ensure_spawned_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::helper::cloud_sync::{CloudOff, HasCloud};
     use crate::helper::lines::InitOutcome;
     use crate::helper::test_ports::{helper_ctx, ScriptedSpawner};
 
@@ -418,7 +438,7 @@ mod tests {
     fn a_pinned_dylib_is_appended_and_an_empty_pin_is_not() {
         let pin = Path::new("/pinned/libsteam_api.dylib");
         assert_eq!(
-            spawn_argv("7", false, Some(pin)),
+            spawn_argv("7", false, false, Some(pin)),
             [
                 "--appid",
                 "7",
@@ -429,17 +449,58 @@ mod tests {
             ]
         );
         assert_eq!(
-            spawn_argv("7", false, Some(Path::new(""))),
+            spawn_argv("7", false, false, Some(Path::new(""))),
             ["--appid", "7", "--port", "0"]
         );
         assert_eq!(
-            spawn_argv("7", true, Some(pin)).last().map(String::as_str),
+            spawn_argv("7", true, false, Some(pin))
+                .last()
+                .map(String::as_str),
             Some("/pinned/libsteam_api.dylib")
         );
         let spawner = ScriptedSpawner::new();
         let (ctx, _root) = ctx_over(&spawner);
         ensure_spawned(&ctx, "7", false, Some(pin)).expect("spawns");
         assert_eq!(spawner.requests()[0].argv.len(), 6);
+    }
+
+    #[test]
+    fn only_a_ready_verdict_on_a_full_spawn_adds_the_cloud_argument() {
+        let ready = CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes,
+        };
+        assert_eq!(
+            spawn_argv("7", false, true, Some(Path::new("/pin"))),
+            [
+                "--appid",
+                "7",
+                "--port",
+                "0",
+                "--cloud",
+                "ready",
+                "--steam-api-dylib",
+                "/pin"
+            ]
+        );
+        assert!(!spawn_argv("7", true, true, None).contains(&"--cloud".to_string()));
+
+        let spawner = ScriptedSpawner::new();
+        let (ctx, _root) = ctx_over(&spawner);
+        let full = ensure_spawned_for(&ctx, "7", false, None, None, ready).expect("spawns");
+        assert_eq!(full.cloud, ready);
+        // A reused entry keeps its own verdict, whatever the caller brings (D-05).
+        let off = CloudVerdict::off(CloudOff::Conflict);
+        let again = ensure_spawned_for(&ctx, "7", false, None, None, off).expect("reuses");
+        assert_eq!(again.cloud, ready);
+        let fallback = ensure_spawned_for(&ctx, "8", true, None, None, ready).expect("spawns");
+        assert!(!fallback.cloud.is_ready());
+        let requests = spawner.requests();
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].argv,
+            ["--appid", "7", "--port", "0", "--cloud", "ready"]
+        );
+        assert!(!requests[1].argv.contains(&"--cloud".to_string()));
     }
 
     #[test]
@@ -539,12 +600,27 @@ mod tests {
         let (ctx, _root) = ctx_over(&spawner);
         let stamp = ctx.registry.stamp("42");
         // A current stamp spawns as ever.
-        let live = ensure_spawned_for(&ctx, "42", false, None, Some(stamp)).expect("current");
+        let live = ensure_spawned_for(
+            &ctx,
+            "42",
+            false,
+            None,
+            Some(stamp),
+            CloudVerdict::NOT_ASKED,
+        )
+        .expect("current");
         assert_eq!(spawner.requests().len(), 1);
         // The stop lands; the same stamp is now stale.
         assert!(ctx.registry.stop("42"));
         assert!(live.stop.is_cancelled());
-        let stale = ensure_spawned_for(&ctx, "42", false, None, Some(stamp));
+        let stale = ensure_spawned_for(
+            &ctx,
+            "42",
+            false,
+            None,
+            Some(stamp),
+            CloudVerdict::NOT_ASKED,
+        );
         assert_eq!(stale.err(), Some(SpawnError::Stopped));
         assert_eq!(spawner.requests().len(), 1, "no second spawn");
         assert!(!ctx.registry.has_live(), "and nothing registered");
@@ -552,7 +628,15 @@ mod tests {
         let stamp = ctx.registry.stamp("42");
         assert!(!ctx.registry.stop("42"));
         assert_eq!(
-            ensure_spawned_for(&ctx, "42", false, None, Some(stamp)).err(),
+            ensure_spawned_for(
+                &ctx,
+                "42",
+                false,
+                None,
+                Some(stamp),
+                CloudVerdict::NOT_ASKED
+            )
+            .err(),
             Some(SpawnError::Stopped)
         );
         assert_eq!(spawner.requests().len(), 1);

@@ -471,17 +471,27 @@ async fn update_claimed(
             .and_then(|m| m.get("versionEtag"))
             .and_then(Json::as_str)
             .map(str::to_string);
-        // The TS asked the CDN before it looked at whether the install info was there.
-        let meta = meta_response(ctx, app, &platform, etag.as_deref(), None)
-            .await
-            .map_err(|_| {
-                log(
-                    ctx,
-                    Level::Error,
-                    "Failed to update: the build list could not be had",
-                );
-                FAILED.to_string()
-            })?;
+        // The build list names the newest build only. A build the caller named keeps its own etag, so an older one is still
+        // offered its update (`gog-update-to-a-named-build-records-its-etag`).
+        let named_build = overwrites
+            .and_then(|o| o.build.as_deref())
+            .is_some_and(|build| !build.is_empty());
+        let etag = if named_build {
+            etag
+        } else {
+            // The TS asked the CDN before it looked at whether the install info was there.
+            meta_response(ctx, app, &platform, etag.as_deref(), None)
+                .await
+                .map_err(|_| {
+                    log(
+                        ctx,
+                        Level::Error,
+                        "Failed to update: the build list could not be had",
+                    );
+                    FAILED.to_string()
+                })?
+                .etag
+        };
         let Some(info) = info else {
             return Ok(Status::error(None));
         };
@@ -493,7 +503,7 @@ async fn update_claimed(
             changes.push(("branch", effective_branch.map(Json::Str)));
         }
         changes.push(("language", Some(Json::Str(language))));
-        changes.push(("versionEtag", meta.etag.map(Json::Str)));
+        changes.push(("versionEtag", etag.map(Json::Str)));
     } else {
         let Some(version) = linux_installer_version(ctx, app).await else {
             return Ok(Status::error(None));

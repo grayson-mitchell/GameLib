@@ -92,6 +92,8 @@ pub struct SessionCtx {
     pub library: Arc<dyn ports::SessionLibrary>,
     /// The dialog a fired deadline shows.
     pub dialogs: Arc<dyn ports::SessionDialogs>,
+    /// Copies the save folders Steam syncs itself (quick 261231-ia7).
+    pub saves: Arc<dyn ports::SaveSync>,
     /// The user's home, from which the per-game bottle's folder is derived (the `gamelib_bridge.cfg` writer's
     /// containment root, 96.2-07). Empty in a context nobody filled: the cfg writer then finds every path outside the
     /// bottle and writes nothing.
@@ -137,6 +139,7 @@ impl SessionCtx {
             helper: Arc::new(ports::NoHelperControl),
             library: Arc::new(ports::NoSessionLibrary),
             dialogs: Arc::new(ports::NoDialogs),
+            saves: Arc::new(ports::NoSaveSync),
             user_home: PathBuf::new(),
             app_folder: PathBuf::new(),
             engine: Arc::new(ports::NoEngine),
@@ -221,6 +224,12 @@ impl SessionCtx {
     /// The `dialogs` a session shows.
     pub fn with_dialogs(mut self, dialogs: Arc<dyn ports::SessionDialogs>) -> SessionCtx {
         self.dialogs = dialogs;
+        self
+    }
+
+    /// The `saves` copy around a bridged game.
+    pub fn with_saves(mut self, saves: Arc<dyn ports::SaveSync>) -> SessionCtx {
+        self.saves = saves;
         self
     }
 

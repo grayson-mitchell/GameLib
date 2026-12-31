@@ -31,10 +31,10 @@ The fixes pass automated tests on Linux. None has run in the app or against a re
 
 ## Any system
 
-- [ ] Uninstall a Steam game through Steam with the settings box ticked: Cancel keeps the settings, confirming removes them
-      - 2026-12-30: cannot be done as written on macOS. With the delete setting off GameLib shows no box and the settings always stay:
-        `2026-12-30-no-way-to-erase-settings-when-steam-does-the-uninstall.md`. With it on, Steam removed Conquest of Elysium 3 without
+- [x] Uninstall a Steam game through Steam with the settings box ticked: Cancel keeps the settings, confirming removes them
+      - 2026-12-30: could not be done as written on macOS: with the delete setting off GameLib showed no box. With it on, Steam removed Conquest of Elysium 3 without
         its window and the settings went with it
+      - 2026-12-31: passed on macOS once quick 261231-g7a showed the box first: LIMBO confirmed, Avadon cancelled
 - [x] Play a Steam game for a few minutes and close it: the play time changes within ten minutes without a Refresh
       - 2026-12-30: LIMBO, macOS, 17 to 19 minutes within 9 seconds
 - [x] Reload the page while a game runs: the display stays awake until the game ends

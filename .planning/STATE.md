@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T03:38:28.449Z"
-last_activity: 2026-12-29
+last_updated: "2026-12-31T01:08:50.743Z"
+last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: fb7fee5082af8627b339dfe3e45e19535f1fe2dc
+state_head: 36f3963372464595a633dda99812eee861a8835e
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-vij: Launch without Steam on Windows and Linux
+Last activity: 2026-12-31 — Quick task 261231-ia7: the Auto-Cloud saves of bridged games sync; live check passed on macOS
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2994,6 +2994,37 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check passed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 | 261230-zbz | Clear the zbus, zvariant and zip advisories; the updater is built without its zip feature | 2026-12-30 | fb7fee5082 | Tests pass; not run live | [261230-zbz-zbus-zvariant-and-updater-zip](./quick/261230-zbz-zbus-zvariant-and-updater-zip/) |
+| 261230-l01 | Show an interrupted move on the Install tab, with Finish move and Delete leftover; uninstall cleans it up | 2026-12-30 | d592592a3e | Live check passed | [261230-l01-show-and-clean-up-an-interrupted-move-s-](./quick/261230-l01-show-and-clean-up-an-interrupted-move-s-/) |
+| 261230-l5r | Remove all Steam installs: names what goes, shows only with several installs, native install by the Uninstall rule | 2026-12-30 | d4ab1b1854 | live checks passed on macOS (shared-folder wording not run) | [261230-l5r-remove-all-steam-installs-named-location](./quick/261230-l5r-remove-all-steam-installs-named-location/) |
+| 261230-qzt | The finished notification of a Steam bridge game shows its name, live check owed | 2026-12-30 | 3560a330e0 | Live check owed | [261230-qzt-bridge-finished-notification-shows-the-a](./quick/261230-qzt-bridge-finished-notification-shows-the-a/) |
+| 261230-r7h | Warn before a bridge launch when a game file imports Steam functions the shim lacks | 2026-12-30 | fcfcc80e1f | Live check owed | [261230-r7h-warn-before-a-bridge-launch-when-a-game-](./quick/261230-r7h-warn-before-a-bridge-launch-when-a-game-/) |
+| 261230-qo8 | Epic games with a nameless add-on install, a refused install is shown and logged, and Comet starts when a GOG token begins with a dash | 2026-12-30 | 22127c4af1 | Live check passed | [261230-qo8-fix-the-epic-add-on-and-comet-dash-todos](./quick/261230-qo8-fix-the-epic-add-on-and-comet-dash-todos/) |
+| 326 | Keep the game page tab bar from shrinking under a long Achievements list | 2026-12-30 | da6f187ad7 | — | — |
+| 327 | Close the Add Game window without waiting for a game update check | 2026-12-30 | 45de232761 | Live check passed | — |
+| 261230-sgv | Delete the game page's dead invoke-timeout branches (nothing times out a renderer invoke any more) | 2026-12-30 | 8d2abedb9e | — | [261230-sgv-delete-dead-invoke-timeout-branches](./quick/261230-sgv-delete-dead-invoke-timeout-branches/) |
+| 261230-scz | Finish move removes, and Delete leftover no longer puts back, the partial temp file a killed rsync leaves; live check owed | 2026-12-30 | a6d1bfa167 | — | [261230-scz-clean-up-rsync-partial-temp-files-after-](./quick/261230-scz-clean-up-rsync-partial-temp-files-after-/) |
+| 261230-t3y | After a move, an Epic title's old folder is deleted although a DLC is recorded there, and the DLC's record follows the game; live check owed | 2026-12-30 | 3c3ec1c4f7 | — | [261230-t3y-epic-move-dlc-records-follow-the-game-an](./quick/261230-t3y-epic-move-dlc-records-follow-the-game-an/) |
+| 261230-t3f | Verify says to restart Steam first for a game GameLib installed that the running Steam has not loaded yet; live check passed | 2026-12-30 | c766c30c04 | — | [261230-t3f-verify-says-restart-steam-first-for-a-ga](./quick/261230-t3f-verify-says-restart-steam-first-for-a-ga/) |
+| 261230-vmk | Godot games get nvapi64 disabled for their own exe under CrossOver, on every launch path; live check passed on Our Free World Demo, Overlooting owed | 2026-12-30 | f6f8440d76 | — | [261230-vmk-detect-godot-games-and-disable-nvapi64](./quick/261230-vmk-detect-godot-games-and-disable-nvapi64/) |
+| 261230-tzd | Bridged games can open steam:// links: every bridge launch registers winebrowser.exe for steam in a bottle without a handler; live check passed (All Will Fall Workshop button) | 2026-12-30 | b697d26666 | — | [261230-tzd-bridged-games-open-steam-links](./quick/261230-tzd-bridged-games-open-steam-links/) |
+| 261230-v58 | macOS: the watch of a Steam launch reads Steam's game log, so a game with its own launcher shows Playing and gets no false notice; live check passed 2026-12-31 (Stellaris, LIMBO) | 2026-12-30 | 9eb8f3546e | — | [261230-v58-steam-launch-watch-reads-steam-s-game-lo](./quick/261230-v58-steam-launch-watch-reads-steam-s-game-lo/) |
+| 261230-vqa | The per-game launch arguments reach Steam games on every launch route; through the Steam app they go in the steam:// link; live check owed | 2026-12-30 | f761092832 | — | [261230-vqa-steam-per-game-launch-arguments](./quick/261230-vqa-steam-per-game-launch-arguments/) |
+| 261230-vn4 | Steam Cloud for bridged games: Steam downloads the game's cloud files before each launch, and cloud reads and writes work only after Steam reports that download OK; otherwise the game runs with cloud off and GameLib says so; live check passed 2026-12-31: Portal's settings synced to a second machine and back | 2026-12-31 | f487fa6d35 | — | [261230-vn4-steam-cloud-for-bridged-games-launch-dow](./quick/261230-vn4-steam-cloud-for-bridged-games-launch-dow/) |
+| 261231-dsi | Typed paths lose the whitespace around them, and an after-exit script that is missing or cannot start shows a dialog, owed scripts included | 2026-12-31 | a4a43b7795 | — | [261231-dsi-trim-launch-script-paths-and-tell-the-us](./quick/261231-dsi-trim-launch-script-paths-and-tell-the-us/) |
+| 337 | Build the macOS onedir runners on macos-15 (macos-14 retired); workflow not dispatched | 2026-12-31 | ff5405e85b | — | — |
+| 261231-cdj | Uninstall names what else a bridge bottle holds, can keep the bottle, and refuses if it changed; live checks owed | 2026-12-31 | af9968a1e5 | live checks owed | [261231-cdj-warn-before-uninstall-deletes-a-bridge-b](./quick/261231-cdj-warn-before-uninstall-deletes-a-bridge-b/) |
+| 340 | Say Steam is updating while it still prepares the update (todo 2026-12-30-steam-preparing-an-update) | 2026-12-31 | bebcd66efe | — | — |
+| 261231-f3g | The game page says that a bridged Auto-Cloud game's saves do not sync; look in the running app owed | 2026-12-31 | 9718af3225 | — | [261231-f3g-say-on-the-game-page-that-a-bridged-game](./quick/261231-f3g-say-on-the-game-page-that-a-bridged-game/) |
+| 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check passed on GOG | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
+| 261231-eq7 | Every Verify result shows in app, a system notification only while GameLib is not in front, and a failure with the connection down says offline; live checks owed | 2026-12-31 | 0c28bb66fe | live checks owed | [261231-eq7-verify-results-announced-in-one-consiste](./quick/261231-eq7-verify-results-announced-in-one-consiste/) |
+| 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks passed on macOS | 2026-12-31 | ef69d11064 | — | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
+| 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart | 2026-12-31 | 0f78241863 | live checks passed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
+| 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
+| 261231-ia7 | Bridged games sync the save folders Steam syncs itself (Auto-Cloud), and ask when both copies changed | 2026-12-31 | 8a92d04951 | Verified | [261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam](./quick/261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam/) |
+| 261231-j1q | Stop closes the Paradox Launcher that a game opened | 2026-12-31 | 021b1a3816 | live checks passed | [261231-j1q-stop-closes-the-paradox-launcher-a-game-](./quick/261231-j1q-stop-closes-the-paradox-launcher-a-game-/) |
+| 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it | 2026-12-31 | 36f3963372 | live checks passed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
+| fast | A GOG game changed to an older version is still offered its update: the version's own etag is recorded | 2026-12-31 | ac62e998de | live check passed | — |
+| fast | A finished Epic, GOG or Amazon update that ran the game's setup no longer stays on offer; What's new is separated on the status line | 2026-12-31 | 55fb5b7d22 | live check passed on GOG | — |
 
 ## Deferred Items
 

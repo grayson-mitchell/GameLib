@@ -154,6 +154,8 @@ pub fn reading_from_write_delta(
         bytes_total: scale_to as f64,
         // The step derives speed from consecutive ticks' bytes.
         speed_bytes_per_sec: None,
+        // The write counter already counts the reused content.
+        percent: None,
     })
 }
 

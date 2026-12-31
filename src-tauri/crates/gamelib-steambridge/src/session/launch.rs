@@ -84,8 +84,13 @@ use super::effects::{
     arm_deadline, end_unmonitored, on_launch_rejected, on_wine_exit, send_spawned,
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
-use super::monitor::{start_monitor, MonitorSpec};
-use super::ports::{CrashSink, EnsureAnswer, PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
+use super::monitor::{
+    derive_prefixes, matched_processes, send_status, start_monitor, while_syncing, MonitorSpec,
+};
+use super::ports::{
+    CrashSink, EnsureAnswer, PidSink, SaveSyncOutcome, SaveSyncStart, WineExit, WineLaunchSpec,
+    WineSpawnClass,
+};
 use super::reactions::{ReactionPlan, Reactions};
 use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
@@ -95,6 +100,7 @@ use crate::bottle::redist_step::redist_step;
 use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
+use crate::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use crate::helper::spawn::SpawnError;
 use crate::ops::utf16_len;
 
@@ -343,6 +349,9 @@ pub struct LaunchAnswer {
     /// The status word of the ready helper (`ready` or `fallback-identity`), `None` when the launch had no helper or
     /// did not start. The head reads it for its limited-functionality notice.
     pub helper: Option<&'static str>,
+    /// The Steam Cloud verdict that helper was spawned under ([`CloudVerdict::NOT_ASKED`] with no helper), for the
+    /// head's cloud notice (261230-vn4). Not in the op's reply.
+    pub cloud: CloudVerdict,
 }
 
 impl LaunchAnswer {
@@ -352,6 +361,7 @@ impl LaunchAnswer {
             started: false,
             generation: None,
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         }
     }
 }
@@ -366,6 +376,8 @@ pub struct Prepared {
     pub bottle: String,
     /// The ready helper's status word, `None` for a launch with no helper.
     pub helper: Option<&'static str>,
+    /// The Steam Cloud verdict that helper was spawned under, [`CloudVerdict::NOT_ASKED`] with no helper.
+    pub cloud: CloudVerdict,
 }
 
 /// `true` while the app is quitting: no further step runs.
@@ -413,6 +425,10 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         return Err(LaunchAnswer::refused_early());
     }
 
+    // Read before `begin` replaces the record: the last launch's game is the one proof that lets the helper it left
+    // keep its Steam Cloud verdict (261230-vn4).
+    let game_running = game_still_running(ctx, app_id);
+
     // 2. The session begins. A second Play of a live appId supersedes it: the old session's monitor ends silently, with no
     //    `on_stopped` and no `done`, before the new one starts (its late exit, stop and server events name the old
     //    generation and change nothing).
@@ -436,6 +452,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             started: false,
             generation: Some(generation),
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         }
     };
 
@@ -473,11 +490,16 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             generation,
             bottle: bottle_name,
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         });
     };
 
-    // 3. The helper is ensured.
-    let (status, port, secret) = match ctx.helper.ensure(app_id, input.offline).await {
+    // 3. The helper is ensured, unless a Stop or a newer launch has already taken the session.
+    if !ctx.registry.is_current(app_id, generation) {
+        return Err(ends_here(ctx, app_id, generation));
+    }
+    let ensured = ctx.helper.ensure(app_id, input.offline, game_running).await;
+    let (status, port, secret, cloud) = match ensured {
         // 96 IN-08: the one rejected word that is about this game's bridge. The helper is not there, so the player
         // gets the same setup notice and fallback offer as for an unreachable helper.
         EnsureAnswer::Rejected(word) if word == SpawnError::HelperMissing.word() => {
@@ -507,8 +529,49 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             status,
             port,
             secret,
-        } => (status, port, secret),
+            cloud,
+        } => (status, port, secret, cloud),
     };
+    // 3b. The saves Steam syncs by folder reach the bottle before the game starts. The helper is up, so a launch that
+    //     ends here is handled with the ones below.
+    let helper_cloud = cloud;
+    let cloud = if ctx.registry.is_current(app_id, generation) {
+        // The record forgets a game whose monitor gave up or whose Stop was refused, so the processes are asked too.
+        let game_running =
+            game_running || (cloud.is_ready() && game_process_open(ctx, input, &bottle_name).await);
+        let (registry, id) = (ctx.registry.clone(), input.app_id.clone());
+        let current = || ctx.registry.is_current(app_id, generation);
+        let work = ctx.saves.before_game(SaveSyncStart {
+            app_id: input.app_id.clone(),
+            title: input.title.clone(),
+            generation,
+            cloud_ready: cloud.is_ready(),
+            game_running,
+            still_current: Arc::new(move || registry.is_current(&id, generation)),
+        });
+        let (saves, shown) = while_syncing(ctx, app_id, current, work).await;
+        if shown && current() {
+            send_status(ctx, app_id, "launching");
+        }
+        if saves == SaveSyncOutcome::Failed {
+            CloudVerdict::Off {
+                reason: CloudOff::NotSynced,
+                has_cloud: HasCloud::Yes,
+            }
+        } else {
+            cloud
+        }
+    } else {
+        cloud
+    };
+    // A Stop that landed before the ensure began its stop generation did not overtake it, so the helper it answers
+    // with is nobody's: it is ended here. A newer launch owns the appId's helper and keeps it.
+    if !ctx.registry.is_current(app_id, generation) {
+        if ctx.registry.generation_of(app_id).is_none() {
+            ctx.helper.stop(app_id).await;
+        }
+        return Err(ends_here(ctx, app_id, generation));
+    }
 
     // 4. The cfg is written with the helper's own secret.
     let shim_paths: Vec<PathBuf> = helper.shim_paths.iter().map(PathBuf::from).collect();
@@ -532,6 +595,10 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             "Steam {app_id}: launch: failed to write gamelib_bridge.cfg ({}), not launching",
             error.as_str()
         );
+        // No game will use the helper, so with cloud on it must not be there for a later launch to reuse.
+        if helper_cloud.is_ready() && ctx.registry.is_current(app_id, generation) {
+            ctx.helper.stop(app_id).await;
+        }
         ctx.library.mark_failed(app_id).await;
         send_setup_required(ctx, app_id, CFG_WRITE_FAILED_REASON, true);
         return Err(refuse());
@@ -540,7 +607,32 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         generation,
         bottle: bottle_name,
         helper: Some(status.as_str()),
+        cloud,
     })
+}
+
+/// `true` when a process of the game is open, or when that cannot be told: its saves are then not touched.
+async fn game_process_open(ctx: &SessionCtx, input: &LaunchInput, bottle: &str) -> bool {
+    let Some(root) = input.install_root.as_deref().filter(|r| !r.is_empty()) else {
+        return true;
+    };
+    let Some(prefixes) = derive_prefixes(&bottle_dir(&ctx.user_home, bottle), Path::new(root))
+    else {
+        return true;
+    };
+    match ctx.lister.list().await {
+        Ok(listing) => !matched_processes(&listing, &prefixes).is_empty(),
+        Err(_) => true,
+    }
+}
+
+/// `true` only while a process the last launch's monitor matched as the game is alive under the start stamp it was
+/// matched with. Anything less (no monitor, a game already gone, a reused pid) is not proof.
+fn game_still_running(ctx: &SessionCtx, app_id: &str) -> bool {
+    ctx.registry
+        .game_pids(app_id)
+        .iter()
+        .any(|game| gamelib_proc::probe::start_time(game.pid) == Some(game.stamp))
 }
 
 /// `true` while `generation` is the session the launch is still running: the app is not quitting, the record is the
@@ -564,6 +656,7 @@ fn ends_here(ctx: &SessionCtx, app_id: &str, generation: Generation) -> LaunchAn
         started: false,
         generation: Some(generation),
         helper: None,
+        cloud: CloudVerdict::NOT_ASKED,
     }
 }
 
@@ -812,6 +905,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 started: true,
                 generation: Some(generation),
                 helper: prepared.helper,
+                cloud: prepared.cloud,
             }
         }
         Err(word) => {
@@ -826,6 +920,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 started: false,
                 generation: Some(generation),
                 helper: None,
+                cloud: CloudVerdict::NOT_ASKED,
             }
         }
     }
@@ -886,6 +981,7 @@ mod tests {
 
     use super::*;
     use crate::bottle::stop::StopAnswer;
+    use crate::helper::cloud_sync::HasCloud;
     use crate::helper::ready::ReadyStatus;
     use crate::helper::secret::new_secret;
     use crate::session::ports::{BottleControl, HelperControl, SessionLibrary};
@@ -902,6 +998,8 @@ mod tests {
         ensure_answer: Mutex<Option<EnsureAnswer>>,
         /// The secret the ready answer carries, as text, so a test can look for it where it must not be.
         secret_text: Mutex<String>,
+        /// The `game_running` of every ensure, in order.
+        running_seen: Mutex<Vec<bool>>,
     }
 
     impl Probe {
@@ -945,7 +1043,12 @@ mod tests {
     }
 
     impl HelperControl for Probe {
-        fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+        fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+            Box::pin(async { false })
+        }
+
+        fn ensure(&self, app_id: &str, offline: bool, running: bool) -> BoxFuture<EnsureAnswer> {
+            self.running_seen.lock().unwrap().push(running);
             let phase = self.registry.phase(app_id).map(|p| p.as_str());
             self.note(format!("ensure offline={offline} session={phase:?}"));
             let answer = self
@@ -956,7 +1059,8 @@ mod tests {
                 .expect("an ensure answer was scripted");
             Box::pin(async move { answer })
         }
-        fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+        fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+            self.note(format!("helper-stop {app_id}"));
             Box::pin(async { true })
         }
     }
@@ -999,6 +1103,7 @@ mod tests {
             registry: ctx.registry.clone(),
             ensure_answer: Mutex::new(answer),
             secret_text: Mutex::new(String::new()),
+            running_seen: Mutex::new(Vec::new()),
         });
         let ctx = ctx
             .with_platform("darwin")
@@ -1017,6 +1122,9 @@ mod tests {
             status: ReadyStatus::Ready,
             port: 40123,
             secret,
+            cloud: CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes,
+            },
         }
     }
 
@@ -1276,6 +1384,54 @@ mod tests {
         assert!(!frames[0].1.to_string().contains(&secret));
         assert!(!cfg_beside(&exe).exists());
         nothing_held(&ctx);
+        // The ready helper is stopped, not left for a later Play to reuse.
+        assert_eq!(
+            probe
+                .calls()
+                .iter()
+                .filter(|c| *c == "helper-stop 206060")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn the_ensure_is_told_the_game_runs_only_while_a_matched_process_is_alive() {
+        let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected("unused")));
+        let own = std::process::id();
+        let stamp = gamelib_proc::probe::start_time(own).expect("this process has a start time");
+        for (matched, running) in [
+            // No session before this Play.
+            (None, false),
+            // A game process still alive under the stamp it was matched with.
+            (Some(stamp), true),
+            // The pid now belongs to another process.
+            (Some(stamp + 1), false),
+        ] {
+            if let Some(stamp) = matched {
+                let begun = ctx.registry.begin(
+                    &ctx.shutdown,
+                    APP,
+                    "GameLibSteamBridge-206060",
+                    BottleFacts::default(),
+                );
+                assert!(ctx.registry.record_pid(
+                    APP,
+                    begun.generation,
+                    SessionPid {
+                        kind: PidKind::Game,
+                        pid: StampedPid { pid: own, stamp },
+                    }
+                ));
+            }
+            *probe.ensure_answer.lock().unwrap() = Some(EnsureAnswer::Rejected("unused"));
+            launch(&ctx, input(&exe, helper_with(&exe))).await;
+            assert_eq!(
+                probe.running_seen.lock().unwrap().pop(),
+                Some(running),
+                "{matched:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1320,8 +1476,12 @@ mod tail_tests {
 
     use super::*;
     use crate::bottle::stop::StopAnswer;
+    use crate::helper::cloud_sync::HasCloud;
+    use crate::helper::ports::HelperCtx;
     use crate::helper::ready::ReadyStatus;
+    use crate::helper::ready::{ensure_for_launch, ReadyError};
     use crate::helper::secret::new_secret;
+    use crate::helper::test_ports::{helper_ctx, ScriptedSpawner};
     use crate::ports::BridgeEngine;
     use crate::session::monitor::stop_all_monitors;
     use crate::session::ports::{
@@ -1329,6 +1489,8 @@ mod tail_tests {
         WineChild, WineLaunch,
     };
     use crate::session::registry::Registry;
+    use gamelib_steaminstall::plan::CancelToken;
+    use gamelib_steaminstall::ports::{HelperOutput, HelperRun};
 
     const APP: &str = "206060";
 
@@ -1409,12 +1571,19 @@ mod tail_tests {
     }
 
     impl HelperControl for Tail {
-        fn ensure(&self, _app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+        fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+            Box::pin(async { false })
+        }
+
+        fn ensure(&self, _app_id: &str, _offline: bool, _r: bool) -> BoxFuture<EnsureAnswer> {
             self.note("ensure");
             let answer = EnsureAnswer::Ready {
                 status: ReadyStatus::Ready,
                 port: 40123,
                 secret: new_secret().unwrap(),
+                cloud: CloudVerdict::Ready {
+                    has_cloud: HasCloud::Yes,
+                },
             };
             Box::pin(async move { answer })
         }
@@ -1504,6 +1673,193 @@ mod tail_tests {
         }
     }
 
+    /// The readiness machine itself, run off the runtime as production runs it.
+    struct RealHelper(Arc<HelperCtx>);
+
+    impl HelperControl for RealHelper {
+        fn ensure(&self, app_id: &str, offline: bool, running: bool) -> BoxFuture<EnsureAnswer> {
+            let (ctx, app_id) = (self.0.clone(), app_id.to_string());
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let word = match ensure_for_launch(&ctx, &app_id, offline, None, true, running) {
+                    Ok(_) => "answered",
+                    Err(ReadyError::Stopped) => "stopped",
+                    Err(_) => "failed",
+                };
+                let _ = tx.send(EnsureAnswer::Rejected(word));
+            });
+            Box::pin(async move { rx.await.expect("the ensure answers") })
+        }
+        fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+            let stopped = self.0.registry.stop(app_id);
+            Box::pin(async move { stopped })
+        }
+        fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool> {
+            let stopped = self.0.registry.stop_if_cloud_ready(app_id);
+            Box::pin(async move { stopped })
+        }
+    }
+
+    /// A download that stays running until its cancel fires.
+    struct HangingSync {
+        started: Mutex<std::sync::mpsc::Sender<()>>,
+        cancelled: AtomicBool,
+    }
+
+    impl HelperRun for HangingSync {
+        fn run(&self, _argv: Vec<String>, _timeout: Duration) -> HelperOutput {
+            HelperOutput::default()
+        }
+        fn run_cancellable(
+            &self,
+            _argv: Vec<String>,
+            _timeout: Duration,
+            cancel: &CancelToken,
+        ) -> HelperOutput {
+            let _ = self.started.lock().unwrap().send(());
+            let began = std::time::Instant::now();
+            while !cancel.is_cancelled() && began.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.cancelled
+                .store(cancel.is_cancelled(), Ordering::SeqCst);
+            HelperOutput::default()
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stop_during_the_steam_cloud_download_starts_no_game() {
+        let state = tempfile::tempdir().unwrap();
+        let spawner = ScriptedSpawner::new();
+        let (started, running) = std::sync::mpsc::channel();
+        let sync = Arc::new(HangingSync {
+            started: Mutex::new(started),
+            cancelled: AtomicBool::new(false),
+        });
+        let mut helper = helper_ctx(spawner.clone(), state.path());
+        helper.helper_run = sync.clone();
+        let (ctx, tail, _home, exe, game) = rig_with(Some(Arc::new(RealHelper(Arc::new(helper)))));
+        let input = input_with(&exe, Some(&game), |_| {});
+        let launched = tokio::spawn({
+            let ctx = ctx.clone();
+            async move { launch(&ctx, input).await }
+        });
+        running
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the download began");
+
+        assert!(crate::session::stop::stop_session(&ctx, APP).await.stopped);
+        let answer = launched.await.expect("the launch ends");
+        assert!(!answer.started);
+        assert!(sync.cancelled.load(Ordering::SeqCst), "the child is ended");
+        assert!(spawner.requests().is_empty(), "no helper");
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+        assert!(ctx.registry.live_app_ids().is_empty());
+    }
+
+    /// A Stop that landed before the ensure began did not overtake it, so the launch ends the helper it gets.
+    #[tokio::test]
+    async fn a_helper_answered_to_a_stopped_launch_is_stopped() {
+        struct LateReady {
+            registry: Arc<Registry>,
+            stopped: AtomicBool,
+        }
+        impl HelperControl for LateReady {
+            fn ensure(&self, app_id: &str, _o: bool, _r: bool) -> BoxFuture<EnsureAnswer> {
+                self.registry.take(app_id);
+                Box::pin(async {
+                    EnsureAnswer::Ready {
+                        status: ReadyStatus::Ready,
+                        port: 40123,
+                        secret: new_secret().unwrap(),
+                        cloud: CloudVerdict::NOT_ASKED,
+                    }
+                })
+            }
+            fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+                self.stopped.store(true, Ordering::SeqCst);
+                Box::pin(async { true })
+            }
+            fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        let registry = Arc::new(Mutex::new(None::<Arc<LateReady>>));
+        let (ctx, tail, _home, exe, game) = rig_over(|ctx_registry| {
+            let helper = Arc::new(LateReady {
+                registry: ctx_registry,
+                stopped: AtomicBool::new(false),
+            });
+            *registry.lock().unwrap() = Some(helper.clone());
+            Some(helper)
+        });
+        let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+        assert!(!answer.started);
+        let helper = registry.lock().unwrap().clone().expect("built");
+        assert!(helper.stopped.load(Ordering::SeqCst));
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+    }
+
+    /// The question about the saves can stay open for long: a Stop meanwhile starts no game.
+    #[tokio::test]
+    async fn a_stop_while_the_saves_are_synced_starts_no_game() {
+        struct Stopped(Arc<Registry>);
+        impl crate::session::ports::SaveSync for Stopped {
+            fn before_game(&self, start: SaveSyncStart) -> BoxFuture<SaveSyncOutcome> {
+                assert!((start.still_current)());
+                self.0.take(&start.app_id);
+                assert!(!(start.still_current)());
+                Box::pin(async { SaveSyncOutcome::Declined })
+            }
+            fn after_game(&self, _: &str, _: Generation) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        let (ctx, tail, _home, exe, game) = rig();
+        let ctx = Arc::new(
+            (*ctx)
+                .clone()
+                .with_saves(Arc::new(Stopped(ctx.registry.clone()))),
+        );
+        let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+        assert!(!answer.started);
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+    }
+
+    /// A long sync shows on the Play button; one with nothing to copy does not.
+    #[tokio::test]
+    async fn a_long_sync_before_play_shows_as_syncing_then_launching() {
+        struct Slow(Duration);
+        impl crate::session::ports::SaveSync for Slow {
+            fn before_game(&self, _: SaveSyncStart) -> BoxFuture<SaveSyncOutcome> {
+                let takes = self.0;
+                Box::pin(async move {
+                    tokio::time::sleep(takes).await;
+                    SaveSyncOutcome::Synced
+                })
+            }
+            fn after_game(&self, _: &str, _: Generation) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        for (takes, shown) in [(0, false), (700, true)] {
+            let (ctx, tail, _home, exe, game) = rig();
+            let saves = Arc::new(Slow(Duration::from_millis(takes)));
+            let ctx = Arc::new((*ctx).clone().with_saves(saves));
+            let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+            assert!(answer.started);
+            let calls = tail.calls();
+            let at = calls
+                .iter()
+                .position(|c| c == "frame gameStatusUpdate syncing-saves");
+            assert_eq!(at.is_some(), shown, "{calls:?}");
+            if let Some(at) = at {
+                assert_eq!(calls[at + 1], "frame gameStatusUpdate launching");
+            }
+            clean_up(&ctx, &answer);
+        }
+    }
+
     /// A context over a `Tail`, a profile and the game folder inside the bottle. Returns the exe the game would run and
     /// the game folder (its install root).
     fn rig() -> (
@@ -1513,6 +1869,24 @@ mod tail_tests {
         PathBuf,
         PathBuf,
     ) {
+        rig_with(None)
+    }
+
+    type Rigged = (
+        Arc<SessionCtx>,
+        Arc<Tail>,
+        tempfile::TempDir,
+        PathBuf,
+        PathBuf,
+    );
+
+    /// [`rig`] with another helper port.
+    fn rig_with(helper: Option<Arc<dyn HelperControl>>) -> Rigged {
+        rig_over(|_| helper)
+    }
+
+    /// [`rig`] with a helper port built over the context's own session registry.
+    fn rig_over(helper: impl FnOnce(Arc<Registry>) -> Option<Arc<dyn HelperControl>>) -> Rigged {
         let home = tempfile::tempdir().unwrap();
         let game = bottle_dir(home.path(), "GameLibSteamBridge-206060")
             .join("drive_c")
@@ -1534,12 +1908,14 @@ mod tail_tests {
             specs: Mutex::new(Vec::new()),
             quit_kill_at_spawn: Mutex::new(None),
         });
+        let helper =
+            helper(base.registry.clone()).unwrap_or_else(|| tail.clone() as Arc<dyn HelperControl>);
         let ctx = base
             .with_platform("darwin")
             .with_frontend(tail.clone())
             .with_deadline(tail.clone())
             .with_bottle(tail.clone())
-            .with_helper(tail.clone())
+            .with_helper(helper)
             .with_library(tail.clone())
             .with_dialogs(tail.clone())
             .with_engine(tail.clone())
@@ -1640,6 +2016,13 @@ mod tail_tests {
         // Answered right after the spawn, with the game still running: the wine child's exit is still pending.
         assert!(answer.started);
         assert_eq!(answer.helper, Some("ready"));
+        assert_eq!(
+            answer.cloud,
+            CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes
+            },
+            "the ensure's cloud verdict rides the launch's answer to the head"
+        );
         assert_eq!(
             ctx.registry.phase(APP),
             Some(crate::session::registry::Phase::Starting)

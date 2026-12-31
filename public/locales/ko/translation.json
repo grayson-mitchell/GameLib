@@ -441,8 +441,7 @@
     },
     "notify": {
         "error": {
-            "move": "게임 이동 중 오류 발생",
-            "reparing": "복구 중 오류 발생"
+            "move": "게임 이동 중 오류 발생"
         },
         "finished": {
             "add": {

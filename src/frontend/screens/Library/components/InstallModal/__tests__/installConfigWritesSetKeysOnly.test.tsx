@@ -17,6 +17,7 @@ import SideloadDialog from '../SideloadDialog'
 import InstallOverlay from 'frontend/screens/ConsoleMode/InstallOverlay'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
+import { getInstallInfo } from 'frontend/helpers'
 
 /**
  * D-981-01 (98.1-08): an install dialog saves only the keys its own controls set, so every global setting it did not
@@ -25,6 +26,10 @@ import useUiState from 'frontend/state/uiState'
  * Nothing is mocked. The real stores, helpers and preload run, and the backend is faked at the one seam the Tauri
  * runtime injects, `__TAURI_INTERNALS__.invoke`, so each assertion is on the channel and arguments that leave the
  * renderer.
+ *
+ * Quick 261230-qo8: the same harness also covers the add-on list an install sends. legendary answers `app_name: null`
+ * for an owned add-on with nothing to install, and the shell refuses a call that carries one. Whatever the reason, a
+ * refused install is said to the user; the rejection itself can quote the call, so it is neither shown nor logged.
  */
 
 // Empty resources: t(key, default) returns the English default.
@@ -84,6 +89,9 @@ const mergedSettings = {
   enviromentOptions: [{ key: 'GLOBAL', value: '1' }],
   launcherArgs: '--global'
 }
+
+/** The store's own refresh; `beforeEach` swaps in one that does nothing. */
+const realRefreshLibrary = useLibraryState.getState().refreshLibrary
 
 beforeEach(() => {
   calls = []
@@ -345,6 +353,17 @@ describe('SideloadDialog', () => {
     expect(argsOf('getGameSettings')).toHaveLength(0)
   })
 
+  test('Finish closes the dialog without waiting for a game update check', async () => {
+    useLibraryState.setState({ refreshLibrary: realRefreshLibrary })
+    answers.checkGameUpdates = () => new Promise(() => undefined)
+    const { view, backdropClick } = await mountSideload('automatic')
+    await press(view.getByText('Finish'))
+
+    expect(argsOf('refreshLibrary')).toEqual([['sideload', 'sideload-add-app']])
+    expect(argsOf('checkGameUpdates')).toHaveLength(0)
+    expect(backdropClick).toHaveBeenCalledTimes(1)
+  })
+
   test('running an installer with a Wine choice saves only the prefix and version', async () => {
     const { view } = await mountSideload()
     await press(view.getByText('Run Installer First'))
@@ -472,4 +491,159 @@ describe('a save that fails', () => {
     expect(argsOf('install')).toHaveLength(1)
     expect(onDismiss).toHaveBeenCalled()
   })
+})
+
+/** Quick 261230-qo8: the shell can refuse an install call; the user reads that the install did not start. */
+describe('an install call that is refused', () => {
+  const planted = 'PLANTED-MARKER'
+  const notStarted =
+    "GameLib couldn't start the install of A Game, so nothing was downloaded. Try again. If it keeps failing, the log has the details."
+
+  const refuse = () => Promise.reject(new Error(planted))
+  const accept = () => undefined
+
+  beforeEach(() => {
+    mockShowDialogModal.mockClear()
+    answers.install = refuse
+  })
+
+  test.each(dialogs)('$name says so in a dialog', async ({ mount, button }) => {
+    const { view } = await mount()
+    await press(view.getByText(button))
+
+    expect(argsOf('install')).toHaveLength(1)
+    expect(mockShowDialogModal.mock.calls).toEqual([
+      [
+        {
+          showDialog: true,
+          type: 'ERROR',
+          title: 'Installation Failed',
+          message: notStarted
+        }
+      ]
+    ])
+    expect(argsOf('logError')).toHaveLength(1)
+    const logged = JSON.stringify(argsOf('logError'))
+    expect(logged).toContain('game')
+    expect(logged).toContain('legendary')
+    expect(logged).not.toContain(planted)
+    expect(JSON.stringify(mockShowDialogModal.mock.calls)).not.toContain(
+      planted
+    )
+  })
+
+  // No DialogHandler is mounted under /console, so the overlay says it itself.
+  test('Console Mode says so in the overlay and stays open', async () => {
+    const { view, onDismiss } = await mountConsole()
+    expect(view.queryByRole('alert')).toBeNull()
+    await press(view.getByText('Install'))
+
+    expect(view.getByRole('alert').textContent).toBe(notStarted)
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(argsOf('logError')).toHaveLength(1)
+    expect(JSON.stringify(argsOf('logError'))).not.toContain(planted)
+
+    answers.install = accept
+    await press(view.getByText('Install'))
+    expect(argsOf('install')).toHaveLength(2)
+    expect(onDismiss).toHaveBeenCalled()
+    expect(view.queryByRole('alert')).toBeNull()
+  })
+
+  test.each(dialogs)(
+    '$name shows no dialog for an accepted install',
+    async ({ mount, button }) => {
+      answers.install = accept
+      const { view } = await mount()
+      await press(view.getByText(button))
+
+      expect(argsOf('install')).toHaveLength(1)
+      expect(mockShowDialogModal).not.toHaveBeenCalled()
+      expect(argsOf('logError')).toHaveLength(0)
+    }
+  )
+
+  test('Console Mode dismisses an accepted install with no line', async () => {
+    answers.install = accept
+    const { view, onDismiss } = await mountConsole()
+    await press(view.getByText('Install'))
+
+    expect(argsOf('install')).toHaveLength(1)
+    expect(onDismiss).toHaveBeenCalled()
+    expect(view.queryByRole('alert')).toBeNull()
+    expect(argsOf('logError')).toHaveLength(0)
+  })
+})
+
+/** Quick 261230-qo8: an owned add-on with no app name has nothing to install, and `[null]` is refused by the shell. */
+describe('an add-on with no app name', () => {
+  const namelessTitle = "Spacer's Choice Upgrade Path audience"
+  const nameless = { app_name: null, title: namelessTitle, installable: [] }
+  const named = { app_name: 'addon', title: 'A Named Add-on' }
+
+  const installInfoWith = (owned_dlc: unknown[]) => () => ({
+    game: { owned_dlc },
+    manifest: { disk_size: 100, download_size: 50 }
+  })
+
+  const sentDlcs = () =>
+    argsOf('install').map(
+      (args) => (args[0] as { installDlcs: unknown[] }).installDlcs
+    )
+
+  const allDlcsSwitch = () =>
+    document.getElementById('allDlcsSwitch') as HTMLInputElement | null
+
+  test('is neither listed nor sent, and the named one is selected', async () => {
+    answers.getInstallInfo = installInfoWith([nameless, named])
+    const { view } = await mountDownload()
+
+    expect(view.getByText(named.title)).toBeTruthy()
+    expect(view.queryByText(namelessTitle)).toBeNull()
+    expect(allDlcsSwitch()?.checked).toBe(true)
+
+    await press(view.getByText('button.install'))
+    expect(sentDlcs()).toEqual([['addon']])
+  })
+
+  test('on its own shows no add-on list and sends an empty selection', async () => {
+    answers.getInstallInfo = installInfoWith([nameless])
+    const { view } = await mountDownload()
+
+    expect(allDlcsSwitch()).toBeNull()
+    expect(view.queryByText(namelessTitle)).toBeNull()
+
+    await press(view.getByText('button.install'))
+    expect(sentDlcs()).toEqual([[]])
+  })
+
+  test('getInstallInfo leaves out an empty or missing app name too', async () => {
+    const other = { app_name: 'other', title: 'Another' }
+    answers.getInstallInfo = installInfoWith([
+      named,
+      nameless,
+      { app_name: '', title: 'Empty' },
+      { title: 'Missing' },
+      other
+    ])
+
+    await expect(
+      getInstallInfo('game', 'legendary', 'Windows')
+    ).resolves.toEqual(installInfoWith([named, other])())
+  })
+
+  test.each([
+    ['null', null],
+    ['no game', { manifest: { disk_size: 1 } }],
+    ['no owned_dlc', { game: { title: 'A Game' } }]
+  ])(
+    'getInstallInfo returns an answer with %s as it was',
+    async (_arm, info) => {
+      answers.getInstallInfo = () => info
+
+      await expect(
+        getInstallInfo('game', 'legendary', 'Windows')
+      ).resolves.toEqual(info)
+    }
+  )
 })

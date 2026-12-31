@@ -860,6 +860,10 @@
 }
 
 .extraInfoTabs {
+  /* `overflow-x` below makes this a scroll container, whose automatic minimum
+     height is 0, so in the .extraInfo column a tall panel (a long Achievements
+     list) would squash the bar to a few pixels. The panel scrolls instead. */
+  flex: none;
   display: flex;
   flex-direction: row;
   justify-content: center;

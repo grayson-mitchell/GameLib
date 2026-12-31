@@ -1276,23 +1276,98 @@ async fn a_dlc_the_account_no_longer_has_is_left_alone() {
 async fn an_outdated_dlc_is_offered_as_an_update_of_its_game() {
     let (rig, _lines) = logged();
     with_dlc_installed(&rig);
-    let offered = || {
-        gamelib_legendary::disk::assets::check(&rig.ctx)
-            .ok()
-            .unwrap()
-    };
+    let of_app = (APP, "2.0 + installed-dlc=2.0");
+    let of_other = (OTHER_GAME, "2.0 + dlc-of-another-game=2.0");
 
     owns(&rig, &[APP, DLC, OTHER_GAME, DLC_OF_ANOTHER], "2.0");
-    assert_eq!(offered(), [APP, OTHER_GAME]);
+    assert_eq!(offered(&rig), [named(of_app), named(of_other)]);
 
     let mut installed = with_dlc(&rig, installed_with(&rig, Some("2.0")), "2.0");
     installed[OTHER_GAME]["version"] = json!("2.0");
     write_installed(&rig, &installed);
-    assert!(offered().is_empty());
+    assert!(offered(&rig).is_empty());
 
+    // The game was updated and its DLC failed: the same version is on offer as before.
     installed[DLC]["version"] = json!("1.0");
     write_installed(&rig, &installed);
-    assert_eq!(offered(), [APP]);
+    assert_eq!(offered(&rig), [named(of_app)]);
+
+    // A new version of either is another one.
+    owns_each(&rig, &[(APP, json!("2.0")), (DLC, json!("3.0"))]);
+    assert_eq!(offered(&rig), [named((APP, "2.0 + installed-dlc=3.0"))]);
+    owns_each(&rig, &[(APP, json!("3.0")), (DLC, json!("3.0"))]);
+    assert_eq!(offered(&rig), [named((APP, "3.0 + installed-dlc=3.0"))]);
+}
+
+/// The version on offer names every installed DLC of the game in the order of `installed.json`, outdated or not, and
+/// nothing the account's assets do not say.
+#[tokio::test]
+async fn the_version_on_offer_is_made_of_what_the_assets_say() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+
+    let mut installed = with_dlc(&rig, installed_with(&rig, Some("1.0")), "1.0");
+    installed[DLC_LEFT_OUT] = record_of(rig.home.root(), DLC_LEFT_OUT, "2.0");
+    installed[DLC_LEFT_OUT]["is_dlc"] = json!(true);
+    write_installed(&rig, &installed);
+    owns(&rig, &[APP, DLC, DLC_LEFT_OUT], "2.0");
+    let both = (APP, "2.0 + installed-dlc=2.0 + left-out-dlc=2.0");
+    assert_eq!(offered(&rig), [named(both)]);
+
+    owns_each(&rig, &[(APP, Value::Null), (DLC, json!("2.0"))]);
+    assert_eq!(offered(&rig), [named((APP, "installed-dlc=2.0"))]);
+    owns_each(&rig, &[(APP, json!(3))]);
+    assert_eq!(offered(&rig), [named((APP, "3"))]);
+    owns_each(&rig, &[(APP, Value::Null)]);
+    assert_eq!(offered(&rig), [(APP.to_string(), None)]);
+}
+
+/// A game without installed DLC has its own version on offer, and so has a DLC whose base game is not installed, which is
+/// listed as itself.
+#[tokio::test]
+async fn the_version_on_offer_without_a_dlc_is_the_games_own() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+    owns(&rig, &[APP, OTHER_GAME, DLC], "9.0");
+
+    write_installed(&rig, &installed_with(&rig, Some("1.0")));
+    assert_eq!(
+        offered(&rig),
+        [named((APP, "9.0")), named((OTHER_GAME, "9.0"))]
+    );
+
+    let mut alone = json!({ DLC: record_of(rig.home.root(), DLC, "1.0") });
+    alone[DLC]["is_dlc"] = json!(true);
+    write_installed(&rig, &alone);
+    assert_eq!(offered(&rig), [named((DLC, "9.0"))]);
+}
+
+/// What the update check offers: each game's name with the version on offer.
+fn offered(rig: &Rig) -> Vec<(String, Option<String>)> {
+    gamelib_legendary::disk::assets::check(&rig.ctx)
+        .ok()
+        .unwrap()
+        .into_iter()
+        .map(|game| (game.app_name, game.target))
+        .collect()
+}
+
+/// An entry of [`offered`] with a named version.
+fn named((app, target): (&str, &str)) -> (String, Option<String>) {
+    (app.to_string(), Some(target.to_string()))
+}
+
+/// `assets.json`: what the account owns on Windows, each with its own `build_version`.
+fn owns_each(rig: &Rig, apps: &[(&str, Value)]) {
+    let assets: Vec<Value> = apps
+        .iter()
+        .map(|(app, version)| json!({ "app_name": app, "build_version": version }))
+        .collect();
+    std::fs::write(
+        &rig.ctx.paths.assets_json,
+        json!({ "Windows": assets }).to_string(),
+    )
+    .unwrap();
 }
 
 /// The argv the stub was run with for `app`'s own case in `case`.

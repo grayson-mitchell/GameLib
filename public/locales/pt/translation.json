@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Erro ao Mover o Jogo",
-            "reparing": "Erro ao Reparar"
+            "move": "Erro ao Mover o Jogo"
         },
         "finished": {
             "add": {

@@ -376,7 +376,7 @@ export default function DownloadDialog({
       // The version is hidden for Linux, but one chosen before the switch stays.
       build: platformToInstall === 'linux' ? undefined : selectedBuild,
       branch,
-      showDialogModal: () => backdropClick()
+      showDialogModal
     })
   }
 

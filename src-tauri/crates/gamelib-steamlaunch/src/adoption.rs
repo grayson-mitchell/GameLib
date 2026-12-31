@@ -1710,6 +1710,35 @@ impl PlayGate {
     }
 }
 
+/// What the pending record and a fresh reading say about `app_id` now, `None` without a record. It changes
+/// nothing: Play acts on the answer, and Verify only asks whether the running Steam has the game
+/// (quick 261230-t3f; a Steam that has not loaded the install refuses to validate it).
+pub fn pending_decision(
+    ctx: &LaunchCtx,
+    host: &AdoptionHost,
+    app_id: &str,
+) -> Option<PlayDecision> {
+    let record = read_pending(ctx, app_id)?;
+    let reading = read_adoption(ctx, app_id, &record);
+    // The Steam pid and the ACF are read only when the reading failed (D-10): the decision ignores both
+    // whenever a reading exists, so a probe taken first would be a spawn for nothing (90.4-01). A failed
+    // probe still reads as Steam not running.
+    let (current_pid, current_acf) = match reading {
+        Some(_) => (None, None),
+        None => (
+            probe_steam_pid(ctx, host).ok().flatten(),
+            read_acf_snapshot(ctx, host, &record.manifest_path),
+        ),
+    };
+    Some(decide_play_adoption(
+        Some(&record),
+        ctx.platform,
+        reading.as_ref(),
+        current_pid,
+        current_acf.as_ref(),
+    ))
+}
+
 /// `gatePlayOnAdoption` (D-14): while a record is pending, Play reads the adoption first (the Steam pid is
 /// probed only when that reading cannot be read) and either proceeds, restarts Steam once (graceful quit,
 /// bounded wait, `steam://rungameid` relaunch), or, for a signed-out Steam, opens Steam. A refused restart never falls back to a plain launch (an unadopted
@@ -1722,28 +1751,10 @@ pub fn play_gate(
     app_id: &str,
     launch_without_steam: &dyn Fn() -> bool,
 ) -> PlayGate {
-    let Some(record) = read_pending(ctx, app_id) else {
+    let _work = ctx.register("steam-adoption-play");
+    let Some(decision) = pending_decision(ctx, host, app_id) else {
         return PlayGate::Proceed;
     };
-    let _work = ctx.register("steam-adoption-play");
-    let reading = read_adoption(ctx, app_id, &record);
-    // The Steam pid and the ACF are read only when the reading failed (D-10): the decision ignores both
-    // whenever a reading exists, so a probe taken first would be a spawn for nothing (90.4-01). A failed
-    // probe still reads as Steam not running.
-    let (current_pid, current_acf) = match reading {
-        Some(_) => (None, None),
-        None => (
-            probe_steam_pid(ctx, host).ok().flatten(),
-            read_acf_snapshot(ctx, host, &record.manifest_path),
-        ),
-    };
-    let decision = decide_play_adoption(
-        Some(&record),
-        ctx.platform,
-        reading.as_ref(),
-        current_pid,
-        current_acf.as_ref(),
-    );
     match decision {
         PlayDecision::ClearAndLaunch => {
             clear_and_unwatch(ctx, host, app_id, ClearCause::PlayFoundAdopted);
@@ -1783,7 +1794,11 @@ pub fn play_gate(
             if !is_numeric_app_id(app_id) {
                 return PlayGate::Refused;
             }
-            let url = format!("steam://rungameid/{app_id}");
+            let url = crate::play::launch_url(
+                format!("steam://rungameid/{app_id}"),
+                app_id,
+                &crate::user_args::read_or_none(ctx, app_id),
+            );
             let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::RunGame(url));
             if outcome == RestartResult::Relaunched {
                 clear_and_unwatch(ctx, host, app_id, ClearCause::PlayRelaunched);

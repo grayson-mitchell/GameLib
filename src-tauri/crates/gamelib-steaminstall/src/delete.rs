@@ -165,14 +165,40 @@ pub(crate) fn notice_seq(ctx: &InstallCtx, app_id: &str) -> Value {
 }
 
 /// `steamRequestNotice` with the next seq (`pushNotice` / `failUninstall`).
-pub(crate) fn push_request_notice(ctx: &InstallCtx, app_id: &str, kind: &str, code: Option<i64>) {
+pub fn push_request_notice(ctx: &InstallCtx, app_id: &str, kind: &str, code: Option<i64>) {
+    push_notice(ctx, app_id, kind, code.map(|code| ("code", json!(code))));
+}
+
+/// The `uninstall-bottle-left` notice: a removal of the game's installs took its files and could not delete the
+/// bridge bottle it had named. `bottle` is that name.
+pub fn push_bottle_left_notice(ctx: &InstallCtx, app_id: &str, bottle: &str) {
+    push_notice(
+        ctx,
+        app_id,
+        "uninstall-bottle-left",
+        Some(("bottle", json!(bottle))),
+    );
+}
+
+/// The `uninstall-bottle-kept` notice: a removal took the game's files and kept the bridge bottle, because it holds
+/// more than was shown. `bottle` is that name.
+pub fn push_bottle_kept_notice(ctx: &InstallCtx, app_id: &str, bottle: &str) {
+    push_notice(
+        ctx,
+        app_id,
+        "uninstall-bottle-kept",
+        Some(("bottle", json!(bottle))),
+    );
+}
+
+fn push_notice(ctx: &InstallCtx, app_id: &str, kind: &str, member: Option<(&str, Value)>) {
     let seq = notice_seq(ctx, app_id);
     let mut notice = Map::new();
     notice.insert("appId".into(), json!(app_id));
     notice.insert("title".into(), json!(title_of(ctx, app_id)));
     notice.insert("kind".into(), json!(kind));
-    if let Some(code) = code {
-        notice.insert("code".into(), json!(code));
+    if let Some((name, value)) = member {
+        notice.insert(name.into(), value);
     }
     notice.insert("seq".into(), seq);
     ctx.frontend.emit(
@@ -294,6 +320,38 @@ pub fn is_process_running_from_folder(ctx: &InstallCtx, folder: &str) -> Result<
     }
 }
 
+/// Whether `app_id` is seen running: the strict running-app-id read (on macOS a second read for this app
+/// when another one answered), then, off Windows, a process under any of `folders`. `Err` is "could not
+/// tell" and is never "not running"; off Windows an empty `folders` is one (there is nothing to look in).
+pub fn game_running(ctx: &InstallCtx, app_id: &str, folders: &[String]) -> Result<bool, String> {
+    let is_target = |id: &Value| id.as_f64().is_some() && app_id.parse::<f64>().ok() == id.as_f64();
+    let mut id = read_running_app_id_strict(ctx, None)?;
+    // With two games running, macOS answers the lowest app id, so ask about this one. Linux
+    // needs no second read, because the folder check below sees its full path in the process
+    // table. Windows reads Steam's own value, and there is no process list to look further.
+    if ctx.platform == "darwin" && id.as_f64().is_some_and(|n| n != 0.0) && !is_target(&id) {
+        id = read_running_app_id_strict(ctx, Some(app_id))?;
+    }
+    if is_target(&id) {
+        log::info!("SteamGame: running check of appId {app_id}: game is running");
+        return Ok(true);
+    }
+    if ctx.platform != "win32" {
+        if folders.is_empty() {
+            return Err("no install folder to check".to_string());
+        }
+        for folder in folders {
+            if is_process_running_from_folder(ctx, folder)? {
+                log::info!(
+                    "SteamGame: running check of appId {app_id}: a process runs from an install folder"
+                );
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
 /// `decideSteamNativeDelete`: the setting-ON route for a native-root uninstall. Deletes nothing:
 /// refuses while the game runs (and when that cannot be read), asks running Steam to UninstallApp,
 /// and answers `Fallback` for anything that means Steam cannot do it.
@@ -302,34 +360,13 @@ pub fn decide_native_delete(
     app_id: &str,
     install_folder: Option<&str>,
 ) -> NativeDeleteDecision {
-    let running = (|| -> Result<Option<NativeDeleteDecision>, String> {
-        let is_target =
-            |id: &Value| id.as_f64().is_some() && app_id.parse::<f64>().ok() == id.as_f64();
-        let mut id = read_running_app_id_strict(ctx, None)?;
-        // With two games running, macOS answers the lowest app id, so ask about this one. Linux
-        // needs no second read, because the folder check below sees its full path in the process
-        // table. Windows reads Steam's own value, and there is no process list to look further.
-        if ctx.platform == "darwin" && id.as_f64().is_some_and(|n| n != 0.0) && !is_target(&id) {
-            id = read_running_app_id_strict(ctx, Some(app_id))?;
-        }
-        if is_target(&id) {
+    let folders: Vec<String> = install_folder.map(str::to_string).into_iter().collect();
+    match game_running(ctx, app_id, &folders) {
+        Ok(true) => {
             log::info!("SteamGame: delete of appId {app_id} refused: game is running");
-            return Ok(Some(NativeDeleteDecision::RefusedRunning));
+            return NativeDeleteDecision::RefusedRunning;
         }
-        if ctx.platform != "win32" {
-            let folder = install_folder.ok_or("no install folder to check")?;
-            if is_process_running_from_folder(ctx, folder)? {
-                log::info!(
-                    "SteamGame: delete of appId {app_id} refused: a process is running from {folder}"
-                );
-                return Ok(Some(NativeDeleteDecision::RefusedRunning));
-            }
-        }
-        Ok(None)
-    })();
-    match running {
-        Ok(Some(refused)) => return refused,
-        Ok(None) => {}
+        Ok(false) => {}
         Err(e) => {
             log::warn!("SteamGame: delete of appId {app_id} refused: running check failed ({e})");
             return NativeDeleteDecision::Refused {

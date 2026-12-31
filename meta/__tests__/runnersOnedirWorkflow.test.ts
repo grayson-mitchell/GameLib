@@ -204,12 +204,12 @@ describe('build-runners-onedir-macos.yml matrix (parsed via YAML, not regex)', (
   // EXACT single-element shape, not merely "arm64 is present among however
   // many legs exist" -- a `toContainEqual`/length-floor assertion would stay
   // green even if a macos-13/x64 leg were reintroduced alongside it.
-  test('declares exactly one leg: {os: macos-14, arch: arm64}', () => {
+  test('declares exactly one leg: {os: macos-15, arch: arm64}', () => {
     const parsed = parseWorkflow()
     const include = jobOf(parsed, 'build').strategy?.matrix?.include
     expect(include).toBeDefined()
     expect(include).toHaveLength(1)
-    expect(include).toEqual([{ os: 'macos-14', arch: 'arm64' }])
+    expect(include).toEqual([{ os: 'macos-15', arch: 'arm64' }])
   })
 
   test('build runs on ${{ matrix.os }}', () => {

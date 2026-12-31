@@ -634,13 +634,17 @@ fn route_read(
 // Boot and the adoption event
 // ---------------------------------------------------------------------------------------------
 
-/// The one bounded boot pass (D-19), tracked like an op: first the restart holds an older build persisted become
+/// The one bounded boot pass (D-19), tracked like an op. It first follows again the games an earlier run left running
+/// ([`crate::resume::resume_games`], quick 261231-fqv). Then the restart holds an older build persisted become
 /// watched pending-adoption records (`adoption::boot_migrate`, D-12, D-13), then every stored record is re-watched
 /// (`adoption::boot_rewatch`); neither waits on Steam. The sidecar's `steam-adoption-resume` boot step ran the same
 /// two in the same order until 90.2-25 deleted it. Answers how many records it re-watched.
 pub fn boot(installed: &Installed, registry: &OpRegistry) -> Result<usize, String> {
     let tracked = registry.begin(BOOT_OP)?;
     let ctx = installed.bind(tracked.session());
+    if let Some(follow) = &installed.hosts.direct.follow {
+        crate::resume::resume_games(&ctx, &follow.watch, follow.options);
+    }
     crate::adoption::boot_migrate(&ctx, &installed.hosts.adoption);
     Ok(crate::adoption::boot_rewatch(
         &ctx,

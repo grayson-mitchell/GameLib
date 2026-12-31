@@ -55,7 +55,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 11] = [
+const DELTAS: [&str; 12] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -67,6 +67,7 @@ const DELTAS: [&str; 11] = [
     "gog-launch-failure-says-the-game-did-not-start",
     "gog-launch-setup-failure-launches-or-retries-once",
     "gog-launch-disable-umu-ignored",
+    "gog-comet-values-joined-to-their-flags",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -86,6 +87,39 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_redmod_log(id, expected);
     delta_did_not_start(id, expected);
     delta_disable_umu_ignored(id, expected);
+    delta_comet_joined_values(id, expected);
+}
+
+/// `gog-comet-values-joined-to-their-flags` (quick 261230-qo8): comet is handed `<flag>=<value>`. The TS passed the two as
+/// two arguments, and comet reads a value of its own that begins with a dash as an option.
+fn delta_comet_joined_values(id: &str, expected: &mut Value) {
+    if !matches!(
+        id,
+        "launch--darwin--comet-alt-bin"
+            | "launch--darwin--comet-disable-logs"
+            | "launch--darwin--comet-killed-after-abort"
+            | "launch--darwin--comet-killed-after-runner-error"
+            | "launch--darwin--comet-redacts-token-substrings"
+            | "launch--darwin--comet-runner-throws"
+            | "launch--darwin--comet-started"
+            | "launch--darwin--comet-token-split-across-chunks"
+    ) {
+        return;
+    }
+    let argv = expected["comet"]["spawn"]["argv"]
+        .as_array()
+        .expect("comet's recorded argv");
+    let mut recorded = argv.iter().filter_map(Value::as_str);
+    let mut joined = Vec::new();
+    while let Some(flag) = recorded.next() {
+        if flag == "--quit" {
+            joined.push(json!(flag));
+            continue;
+        }
+        let value = recorded.next().expect("the flag's value");
+        joined.push(json!(format!("{flag}={value}")));
+    }
+    expected["comet"]["spawn"]["argv"] = Value::Array(joined);
 }
 
 /// `gog-launch-disable-umu-ignored` (quick 261227-k0y): the Disable umu setting is retired and a saved `true` is not read,
@@ -1223,7 +1257,7 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 12] = [
+    const DELTA_CASES: [&str; 16] = [
         "cyberpunk--darwin--redmod-deploy",
         "cyberpunk--win32--redmod-deploy",
         "cyberpunk--darwin--redmod-none-selected-loads-all",
@@ -1236,6 +1270,10 @@ fn every_delta_changes_the_case_it_names_and_only_that_one() {
         "launch--darwin--runner-error",
         "launch--darwin--comet-killed-after-runner-error",
         "launch--linux--proton-umu-disabled",
+        "launch--darwin--comet-alt-bin",
+        "launch--darwin--comet-killed-after-abort",
+        "launch--darwin--comet-redacts-token-substrings",
+        "launch--darwin--comet-started",
     ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();
@@ -1283,8 +1321,12 @@ async fn planted_tokens_reach_no_log_answer_or_error() {
     let world = build_world(&id, &golden, tokens.clone(), None).unwrap();
     let answer = run_entry(&world, &golden).await.unwrap();
     let comet = world.runner.comet_call.lock().unwrap().clone().unwrap();
-    assert!(comet.command_parts.contains(&tokens.access));
-    assert!(comet.command_parts.contains(&tokens.refresh));
+    for joined in [
+        format!("--access-token={}", tokens.access),
+        format!("--refresh-token={}", tokens.refresh),
+    ] {
+        assert!(comet.command_parts.contains(&joined));
+    }
     let everything = json!({
         "answer": answer,
         "logs": values(&world.recorded.logs),

@@ -769,7 +769,8 @@ mod tests {
                 "protectedRoots": ["/home/u"],
                 "protectedNames": []
             },
-            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false }
+            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false },
+            "bottle": { "contents": { "found": [], "complete": true }, "keep": false }
         })
     }
 
@@ -851,7 +852,9 @@ mod tests {
                 "protectedRoots": ["/home/u"],
                 "protectedNames": []
             },
-            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false }
+            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false },
+            "copies": [{ "source": "bottle", "installPath": "/b/common/G", "bottleContents": null }],
+            "nativeFollows": false
         })
     }
 
@@ -881,6 +884,12 @@ mod tests {
                 json!({ "roots": "/steam", "bridgeAuthoritative": false }),
             )],
             vec![with("removal", json!({ "selfKey": "k" }))],
+            vec![with("copies", json!([]))],
+            vec![with(
+                "copies",
+                json!([{ "source": "native", "installPath": "/n", "bottleContents": null }]),
+            )],
+            vec![with("nativeFollows", json!(null))],
             vec![remove_all_call("70"), remove_all_call("70")],
         ];
         for args in bad {

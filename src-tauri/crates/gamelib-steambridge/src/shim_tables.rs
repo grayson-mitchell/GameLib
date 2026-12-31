@@ -47,6 +47,7 @@ pub const SHIM86_EXPORTS: &[&str] = &[
     "SteamAPI_SteamRemoteStorage_v005",
     "SteamAPI_SteamRemoteStorage_v008",
     "SteamAPI_SteamRemoteStorage_v010",
+    "SteamAPI_SteamRemoteStorage_v016",
     "SteamAPI_SteamUGC_v013",
     "SteamAPI_SteamUserStats_v010",
     "SteamAPI_SteamUserStats_v011",
@@ -1275,17 +1276,22 @@ pub const SHIM86_SERVED: &[(&str, &str, ServedMode)] = &[
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION005",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION008",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION010",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
+    ),
+    (
+        "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
+        "SteamRemoteStorage",
+        ServedMode::Wire,
     ),
     (
         "STEAMUGC_INTERFACE_VERSION013",
@@ -1403,17 +1409,17 @@ pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &[
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
         "SteamRemoteStorage",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMSCREENSHOTS_INTERFACE_VERSION002",
@@ -1563,7 +1569,6 @@ pub const SHIM86_NULL_OBJECT_VERSIONS: &[&str] = &[
     "STEAMREMOTEPLAY_INTERFACE_VERSION002",
     "STEAMREMOTESTORAGE_INTERFACE_VERSION012",
     "STEAMREMOTESTORAGE_INTERFACE_VERSION013",
-    "STEAMREMOTESTORAGE_INTERFACE_VERSION016",
     "STEAMSCREENSHOTS_INTERFACE_VERSION002",
     "STEAMSCREENSHOTS_INTERFACE_VERSION003",
     "STEAMTIMELINE_INTERFACE_V001",

@@ -592,9 +592,6 @@
             "resumeInstallHint": "Suiteáil neamhiomlán — atosaigh an íoslódáil i GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Bainfidh sé seo gach cóip suiteáilte den chluiche seo ó gach suíomh suiteála. Ní féidir é seo a chur ar ceal.",
-            "removeAllCopiesConfirmTitle": "Bain gach cóip?",
-            "removeAllCopiesLabel": "Bain gach cóip…"
         },
         "update": {
             "branchUnknown": "Ní féidir le GameLib brainse {{branch}} de {{title}} a fheiceáil, mar sin ní féidir leis é a nuashonrú.",

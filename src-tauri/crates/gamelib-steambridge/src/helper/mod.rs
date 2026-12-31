@@ -11,6 +11,8 @@
 //! Rust never calls TS (95 D-03): every effect is a port. The per-spawn secret never enters a log line
 //! (T-28-04): it has no `Debug` or `Display`, and no type here that holds one derives either.
 
+/// The Steam Cloud download before a bridged launch (261230-vn4).
+pub mod cloud_sync;
 /// The helper's stderr line grammar and the line relay (`helperSpawn.ts` twin).
 pub mod lines;
 /// The helper's wire ops: the quit dialog's hosting question (96-13).

@@ -194,8 +194,7 @@
         },
         "moving": "Perkeliamas žaidimas",
         "error": {
-            "move": "Klaida perkeliant žaidimą",
-            "reparing": "Klaida taisant"
+            "move": "Klaida perkeliant žaidimą"
         },
         "refresh": {
             "error": "Nepavyko gauti leidinių iš išsiunčiamo srauto, galbūt dėl „Github API“ ribojimų! Pabandykite dar kartą vėlesniu laiku."

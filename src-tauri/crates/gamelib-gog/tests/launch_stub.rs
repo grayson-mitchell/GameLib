@@ -339,20 +339,35 @@ impl World {
 
     /// The stored user (comet's `--username`) and the cached credentials (comet's tokens): no `gogdl auth` runs.
     fn seed_comet_user(&self) {
+        self.seed_comet_account(
+            "gamelib-stub-access",
+            "gamelib-stub-refresh",
+            "gamelib-stub-user",
+            "gamelib-stub-name",
+        );
+    }
+
+    /// [`World::seed_comet_user`] with the four values comet is handed.
+    fn seed_comet_account(&self, access: &str, refresh: &str, user_id: &str, username: &str) {
         store(&self.ctx, GogStore::Config)
             .unwrap()
             .set(
                 "userData",
                 Json::from(json!({
-                    "userId": "gamelib-stub-user",
-                    "username": "gamelib-stub-name",
-                    "galaxyUserId": "gamelib-stub-user",
+                    "userId": user_id,
+                    "username": username,
+                    "galaxyUserId": user_id,
                 })),
             )
             .unwrap();
-        let Login::Accepted(data) = login(
-            r#"{"access_token": "gamelib-stub-access", "refresh_token": "gamelib-stub-refresh", "user_id": "gamelib-stub-user", "expires_in": 3600}"#,
-        ) else {
+        let credentials = json!({
+            "access_token": access,
+            "refresh_token": refresh,
+            "user_id": user_id,
+            "expires_in": 3600,
+        })
+        .to_string();
+        let Login::Accepted(data) = login(&credentials) else {
             panic!("the credentials text is accepted");
         };
         credentials::seed_from_login(&self.ctx, &data);
@@ -822,6 +837,99 @@ async fn the_user_id_in_what_comet_prints_is_redacted_in_its_log() {
     let written = written();
     assert!(written.contains("/users/<redacted>/sessions)"), "{written}");
     assert!(!written.contains("gamelib-stub-user"), "{written}");
+}
+
+/// Quick 261230-qo8: a GOG token, id or name can begin with a dash, and comet reads an argument of its own that does as
+/// an option. Each value is joined to its flag in one argument, and no log shows one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comet_is_handed_values_that_begin_with_a_dash_and_no_log_shows_them() {
+    const ACCESS: &str = "-Tgamelib-dash-access";
+    const REFRESH: &str = "-gamelib-dash-refresh";
+    const USER: &str = "-gamelib-dash-user";
+    const NAME: &str = "-gamelib-dash-name";
+    let mut world = world_with(GameCase::Held, true);
+    world.seed_native_game();
+    world.seed_comet_account(ACCESS, REFRESH, USER, NAME);
+    let record = world.home.root().join("comet-record.json");
+    world.comet_env.push((
+        "GAMELIB_GOG_STUB_COMET_RECORD".to_string(),
+        record.to_string_lossy().into_owned(),
+    ));
+    // The held comet, made to print what comet prints: it names the tokens and the user id, never the user name.
+    std::fs::write(
+        world.home.root().join("comet-held").join("chunks.json"),
+        json!([{
+            "pipe": "stderr",
+            "text": format!("error: {ACCESS} {REFRESH} at /users/{USER}/sessions\n"),
+            "delayMs": 0
+        }])
+        .to_string(),
+    )
+    .unwrap();
+    let hooks = Arc::new(world.hooks());
+    let launch = tokio::spawn({
+        let hooks = hooks.clone();
+        async move { hooks.launch(RunnerName::Gog, APP, hook_args(APP)).await }
+    });
+    let game = wait_for_pids(&world.game_spawns, 1).await;
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    let _cleanup = (KillOnDrop(game[0]), KillOnDrop(comet[0]));
+    let written = || world.lines.1.lock().unwrap().clone();
+    let waited = std::time::Instant::now();
+    while !written().contains("/sessions") {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(10),
+            "comet's line never reached its log: {}",
+            world.logged()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    while !abort_run(&world.ctx.launch, APP).await {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(20),
+            "the game's run is never registered: {}",
+            world.logged()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    answers_within(&world, "the aborted launch", launch)
+        .await
+        .unwrap()
+        .unwrap();
+    wait_gone(comet[0], "comet").await;
+
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&record).unwrap()).unwrap();
+    assert_eq!(
+        recorded["argv"],
+        json!([
+            format!("--access-token={ACCESS}"),
+            format!("--refresh-token={REFRESH}"),
+            format!("--user-id={USER}"),
+            format!("--username={NAME}"),
+            "--quit",
+        ])
+    );
+    let logged = world.logged();
+    for opening in ["Running command", "Abort command"] {
+        let line = logged
+            .lines()
+            .find(|line| line.contains(opening) && line.contains("--quit"))
+            .unwrap_or_else(|| panic!("no {opening} line for comet: {logged}"));
+        for flag in [
+            "--access-token",
+            "--refresh-token",
+            "--user-id",
+            "--username",
+        ] {
+            assert!(line.contains(&format!("{flag}=<redacted>")), "{line}");
+        }
+    }
+    let written = written();
+    for planted in [ACCESS, REFRESH, USER, NAME] {
+        assert!(!logged.contains(planted), "{planted} is logged: {logged}");
+        assert!(!written.contains(planted), "{planted} is in {written}");
+    }
 }
 
 /// D-17: and when the game errors.

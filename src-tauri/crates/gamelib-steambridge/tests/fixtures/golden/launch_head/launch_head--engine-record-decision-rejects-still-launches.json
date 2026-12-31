@@ -110,7 +110,7 @@
               "SteamUtils": "SteamUtils008"
             },
             "stubbedInterfaces": [],
-            "shimExportSetVersion": "c1118e1117ca",
+            "shimExportSetVersion": "bc5deada3bf3",
             "scannedAt": "2026-11-29T12:00:00.000Z"
           },
           "identityFallback": false
@@ -374,7 +374,7 @@
                 "SteamUtils": "SteamUtils008"
               },
               "stubbedInterfaces": [],
-              "shimExportSetVersion": "c1118e1117ca",
+              "shimExportSetVersion": "bc5deada3bf3",
               "scannedAt": "2026-11-29T12:00:00.000Z"
             },
             "exeArch": "x86",

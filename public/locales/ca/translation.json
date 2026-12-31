@@ -452,8 +452,7 @@
     },
     "notify": {
         "error": {
-            "move": "Error en moure el joc",
-            "reparing": "Error en reparar"
+            "move": "Error en moure el joc"
         },
         "finished": {
             "add": {

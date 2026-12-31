@@ -119,7 +119,7 @@ export default function ThirdPartyDialog({
       isInstalling: false,
       t,
       platformToInstall,
-      showDialogModal: () => backdropClick()
+      showDialogModal
     })
   }, [
     appName,

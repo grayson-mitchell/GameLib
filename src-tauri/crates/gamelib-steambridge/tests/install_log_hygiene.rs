@@ -90,6 +90,8 @@ const TITLE: &str = "SECRETTITLE7f3a Deluxe Edition";
 const LIBRARY_ERROR: &str = "SECRETLIBERR7f3a /Users/someone/library.json";
 const POLL_ERROR: &str = "SECRETPOLL7f3a";
 const NOTIFY_BODY: &str = "SECRETTOAST7f3a";
+/// A folder a bridge bottle holds beyond its game (quick 261231-cdj).
+const FOUND_FOLDER: &str = "SECRETFOUND7f3a";
 
 /// What one run's fakes answer.
 #[derive(Clone)]
@@ -108,6 +110,8 @@ struct Scenario {
     skip_redist: bool,
     /// Whether the library refuses both writes.
     library_fails: bool,
+    /// Whether the bottle holds a folder beyond its game, so that a dead end keeps it.
+    other_folder: bool,
 }
 
 fn done() -> Result<Value, String> {
@@ -144,6 +148,7 @@ fn scenarios() -> Vec<Scenario> {
         engine: removed(),
         skip_redist: false,
         library_fails: false,
+        other_folder: false,
     };
     vec![
         base("success", 0),
@@ -168,6 +173,11 @@ fn scenarios() -> Vec<Scenario> {
         Scenario {
             place: json!({ "status": "shim-not-built", "arch": "x64" }),
             ..base("win64-dead-end", 5)
+        },
+        Scenario {
+            place: json!({ "status": "shim-not-built", "arch": "x64" }),
+            other_folder: true,
+            ..base("win64-dead-end-bottle-kept", 20)
         },
         Scenario {
             place: json!({
@@ -264,7 +274,7 @@ impl FixReporter for World {
 }
 
 impl Notifier for World {
-    fn notify(&self, _: &str, _: &'static str, _: &'static str) {
+    fn notify(&self, _: Option<&str>, _: &'static str, _: &'static str) {
         let _ = NOTIFY_BODY;
     }
 }
@@ -306,6 +316,22 @@ fn run_scenario(home: &FakeHome, scenario: &Scenario) -> Result<Value, String> {
     fs::create_dir_all(&game).expect("a game folder");
     let exe = game.join(EXE_NAME);
     fs::write(&exe, b"MZ").expect("an exe");
+    // The manifest a `done` download leaves: the bottle holds its game and nothing else.
+    let steamapps = game
+        .parent()
+        .and_then(Path::parent)
+        .expect("the steamapps folder");
+    let manifest = format!(
+        "\"AppState\"\n{{\n\t\"appid\"\t\"{app}\"\n\t\"installdir\"\t\"{GAME_DIR}\"\n\t\"StateFlags\"\t\"4\"\n}}\n"
+    );
+    fs::write(steamapps.join(format!("appmanifest_{app}.acf")), manifest).expect("a manifest");
+    if scenario.other_folder {
+        let folder = bottle_dir(home.path(), &bottle)
+            .join("drive_c")
+            .join(FOUND_FOLDER);
+        fs::create_dir_all(&folder).expect("a folder in the bottle");
+        fs::write(folder.join("a"), "x").expect("a file in it");
+    }
 
     let case = Case {
         id: scenario.name.to_string(),
@@ -416,6 +442,7 @@ fn no_log_line_of_a_bridge_install_carries_a_path_a_name_a_setting_a_fact_or_an_
     for name in [
         "placement-error",
         "win64-dead-end",
+        "win64-dead-end-bottle-kept",
         "ceg-dead-end-removal-refused",
         "ceg-dead-end-engine-failure",
         "depot-error",
@@ -426,7 +453,12 @@ fn no_log_line_of_a_bridge_install_carries_a_path_a_name_a_setting_a_fact_or_an_
 
     let lines = records();
     assert!(!lines.is_empty(), "the capture saw nothing");
-    for name in ["success", "win64-dead-end", "ceg-dead-end-removal-refused"] {
+    for name in [
+        "success",
+        "win64-dead-end",
+        "win64-dead-end-bottle-kept",
+        "ceg-dead-end-removal-refused",
+    ] {
         let app = &answers
             .iter()
             .find(|(s, _)| s.name == name)
@@ -448,6 +480,7 @@ fn no_log_line_of_a_bridge_install_carries_a_path_a_name_a_setting_a_fact_or_an_
         WINESERVER_BIN,
         KNOWN_INSTALL,
         SELF_KEY,
+        FOUND_FOLDER,
         PROTECTED_ROOT,
         PROTECTED_NAME,
         "SECRETSKIP7f3a",

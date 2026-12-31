@@ -441,8 +441,7 @@
     },
     "notify": {
         "error": {
-            "move": "Lỗi Di Chuyển Trò Chơi",
-            "reparing": "Đang Sửa"
+            "move": "Lỗi Di Chuyển Trò Chơi"
         },
         "finished": {
             "add": {

@@ -351,7 +351,7 @@ enum ScriptEnd {
 
 /// Runs a game's after-script as a Helper, writing to the game's log as the funnel's own scripts do, bounded by
 /// the shutdown token and [`READOPT_SCRIPT_LIMIT`]. A script that cannot be started or runs out of time is a
-/// fixed line, never its text.
+/// fixed line, never its text; one that cannot be started is also told to the user.
 async fn run_after_script(
     ctx: &LaunchCtx,
     host: &RunnerHost,
@@ -360,6 +360,7 @@ async fn run_after_script(
 ) -> ScriptEnd {
     // The record could not carry the writer: the game's log, appended to, is where the script's output goes.
     args.log_target = args.verbose.then(|| log.hand_off().to_runner_hand_off());
+    let (title, path) = (args.title.clone(), args.script_path.clone());
     let result =
         tokio::time::timeout(READOPT_SCRIPT_LIMIT, run_script_for_game(ctx, args, host)).await;
     match result {
@@ -371,6 +372,7 @@ async fn run_after_script(
                 Level::Warning,
                 "The after script of a re-adopted launch could not run",
             );
+            crate::funnel::run::tell_after_script_failed(ctx, &title, &path);
             ScriptEnd::Failed
         }
         Err(_) => {

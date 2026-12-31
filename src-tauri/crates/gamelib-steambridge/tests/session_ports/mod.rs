@@ -40,6 +40,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_steambridge::bottle::settle::SETTLE_DELAY_MS;
 use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
+use gamelib_steambridge::helper::cloud_sync::CloudVerdict;
 use gamelib_steambridge::helper::ready::ReadyStatus;
 use gamelib_steambridge::helper::secret::new_secret;
 use gamelib_steambridge::ports::BridgeEngine;
@@ -612,7 +613,12 @@ impl BottleControl for DeadlineRig {
 }
 
 impl HelperControl for DeadlineRig {
-    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+    // No helper here serves Steam Cloud, so there is none to stop.
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, app_id: &str, offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         // The recorded reply is `{ status, ready, port?, secret? }` with the secret redacted (`<secret>`): a ready one is
         // answered with a secret the rig mints, which the op hands to the cfg writer as it would the helper's own.
         let answer = match self.call(
@@ -632,6 +638,7 @@ impl HelperControl for DeadlineRig {
                         status,
                         port,
                         secret: new_secret().expect("the OS RNG answers"),
+                        cloud: CloudVerdict::NOT_ASKED,
                     },
                     _ => EnsureAnswer::NotReady { status },
                 }

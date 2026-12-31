@@ -565,9 +565,6 @@
             "resumeInstallHint": "Yükleme tamamlanmadı — indirmeye GameLib'de devam edin"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Bu, tüm yükleme konumlarındaki bu oyunun her kurulu kopyasını kaldırır. Bu işlem geri alınamaz.",
-            "removeAllCopiesConfirmTitle": "Tüm kopyalar kaldırılsın mı?",
-            "removeAllCopiesLabel": "Tüm kopyaları kaldır…"
         },
         "update": {
             "branchUnknown": "GameLib {{title}} oyununun {{branch}} dalını göremiyor, bu yüzden güncelleyemez.",

@@ -113,7 +113,10 @@ describe('RemovalRefusedNotice', () => {
       'remove-prefix': "Couldn't remove the Wine prefix for Half-Life 2",
       'remove-bottle': "Couldn't remove the bottle for Half-Life 2",
       reset: "Couldn't reset GameLib",
-      'cancel-install': "Couldn't clean up the cancelled install of Half-Life 2"
+      'cancel-install':
+        "Couldn't clean up the cancelled install of Half-Life 2",
+      'remove-move-leftover':
+        "Couldn't delete the folder an interrupted move of Half-Life 2 left behind"
     }
 
     it('covers every kind with its own title', () => {

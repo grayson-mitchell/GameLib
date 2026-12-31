@@ -239,6 +239,14 @@
   white-space: normal;
 }
 
+/* Quick 261230-l01: the interrupted-move line wraps, or a long folder would
+   cut off the words that say what happened. */
+.fact--interruptedMove .fact__value {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Phase 100 (D-06): the native-port hint and the Humble key origin read as
    neutral accent-tinted notes between the facts and Library & integration.
    Red stays for real danger. */
@@ -335,4 +343,22 @@
 .dangerButton:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* The body of "Remove all Steam installs?", shown in the app's dialog. */
+.steamInstallsConfirm {
+  text-align: start;
+}
+
+.steamInstallsConfirm__list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.steamInstallsConfirm__path {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  user-select: text;
 }

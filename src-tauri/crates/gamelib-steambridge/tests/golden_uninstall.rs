@@ -119,7 +119,9 @@ fn op_args(home: &FakeHome, step: &Step) -> Value {
             "bridgeAuthoritative": false,
         }),
     };
-    json!({ "appId": app, "removal": removal, "observe": observe })
+    // No recording knows the report: it is what a caller that shows none sends.
+    let bottle = json!({ "contents": { "found": [], "complete": true }, "keep": false });
+    json!({ "appId": app, "removal": removal, "observe": observe, "bottle": bottle })
 }
 
 /// The `ExecResult` the TypeScript driver maps the op's answer to (95.3-14), written once: a removed or absent
@@ -312,16 +314,18 @@ fn the_observe_follows_exactly_the_removed_and_absent_removals() {
 }
 
 /// Every case's op arguments, as built from the recording, decode through the op's strict decode and stay within
-/// its bounds; none carries a bottle.
+/// its bounds; none names a bottle: the member `bottle` holds the report the user saw and nothing else, empty here.
 #[test]
 fn the_op_arguments_built_from_every_recording_decode_within_bounds() {
     let (cases, _) = load_family("uninstall_flow").expect("the uninstall_flow family loads");
     for case in &cases {
         let home = FakeHome::for_case(case);
         let args = op_args(&home, &case.steps()[0]);
-        assert!(
-            args.get("bottle").is_none() && args.get("bottleName").is_none(),
-            "{}: the bottle is never an argument",
+        assert!(args.get("bottleName").is_none(), "{}", case.id);
+        assert_eq!(
+            args["bottle"],
+            json!({ "contents": { "found": [], "complete": true }, "keep": false }),
+            "{}: the bottle is never named",
             case.id
         );
         let decoded: gamelib_steambridge::maintenance::uninstall::UninstallArgs =

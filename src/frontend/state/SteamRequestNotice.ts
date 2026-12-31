@@ -38,7 +38,15 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'verify-helper-failed',
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
+  // quick 261231-cdj: the bridge bottle holds more than the uninstall box showed.
+  'uninstall-refused-bottle-contents',
   'uninstall-failed',
+  // quick 261230-l5r: a removal could not delete the bridge bottle it had named.
+  'uninstall-bottle-left',
+  // quick 261231-cdj: a removal kept the bridge bottle it had named, for what it holds.
+  'uninstall-bottle-kept',
+  // quick 261231-cdj: the game in a bridge bottle has an unfinished download or update.
+  'uninstall-refused-unfinished',
   'adopt-restart-game-running',
   'adopt-restart-busy',
   'adopt-restart-quit-timeout',
@@ -78,6 +86,14 @@ export const createSteamRequestNoticeHandler =
     // quick 261107-td5: the steam-error notice interpolates the code.
     if (payload.kind === 'uninstall-steam-error') {
       if (!Number.isInteger(payload.code)) return
+    }
+    // quick 261230-l5r: a bottle notice names a bottle, and only a game's own bridge bottle.
+    if (
+      payload.kind === 'uninstall-bottle-left' ||
+      payload.kind === 'uninstall-bottle-kept'
+    ) {
+      if (typeof payload.bottle !== 'string') return
+      if (!/^GameLibSteamBridge-[0-9]{1,10}$/.test(payload.bottle)) return
     }
     if (typeof payload.seq !== 'number' || !Number.isFinite(payload.seq)) return
     if (typeof payload.title !== 'string') return

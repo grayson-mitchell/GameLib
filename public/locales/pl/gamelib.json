@@ -583,9 +583,6 @@
             "resumeInstallHint": "Instalacja niekompletna — wznów pobieranie w GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Spowoduje to usunięcie każdej zainstalowanej kopii tej gry ze wszystkich lokalizacji instalacji. Tej operacji nie można cofnąć.",
-            "removeAllCopiesConfirmTitle": "Usunąć wszystkie kopie?",
-            "removeAllCopiesLabel": "Usuń wszystkie kopie…"
         },
         "update": {
             "branchUnknown": "GameLib nie widzi gałęzi {{branch}} gry {{title}}, więc nie może jej zaktualizować.",

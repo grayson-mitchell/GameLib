@@ -583,9 +583,6 @@
             "resumeInstallHint": "Усталёўка не завершана — працягніце спампоўку ў GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Гэта выдаліць усе ўсталяваныя копіі гэтай гульні ва ўсіх месцах усталёўкі. Дзеянне незваротнае.",
-            "removeAllCopiesConfirmTitle": "Выдаліць усе копіі?",
-            "removeAllCopiesLabel": "Выдаліць усе копіі…"
         },
         "update": {
             "branchUnknown": "GameLib не бачыць галіну {{branch}} гульні {{title}}, таму не можа яе абнавіць.",

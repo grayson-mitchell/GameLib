@@ -565,9 +565,6 @@
             "resumeInstallHint": "نصب ناتمام است — دانلود را در GameLib ادامه دهید"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "این کار هر نسخه نصب‌شده این بازی را در تمام محل‌های نصب حذف می‌کند. این عمل قابل بازگشت نیست.",
-            "removeAllCopiesConfirmTitle": "همه نسخه‌ها حذف شوند؟",
-            "removeAllCopiesLabel": "حذف همه نسخه‌ها…"
         },
         "update": {
             "branchUnknown": "GameLib نمی‌تواند شاخهٔ {{branch}} بازی {{title}} را ببیند، بنابراین نمی‌تواند آن را به‌روزرسانی کند.",

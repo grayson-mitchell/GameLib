@@ -450,8 +450,7 @@
     },
     "notify": {
         "error": {
-            "move": "Erreur lors du déplacement des fichiers du jeu",
-            "reparing": "Erreur lors de la tentative de réparation"
+            "move": "Erreur lors du déplacement des fichiers du jeu"
         },
         "finished": {
             "add": {

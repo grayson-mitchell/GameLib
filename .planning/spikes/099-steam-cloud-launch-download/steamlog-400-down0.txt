@@ -1,0 +1,65 @@
+[2026-12-30 22:45:17] [AppID 400] GetConflictingFileTimestamps - no file data loaded for app!
+[2026-12-30 22:45:17] [AppID 400] Starting sync (down,)
+[2026-12-30 22:45:17] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:17] [AppID 400] Attempting to sync from local change number '0' to global change number '0' (full)
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-005.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-005.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-006.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-006.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file cfg/config.cfg
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-001.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-001.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/autosave.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/autosave01.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-000.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-000.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/bonus_maps_data.bmd
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-003.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-003.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-002.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-002.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/autosavedangerous01.sav
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-004.tga
+[2026-12-30 22:45:17] [AppID 400] Need to download file portal/save/half-life-004.sav
+[2026-12-30 22:45:18] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:18] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:18] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:18] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:18] [AppID 400] Download OK for file cfg/config.cfg
+[2026-12-30 22:45:18] [AppID 400] Download OK for file portal/save/half-life-006.tga
+[2026-12-30 22:45:18] [AppID 400] Download OK for file portal/save/half-life-005.tga
+[2026-12-30 22:45:18] [AppID 400] Download OK for file portal/save/bonus_maps_data.bmd
+[2026-12-30 22:45:18] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-000.tga
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-003.tga
+[2026-12-30 22:45:19] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-001.tga
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-002.tga
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-004.tga
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-004.sav
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-005.sav
+[2026-12-30 22:45:19] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/autosave01.sav
+[2026-12-30 22:45:19] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-002.sav
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-003.sav
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-001.sav
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/half-life-006.sav
+[2026-12-30 22:45:19] [AppID 400] Download OK for file portal/save/autosave.sav
+[2026-12-30 22:45:20] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:20] [AppID 400] Download OK for file portal/save/autosavedangerous01.sav
+[2026-12-30 22:45:20] [AppID 400] Download OK for file portal/save/half-life-000.sav
+[2026-12-30 22:45:20] [AppID 400] Download complete, result OK
+[2026-12-30 22:45:20] [AppID 400] Successfully synced to ChangeNumber 0
+[2026-12-30 22:45:20] [AppID 400] Starting sync (init,)
+[2026-12-30 22:45:20] [AppID 400] AutoCloud checking local state for user <id>
+[2026-12-30 22:45:20] [U:1:<id>] [AppID 400] Init cache request complete
+[2026-12-30 22:45:20] [AppID 400] YldWriteCacheDirectoryToFile - saved to '~/Library/Application Support/Steam/userdata/<id>/400/remotecache.vdf'
+[2026-12-30 22:45:20] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:20] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:20] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:20] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:21] [AppID 400] GetConflictingFileTimestamps - no conflicting files found
+[2026-12-30 22:45:21] [AppID 400] GetConflictingFileTimestamps - no conflicting files found

@@ -24,9 +24,10 @@ use super::setup::DrmLaunchReady;
 use super::trace::prepare_drm_trace_file;
 use crate::head::notices::{notify_drm_mode_failed, setup_required, DrmStep, SetupReason};
 use crate::head::ports::{DrmReady, DrmSetupArgs, NoticePorts};
+use crate::helper::cloud_sync::{CloudVerdict, STALE_GUARD_MS};
 
-/// What the launch preparation reads of the machine: GameLib's own home, the one existence check, the clock and the
-/// other-session guard.
+/// What the launch preparation reads of the machine: GameLib's own home, the one existence check, the clock, the
+/// other-session guard and the Steam Cloud download.
 pub trait DrmLaunchPorts: Send + Sync {
     /// The user's home, which Mac Steam's client directory and the game's bottle sit under.
     fn user_home(&self) -> PathBuf;
@@ -41,6 +42,10 @@ pub trait DrmLaunchPorts: Send + Sync {
     /// Only a positive `playing` reading is `true`: an unreadable or failed reading answers `false`, as the TypeScript's guard
     /// did.
     fn other_session_playing(&self, app_id: &str) -> BoxFuture<bool>;
+
+    /// The Steam Cloud download before the launch ([`crate::helper::cloud_sync::sync_before_launch`], 261230-vn4).
+    /// It gates nothing here and never stops the launch.
+    fn cloud_sync(&self, app_id: &str, offline: bool) -> BoxFuture<CloudVerdict>;
 }
 
 /// Why the launch preparation stopped.
@@ -93,6 +98,9 @@ fn settings_of(ready: &DrmLaunchReady) -> Result<GameSettingsView, DrmStepError>
 /// The other-session guard and `launchDrmModeGame` up to the wine launch: every check in the TypeScript's order, then the
 /// [`DrmReady`] the fire step starts. The stop is the other-session guard, or the step and cause the seam reports
 /// (`steam-not-running` for the missing dylib, `bottle-stage` for the trace file, the anchor and the `C:\` path).
+///
+/// The Steam Cloud download runs last, once nothing else can refuse the launch (261230-vn4). A download of 5 s or
+/// more has the guard asked again.
 pub async fn prepare_drm_launch(
     ports: &dyn DrmLaunchPorts,
     ready: &DrmLaunchReady,
@@ -127,7 +135,7 @@ pub async fn prepare_drm_launch(
         &args.exe_path.to_string_lossy(),
     )
     .ok_or_else(|| bottle_stage("game exe is not under the bottle's drive_c"))?;
-    Ok(DrmReady {
+    let mut launch = DrmReady {
         settings: settings_of(ready)?,
         anchor_line,
         trace_file: trace.path,
@@ -142,5 +150,15 @@ pub async fn prepare_drm_launch(
         crossover: ready.anchor.crossover.clone(),
         client: ready.anchor.client.clone(),
         overlay_tokens: Vec::new(),
-    })
+        cloud: CloudVerdict::NOT_ASKED,
+    };
+    let before = ports.now_ms();
+    launch.cloud = ports.cloud_sync(&args.app_id, args.offline).await;
+    // Another device may have started playing while the download ran.
+    if ports.now_ms().saturating_sub(before) >= STALE_GUARD_MS
+        && ports.other_session_playing(&args.app_id).await
+    {
+        return Err(DrmLaunchStop::OtherSession);
+    }
+    Ok(launch)
 }

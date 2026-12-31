@@ -23,6 +23,7 @@ function makeVerdict(
     noticeRequired: false,
     stubbedInterfaces: [],
     identityFallback: false,
+    autoCloud: false,
     userRoute: null,
     installedIn: null,
     ...overrides
@@ -90,7 +91,9 @@ describe('resolveBridgeRouteDisplay', () => {
         stubbedInterfaces: ['SteamRemoteStorage']
       })
     )
-    expect(display.limitedLineKeys).toEqual(['steam.bridge.limited.body'])
+    expect(display.limitedLineKeys).toEqual([
+      'steam.bridge.limited.bodyCloudOn'
+    ])
   })
 
   it('an identity fallback on a live bridge install appends the identity-fallback line after the body line', () => {
@@ -105,6 +108,35 @@ describe('resolveBridgeRouteDisplay', () => {
       'steam.bridge.limited.body',
       'steam.bridge.limited.identityFallback'
     ])
+  })
+
+  it('a bridge install of an Auto-Cloud game says its saves do not sync, with or without stubs', () => {
+    expect(
+      resolveBridgeRouteDisplay(
+        makeVerdict({ installedIn: 'bridge', autoCloud: true })
+      ).limitedLineKeys
+    ).toEqual(['steam.bridge.limited.autoCloud'])
+    expect(
+      resolveBridgeRouteDisplay(
+        makeVerdict({
+          installedIn: 'bridge',
+          stubbedInterfaces: ['SteamHTTP'],
+          autoCloud: true
+        })
+      ).limitedLineKeys
+    ).toEqual([
+      'steam.bridge.limited.bodyCloudOn',
+      'steam.bridge.limited.autoCloud'
+    ])
+  })
+
+  it('the Auto-Cloud line never appears for a bottle install or before an install', () => {
+    for (const installedIn of ['bottle', null] as const) {
+      expect(
+        resolveBridgeRouteDisplay(makeVerdict({ installedIn, autoCloud: true }))
+          .limitedLineKeys
+      ).toEqual([])
+    }
   })
 
   it('limited-feature lines never appear for a bottle install, even with stubbed interfaces recorded', () => {

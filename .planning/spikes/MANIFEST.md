@@ -728,3 +728,22 @@ macOS first-exec scanning (`syspolicyd`). This line measures that.
 |---|------|------|-----------|---------|------|
 | 098 | macos-first-exec-assessment | standard | Given freshly linked cargo test binaries, when first executed, then OS assessment costs enough to explain multi-minute `cargo test` runs | ◐ PARTIAL (0.55 s per binary when idle; 50-70 s stalls when syspolicyd is saturated, same binary 0.1 s later) | macos, cargo, test-speed |
 
+## Idea H — Steam Cloud saves in bridged games (steam-cloud-bridged-games)
+
+A bridged game gets stub answers from `ISteamRemoteStorage`, and Mac Steam skips the launch-time cloud download for it.
+This line asks whether the bridge can offer real Steam Cloud without risking a good save.
+
+### Requirements (Idea H)
+
+- **No cloud read or write in a launch until that launch's download has finished and the state reads synchronized**
+  (user, 2026-12-30).
+- **If the download fails or Steam reports a conflict, the game starts with cloud reported as off, and GameLib shows a
+  notice** (user, 2026-12-30). GameLib never resolves a conflict itself.
+- **Never use the `AutoCloud_Launch` flag without its own test** (099: it writes the record the exit sync uses to find
+  removed files).
+
+### Spikes (Idea H)
+
+| # | Name | Type | Validates | Verdict | Tags |
+|---|------|------|-----------|---------|------|
+| 099 | steam-cloud-launch-download | standard | Given an app whose cloud files are not on this Mac, when `IClientRemoteStorage::SynchronizeApp(app, Down)` is called from a separate process, then Mac Steam downloads them and the public API reads them | ✓ VALIDATED (Portal: 19 files in about 2.5 s, state 4 to 2, exit sync left the cloud alone; offline, conflict and writes untested) | steam, bridge, steam-cloud, ipc |

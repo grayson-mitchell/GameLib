@@ -3710,7 +3710,9 @@ describe('callback registry (P55-3) source pins', () => {
       '#define GL_CR_DRAIN_RESP_MAX_BYTES (4 + 8 + 4 + 4 + 4 + GL_CBQ_MAX_PARAM_BYTES)'
     )
     expect(CALL_RESULT_DRAIN_RESP_MAX_BYTES).toBe(4 + 8 + 4 + 4 + 4 + maxParam)
-    expect(CALL_RESULT_TABLE.map((r) => r.id)).toEqual([513, 510, 504, 3401])
+    expect(CALL_RESULT_TABLE.map((r) => r.id)).toEqual([
+      513, 510, 504, 3401, 1331, 1332
+    ])
     expect(CALL_RESULT_TABLE.some((r) => r.id === 168)).toBe(false)
     // 510 stays call-result-only: never observed as a broadcast
     expect(CALLBACK_RELAY_TABLE.some((r) => r.id === 510)).toBe(false)
@@ -4042,22 +4044,55 @@ describe('bridge transport serialization (WR-04)', () => {
     const locked = spanOf('static int bridge_transact_locked(')
     const once = spanOf('static int bridge_transact_once(')
 
+    // quick 261230-vn4: two cloud-storage helpers run entirely under a lock
+    // their callers hold; every call of each is checked for that below.
+    const sendOnce = spanOf('static int gl_rs_send_once_locked(')
+    const readLocked = spanOf('static uint32_t gl_rs_read_locked(')
+    const readOnce = spanOf('static uint32_t gl_rs_read_once_locked(')
     const lockedCalls = callsOutsideDefinition('bridge_transact_locked')
     // 58-12: a large-response stub (58-06 `large`) calls the locked path
     // directly, but only with the lock held across the call.
     expect(lockedCalls.filter((i) => within(i, transact))).toHaveLength(1)
-    for (const i of lockedCalls.filter((j) => !within(j, transact))) {
-      const fnStart = code.lastIndexOf('\nstatic ', i)
-      const held = code.slice(fnStart, i)
-      expect(held).toContain('AcquireSRWLockExclusive(&g_bridge_lock);')
-      expect(code.slice(i, code.indexOf('\n}', i))).toContain(
-        'ReleaseSRWLockExclusive(&g_bridge_lock);'
+    const heldByCaller = [
+      ...callsOutsideDefinition('gl_rs_send_once_locked'),
+      // uint32_t return: its definition is dropped by span, not by name
+      ...callsOutsideDefinition('gl_rs_read_locked').filter(
+        (i) => !within(i, readLocked)
       )
+    ]
+    // The single-attempt read has one caller, which runs under the lock.
+    for (const i of allIndices('gl_rs_read_once_locked(')) {
+      expect(within(i, readOnce) || within(i, readLocked)).toBe(true)
+    }
+    expect(heldByCaller.length).toBeGreaterThan(0)
+    for (const i of [
+      ...lockedCalls.filter(
+        (j) =>
+          !within(j, transact) && !within(j, sendOnce) && !within(j, readOnce)
+      ),
+      ...heldByCaller
+    ]) {
+      const fnStart = code.lastIndexOf('\nstatic ', i)
+      const before = code.slice(fnStart, i)
+      const acq = before.lastIndexOf('AcquireSRWLockExclusive(&g_bridge_lock);')
+      // Held AT the call: taken in this function and not released since.
+      expect(acq).toBeGreaterThan(-1)
+      expect(acq).toBeGreaterThan(
+        before.lastIndexOf('ReleaseSRWLockExclusive(&g_bridge_lock);')
+      )
+      const after = code.slice(i, code.indexOf('\n}', i))
+      const rel = after.indexOf('ReleaseSRWLockExclusive(&g_bridge_lock);')
+      expect(rel).toBeGreaterThan(-1)
+      // No way out between them that would leave the lock held.
+      expect(before.slice(acq) + after.slice(0, rel)).not.toMatch(/\breturn\b/)
     }
 
     const onceCalls = callsOutsideDefinition('bridge_transact_once')
     expect(onceCalls.length).toBeGreaterThan(0)
-    for (const i of onceCalls) expect(within(i, locked)).toBe(true)
+    for (const i of onceCalls) {
+      // gl_rs_send_once_locked is the one deliberate no-resend caller.
+      expect(within(i, locked) || within(i, sendOnce)).toBe(true)
+    }
 
     const connectCalls = callsOutsideDefinition('bridge_ensure_connected')
     expect(connectCalls.length).toBeGreaterThan(0)
@@ -4071,7 +4106,10 @@ describe('bridge transport serialization (WR-04)', () => {
       spanOf('static int bridge_handshake('),
       spanOf('static int bridge_ensure_connected(void) {'),
       spanOf('static int bridge_transact_once('),
-      spanOf('static int bridge_transact_locked(')
+      spanOf('static int bridge_transact_locked('),
+      // quick 261230-vn4: runs only with the lock held by its caller (pinned
+      // by the test above).
+      spanOf('static int gl_rs_send_once_locked(')
     ]
     const outside = (token: string, decl: string): number[] => {
       const declAt = code.indexOf(decl)
@@ -5697,7 +5735,7 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
       expect(header).not.toContain('arg_pData_len')
     })
 
-    it('real manifests declare exactly the 58-13, 58-14, 58-15 and 58-21 custom prototypes', () => {
+    it('real manifests declare exactly the 58-13, 58-14, 58-15, 58-21 and cloud custom prototypes', () => {
       const protos = [
         ...generateDispatchHeader(real).matchAll(
           /^int (gl_[a-z0-9_]+)\(void \*self,/gm
@@ -5731,9 +5769,42 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
         'gl_net_set_config_value',
         'gl_net_sockets_open',
         'gl_nets_close_connection',
-        'gl_nets_destroy_poll_group'
+        'gl_nets_destroy_poll_group',
+        // quick 261230-vn4: ISteamRemoteStorage.
+        'gl_rs_file_name_and_size',
+        'gl_rs_file_read',
+        'gl_rs_file_read_async',
+        'gl_rs_file_read_async_complete',
+        'gl_rs_file_write',
+        'gl_rs_file_write_async',
+        'gl_rs_get_quota',
+        'gl_rs_local_file_change',
+        'gl_rs_stream_cancel',
+        'gl_rs_stream_chunk',
+        'gl_rs_stream_close',
+        'gl_rs_stream_open'
       ])
     })
+  })
+
+  it('gates every ISteamRemoteStorage dispatch case, in every version, on --cloud ready (261230-vn4 D-04)', () => {
+    const manifests = loadAllManifests()
+    const cases = generateDispatchHeader(manifests)
+      .split(/\n(?= {4}case )/)
+      .filter((block) => /^ {4}case .*\/\/ STEAMREMOTESTORAGE_/.test(block))
+    const wired = manifests
+      .filter((m) => m.family === 'SteamRemoteStorage')
+      .flatMap((m) =>
+        m.methods.filter((x) => (x.mode ?? m.mode) === 'wire')
+      ).length
+    expect(wired).toBeGreaterThan(100)
+    expect(cases).toHaveLength(wired)
+    for (const block of cases) {
+      const gate = block.indexOf('if (!g_bd_cloud_ready) {')
+      expect(gate).toBeGreaterThan(-1)
+      // The gate comes before anything that could reach Steam.
+      expect(block.indexOf('g_bd_flat_')).toBeGreaterThan(gate)
+    }
   })
 
   it('the committed generated files are exactly what the committed manifests regenerate (58-11 uses shimLocal only)', () => {

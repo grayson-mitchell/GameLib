@@ -19,6 +19,8 @@ pub enum PollKind {
     Running,
     /// Phase 81 D-07: the one adoption-watch task (key "adoption").
     Adoption,
+    /// Quick 261231-gjo: the one watch of Steam's own updates (key "client-updates").
+    ClientUpdates,
 }
 
 type Key = (PollKind, String);

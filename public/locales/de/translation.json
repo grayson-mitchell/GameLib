@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Fehler beim Verschieben des Spiels",
-            "reparing": "Fehler beim Reparieren"
+            "move": "Fehler beim Verschieben des Spiels"
         },
         "finished": {
             "add": {

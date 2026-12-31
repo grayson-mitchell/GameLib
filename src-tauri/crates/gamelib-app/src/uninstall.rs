@@ -2,7 +2,7 @@
 //!
 //! The order is the safety property. The stored prefix is checked before the store uninstalls anything; a refusal, a failure
 //! or a call that did not answer ends the uninstall with one `done` and nothing more removed; only then go the prefix (or the
-//! game's own bottle), the settings and logs, and the fix file. Pinned to `tests/fixtures/golden/uninstall/`, recorded from
+//! game's own bottle), the settings and logs, the fix file, and what interrupted moves of the game left behind. Pinned to `tests/fixtures/golden/uninstall/`, recorded from
 //! the real TypeScript. The Steam arm is [`steam`].
 //!
 //! Where this departs from the TypeScript, `golden/uninstall/deltas.json` names it: only a clean answer from the store goes
@@ -105,6 +105,18 @@ impl Runner {
     }
 }
 
+/// What the uninstall box showed about a Steam bridge bottle (quick 261231-cdj), carried to the bridge op unread:
+/// this crate takes no Steam crate. `Debug` is hand-written, since the value holds the user's folder names.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct ShownBottle(pub Value);
+
+impl std::fmt::Debug for ShownBottle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShownBottle(<redacted>)")
+    }
+}
+
 /// One Uninstall press.
 #[derive(Debug, Clone)]
 pub struct UninstallRequest {
@@ -114,6 +126,9 @@ pub struct UninstallRequest {
     pub should_remove_setting: bool,
     /// The user accepted GameLib's own uninstall box. Only the Steam route reads it.
     pub confirmed: bool,
+    /// What that box showed about the game's bridge bottle; `None` when it showed none, and then only a bottle
+    /// holding nothing beyond the game is deleted. Only the bridge route reads it.
+    pub bottle: Option<ShownBottle>,
 }
 
 /// Another installed game, which no removal may overlap.
@@ -262,6 +277,9 @@ pub trait UninstallPorts {
     fn check_removal(&self, request: &SafetyRequest) -> Result<(), Blocked>;
     /// Checks again and deletes.
     fn remove_tree(&self, request: &SafetyRequest) -> Removal;
+    /// Deletes what interrupted moves of the game left behind and forgets their records (quick 261230-l01): one answer
+    /// for each folder that was still there.
+    fn remove_move_leftovers(&self) -> Vec<Removal>;
     /// `engine_bottle_remove_per_game`: the raw reply, or that the call did not answer.
     fn remove_game_bottle(&self, request: &BottleRequest) -> Result<Value, String>;
     /// The Steam poll roots as the poll reads them, `None` when the asked root cannot be resolved.
@@ -335,10 +353,34 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
         remove_prefix(request, ports, &title);
     }
     remove_own_files(request, ports);
-    // The ACF poller confirms a Steam uninstall, so it notifies and settles the tile.
+    // The ACF poller confirms a Steam uninstall, so it notifies and settles the tile. Its moves leave no record.
     if !request.runner.client_managed() {
+        remove_leftovers(request, ports, &title);
         ports.notify_uninstalled(&title);
         send_status(ports, request, DONE);
+    }
+}
+
+/// What interrupted moves left behind goes too; a folder that stayed is told to the user.
+fn remove_leftovers<P: UninstallPorts>(request: &UninstallRequest, ports: &P, title: &str) {
+    for removal in ports.remove_move_leftovers() {
+        let (outcome, blocked) = match removal {
+            Removal::Removed => continue,
+            Removal::Refused(blocked) => ("refused", blocked),
+            Removal::Failed(blocked) => ("failed", blocked),
+        };
+        let blocked = Blocked {
+            reason: blocked.reason.map(|word| notice_reason(&word).to_string()),
+            ..blocked
+        };
+        push_refusal(
+            ports,
+            request,
+            "remove-move-leftover",
+            outcome,
+            Some(title),
+            blocked,
+        );
     }
 }
 

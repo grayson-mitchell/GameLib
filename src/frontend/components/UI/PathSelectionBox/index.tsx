@@ -131,13 +131,25 @@ const PathSelectionBox = ({
     onPathChange(next)
   }
 
-  function commitFromEnter(next: string) {
+  // A typed or pasted path loses the whitespace around it: with a space in front it is no longer
+  // absolute. A value already saved is left alone, so focusing a box never rewrites a path the
+  // file picker returned.
+  function cleanTypedPath(typed: string) {
+    if (typed === path) return typed
+    const cleaned = typed.trim()
+    if (cleaned !== typed) setTmpPath(cleaned)
+    return cleaned
+  }
+
+  function commitFromEnter(typed: string) {
+    const next = cleanTypedPath(typed)
     commitPath(next)
     // Must be set AFTER commitPath, which unconditionally clears the ref.
     enterCommittedRef.current = next
   }
 
-  function commitFromBlur(next: string) {
+  function commitFromBlur(typed: string) {
+    const next = cleanTypedPath(typed)
     if (enterCommittedRef.current === next) {
       // Guard G2. One-shot and value-scoped rather than a blanket "ignore
       // the next blur": if the parent rejects the commit (egsSync fails,

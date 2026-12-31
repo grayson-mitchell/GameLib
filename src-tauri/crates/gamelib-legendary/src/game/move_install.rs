@@ -5,7 +5,7 @@
 //! as the fallback) or `move_on_windows` (robocopy). A move that failed answers `{ status: "error", error }` and logs
 //! `Error moving <title> to <path> <error>`. One that worked records the new path (`library::change_install_path`:
 //! the library entry, the installed record, and `legendary move <app> <dirname> --skip-move`) and answers `{ status:
-//! "done" }`. The renderer is sent `progressUpdate` messages with status `moving` while rsync or robocopy runs.
+//! "done" }`; the records of the title's DLC, which is installed in the same folder, follow it. The renderer is sent `progressUpdate` messages with status `moving` while rsync or robocopy runs.
 //!
 //! The first line, `Moving <title> to <path>`, is logged under the Legendary prefix (the TS copied it from the GOG
 //! manager and logged it as GOG's; `golden/move/deltas.json`, `legendary-move-logs-under-legendary`).
@@ -27,7 +27,6 @@ use gamelib_launch::move_install::{
     move_on_unix, move_on_windows, Known, MoveInput, MoveOutcome, MoveSink, RemovalGuard,
 };
 use gamelib_log::{Level, Prefix};
-use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::{game_view, Status};
@@ -73,25 +72,6 @@ fn known_installs(ctx: &LegendaryCtx) -> Vec<Known> {
                 path: path.to_string(),
             })
         })
-        .collect()
-}
-
-/// The installed records that are this title's DLC: legendary installs a DLC into its base game's folder and records it
-/// on its own.
-fn dlc_of(ctx: &LegendaryCtx, app_name: &str, install_path: Option<&str>) -> Vec<String> {
-    let Some(install_path) = install_path.filter(|path| !path.is_empty()) else {
-        return Vec::new();
-    };
-    ctx.library()
-        .installed_games
-        .iter()
-        .filter(|(app, entry)| {
-            app.as_str() != app_name
-                && matches!(opt_member(Some(entry), "is_dlc"), Some(Json::Bool(true)))
-                && opt_member(Some(entry), "install_path").and_then(Json::as_str)
-                    == Some(install_path)
-        })
-        .map(|(app, _)| format!("legendary:{app}"))
         .collect()
 }
 
@@ -154,7 +134,10 @@ pub async fn move_install(
     }
     let guard = RemovalGuard {
         self_key: format!("legendary:{app_name}"),
-        same_game: dlc_of(ctx, app_name, game.install_path.as_deref()),
+        same_game: library::dlc_installed_at(ctx, app_name, game.install_path.as_deref())
+            .into_iter()
+            .map(|dlc| format!("legendary:{dlc}"))
+            .collect(),
         known_installs: joined_known(ctx, known_installs),
         known_titles,
         protected_roots: roots,

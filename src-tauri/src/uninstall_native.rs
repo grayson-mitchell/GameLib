@@ -16,7 +16,12 @@
 //!   (`census_for(runner, appName)`) and the game's own key (`selfKey`); an unreadable census is sent as `null`, which the
 //!   guard refuses;
 //! - every tree removal goes through `safety_dispatch`, which runs the `gamelib-safety` guard and
-//!   evicts what it deleted. This file deletes nothing itself.
+//!   evicts what it deleted, except what interrupted moves of the game left behind: `gamelib_launch::move_leftover`
+//!   deletes that under the same guard. This file deletes nothing itself.
+//!
+//! What interrupted moves left, and the save folders that may lie in it, is read before the store op, which takes away
+//! what says where they were. After a finished uninstall those folders go, around the saves a GOG uninstall keeps and
+//! Epic's configured save path, and their records are forgotten (quick 261230-l01).
 //!
 //! An uninstall handed to Steam leaves the game's settings, logs and fix file in place and is kept in [`HandedToSteam`], in
 //! memory only. The uninstall poll's end takes it ([`steam_uninstall_ended`]): the files go when the poll saw the game
@@ -36,20 +41,31 @@ use gamelib_app::uninstall::steam::{
 };
 use gamelib_app::uninstall::{
     Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall, SafetyRequest,
-    StatusUpdate, UninstallPorts, UninstallRequest,
+    ShownBottle, StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{game_settings, global_settings_merged, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_gog::game::keep_saves::{
+    locations_in_copy, plan_kept_saves, uninstall_save_locations, KeptSavesPlan,
+};
+use gamelib_gog::saves::SaveLocation;
+use gamelib_launch::move_leftover::{
+    leftover_state, remove_leftover, LeftoverGuard, LeftoverRemoval, LeftoverState,
+};
+use gamelib_launch::move_record::{forget_moves, unfinished_moves, HeldMove};
 use gamelib_safety::census::known_install_key;
 use gamelib_safety::tri::Tri;
 use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
+use gamelib_steambridge::maintenance::uninstall::ShownBottle as BridgeShownBottle;
+use gamelib_steaminstall::bridge_contents::BottleContents;
 use serde_json::{json, Map, Value};
 
 use crate::game_in_flight::GamesInFlight;
 use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
+use crate::move_native::{install_path_of, leftover_line, writes_move_records};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{
     census_all, census_over, inject_census_over, titles_over, CensusStores,
@@ -256,6 +272,126 @@ pub(crate) fn push_steam_request_notice(
 }
 
 // ---------------------------------------------------------------------------------------------
+// What interrupted moves left behind
+// ---------------------------------------------------------------------------------------------
+
+/// Whether save folders are compared without regard to case, as the GOG uninstall compares them.
+const FOLDS_CASE: bool = !cfg!(target_os = "linux");
+
+/// One folder an interrupted move of the game left, as read before the store uninstalled anything.
+struct Leftover {
+    held: HeldMove,
+    /// The game's save folders: as they stand, and where they would lie in this folder.
+    saves: Vec<SaveLocation>,
+    /// The game's save path is the folder it was installed in (Epic, D-06): nothing of this folder is deleted.
+    all_saves: bool,
+    /// The library entry named no install folder, so this one cannot be shown to be apart from it.
+    no_install_path: bool,
+}
+
+/// The save folders an uninstall of the game leaves on disk: GOG's as its own uninstall reads them, and Epic's
+/// configured save path. GameLib knows none for Amazon.
+fn save_folders(
+    env: &UninstallEnv,
+    request: &UninstallRequest,
+    entry: &Value,
+    install: &str,
+) -> Vec<SaveLocation> {
+    let settings = || Value::Object(game_settings(&env.engine, &env.facts, &request.app_name));
+    match request.runner {
+        Runner::Gog => {
+            uninstall_save_locations(&settings(), entry.get("gog_save_location"), install)
+        }
+        Runner::Legendary => settings()
+            .get("savesPath")
+            .and_then(Value::as_str)
+            .filter(|path| !path.is_empty())
+            .map(|path| SaveLocation {
+                name: "savesPath".to_string(),
+                location: path.to_string(),
+            })
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Whether the leftover is, holds or lies in the install folder, by the test the Install tab's line uses.
+fn overlaps(held: &HeldMove, install: &str) -> bool {
+    leftover_state(held, None) == LeftoverState::There
+        && leftover_state(held, Some(install)) == LeftoverState::Hidden
+}
+
+/// The leftovers to delete once the store has uninstalled the game, read while the game is still installed: its uninstall
+/// takes away what says where the game and its saves were. A folder that overlaps the install folder is the store's to
+/// deal with, so it is not carried.
+fn leftovers_of(env: &UninstallEnv, request: &UninstallRequest) -> Vec<Leftover> {
+    if !writes_move_records(request.runner) {
+        return Vec::new();
+    }
+    let mut held = unfinished_moves(&env.app_folder);
+    held.retain(|held| held.runner == request.runner.as_str() && held.app_name == request.app_name);
+    if held.is_empty() {
+        return Vec::new();
+    }
+    // The inner of two leftovers first: a folder that holds another one is not deleted.
+    held.sort_by(|a, b| b.to.cmp(&a.to));
+    let entry = env
+        .shell
+        .library_entry(request.runner.as_str(), &request.app_name)
+        .unwrap_or(Value::Null);
+    let Some(install) = install_path_of(&entry).filter(|path| !path.is_empty()) else {
+        return held
+            .into_iter()
+            .map(|held| Leftover {
+                held,
+                saves: Vec::new(),
+                all_saves: false,
+                no_install_path: true,
+            })
+            .collect();
+    };
+    let saves = save_folders(env, request, &entry, &install);
+    held.into_iter()
+        .filter(|held| !overlaps(held, &install))
+        .map(|held| {
+            let in_copy_of = |folder: &str| locations_in_copy(folder, &held.to, &saves, FOLDS_CASE);
+            let mut all = in_copy_of(&install);
+            // The game may have been moved since the save path was set.
+            if held.from != install {
+                all.extend(in_copy_of(&held.from));
+            }
+            let all_saves = request.runner == Runner::Legendary
+                && all.iter().any(|save| save.location == held.to);
+            all.extend(saves.iter().cloned());
+            Leftover {
+                held,
+                saves: all,
+                all_saves,
+                no_install_path: false,
+            }
+        })
+        .collect()
+}
+
+/// Whether a save folder is there or not cannot be told: something on the way to it refuses to be read.
+fn unreadable_save(save: &SaveLocation) -> bool {
+    let path = Path::new(&save.location);
+    path.has_root()
+        && std::fs::metadata(path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
+/// The answer for a folder that stayed, with its log line.
+fn stayed(removal: fn(Blocked) -> Removal, outcome: &str, reason: &str) -> Removal {
+    shell_log(&leftover_line(outcome, reason));
+    removal(Blocked {
+        reason: Some(reason.to_string()),
+        other_key: None,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------
 // The ports
 // ---------------------------------------------------------------------------------------------
 
@@ -310,6 +446,8 @@ impl ShortcutReads for SnapshotReads {
 struct ProdPorts<'a> {
     env: &'a UninstallEnv,
     request: &'a UninstallRequest,
+    /// What [`leftovers_of`] read before the store op.
+    leftovers: Vec<Leftover>,
 }
 
 impl ProdPorts<'_> {
@@ -329,6 +467,54 @@ impl ProdPorts<'_> {
             .as_str()
             .filter(|title| !title.is_empty())
             .map(str::to_string)
+    }
+
+    /// Deletes one leftover, around the saves in it; `None` when there was nothing left to delete. The game is gone, so
+    /// nothing is put back.
+    fn delete_leftover(&self, leftover: &Leftover) -> Option<Removal> {
+        if leftover.no_install_path {
+            return Some(stayed(Removal::Refused, "refused", "no-install-path"));
+        }
+        let there = leftover_state(&leftover.held, None) == LeftoverState::There;
+        if there && (leftover.all_saves || leftover.saves.iter().any(unreadable_save)) {
+            return Some(stayed(Removal::Refused, "refused", "canonicalize-failed"));
+        }
+        let (entries, kept) = match plan_kept_saves(&leftover.held.to, &leftover.saves, FOLDS_CASE)
+        {
+            KeptSavesPlan::Unreadable => {
+                return Some(stayed(Removal::Refused, "refused", "canonicalize-failed"));
+            }
+            KeptSavesPlan::WholeTree { root_save } => {
+                if root_save {
+                    shell_log(
+                        "[safety] move-leftover: a save location is the folder itself and cannot be kept apart from the game files",
+                    );
+                }
+                (None, 0)
+            }
+            KeptSavesPlan::Around { kept, remove, .. } => (Some(remove), kept.len()),
+        };
+        let guard = LeftoverGuard {
+            install_path: None,
+            known_installs: self.env.with_stores(census_all).flatten(),
+            protected_roots: self.protected_roots(),
+            entries,
+        };
+        // Nothing is put back, so there is no long step to stop part way: a started uninstall runs to its end, as its
+        // prefix removal does.
+        match remove_leftover(&self.env.app_folder, &leftover.held, &guard, &|| false) {
+            LeftoverRemoval::Removed => {
+                if kept > 0 {
+                    shell_log(&format!(
+                        "[safety] move-leftover: kept {kept} save folder(s)"
+                    ));
+                }
+                Some(Removal::Removed)
+            }
+            LeftoverRemoval::Gone => None,
+            LeftoverRemoval::Refused(reason) => Some(stayed(Removal::Refused, "refused", &reason)),
+            LeftoverRemoval::Failed(reason) => Some(stayed(Removal::Failed, "failed", &reason)),
+        }
     }
 }
 
@@ -528,6 +714,17 @@ impl UninstallPorts for ProdPorts<'_> {
         }
     }
 
+    fn remove_move_leftovers(&self) -> Vec<Removal> {
+        let answers = self
+            .leftovers
+            .iter()
+            .filter_map(|leftover| self.delete_leftover(leftover))
+            .collect();
+        // D-03: the records go either way, also when saves or a whole folder stayed.
+        forget_moves(&self.env.app_folder, self.runner(), self.app_name());
+        answers
+    }
+
     fn remove_game_bottle(&self, request: &BottleRequest) -> Result<Value, String> {
         self.env.shell.remove_game_bottle(&[json!(request)])
     }
@@ -545,7 +742,13 @@ impl UninstallPorts for ProdPorts<'_> {
     }
 
     fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String> {
-        self.env.shell.remove_bridge_bottle(&[json!(request)])
+        let mut payload = json!(request);
+        // The op requires the report. With none shown it is the empty, complete one, so only a bottle that holds
+        // nothing beyond the game is deleted, and nothing asked to keep it.
+        if request.bottle.is_none() {
+            payload["bottle"] = json!({ "contents": BottleContents::nothing(), "keep": false });
+        }
+        self.env.shell.remove_bridge_bottle(&[payload])
     }
 
     fn protected_bottle_names(&self) -> Vec<String> {
@@ -657,11 +860,13 @@ pub(crate) async fn uninstall_with(
     }
     on_plain_thread("uninstall", move || {
         let _held = (registrant, claim);
+        let leftovers = leftovers_of(&env, &request);
         gamelib_app::uninstall::uninstall(
             &request,
             &ProdPorts {
                 env: &env,
                 request: &request,
+                leftovers,
             },
         );
     })
@@ -685,6 +890,8 @@ async fn finish_with(env: UninstallEnv, request: UninstallRequest) -> Result<(),
             &ProdPorts {
                 env: &env,
                 request: &request,
+                // Steam's moves leave no record.
+                leftovers: Vec::new(),
             },
         );
     })
@@ -747,11 +954,28 @@ pub(crate) fn is_plain_app_name(name: &str) -> bool {
     !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 
-/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting, confirmed?]`, strictly: the app name is a plain
+/// The uninstall's sixth argument: `{ contents, keep }`, the report the box showed about the game's bridge bottle
+/// and whether the bottle stays (quick 261231-cdj). The report is only ever compared with the shell's own scan
+/// (T-cdj-01), so the value goes on as it came; here it is held to the op's own shape and bounds. An array where an object belongs is refused, which the
+/// derived decode would take.
+fn shown_bottle(value: &Value) -> Result<ShownBottle, Rejection> {
+    if !value.get("contents").is_some_and(Value::is_object) {
+        return Err(("5", "invalid_type"));
+    }
+    let read: BridgeShownBottle =
+        serde_json::from_value(value.clone()).map_err(|_| ("5", "custom"))?;
+    if !read.contents.within_bounds() {
+        return Err(("5", "too_big"));
+    }
+    Ok(ShownBottle(value.clone()))
+}
+
+/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting, confirmed?, bridgeBottle?]`, strictly: the app name is a plain
 /// name (1 to 4096 UTF-16 units, [`is_plain_app_name`]), the runner one of the five, both flags booleans. `confirmed`
 /// says that the user accepted GameLib's own uninstall box: a boolean, and `false` when absent or `null`.
+/// `bridgeBottle` is what that box showed ([`shown_bottle`]); absent or `null` is "no report shown".
 fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejection> {
-    if args.len() > 5 {
+    if args.len() > 6 {
         return Err(("(args)", "too_big"));
     }
     let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
@@ -767,6 +991,10 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
         Some(Value::Bool(confirmed)) => *confirmed,
         Some(_) => return Err(("4", "invalid_type")),
     };
+    let bottle = match args.get(5) {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(shown_bottle(value)?),
+    };
     Ok(UninstallRequest {
         app_name,
         runner: match runner {
@@ -780,6 +1008,7 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
         should_remove_prefix: flag(2, "2")?,
         should_remove_setting: flag(3, "3")?,
         confirmed,
+        bottle,
     })
 }
 
@@ -921,8 +1150,10 @@ pub(crate) mod tests {
     use crate::compat_native::LibraryLists;
     use crate::legendary_dispatch::tests::launch_over;
     use crate::safety_dispatch::tests::{five_stores, Stores};
+    use gamelib_launch::move_record::MoveRecord;
     use gamelib_launch::runner::RunnerName;
     use gamelib_shortcuts::game::ShortcutGame;
+    use gamelib_store::json::Json;
     use gamelib_testutil::FakeHome;
     use std::fs;
     use std::sync::Mutex;
@@ -983,6 +1214,9 @@ pub(crate) mod tests {
         held_during_store_op: Mutex<Vec<&'static str>>,
         /// Runs once, first thing in the next store op: a test's way to act while an uninstall is mid-flight.
         mid_op: Mutex<Option<Hook>>,
+        /// The entry of GOG's `g1` as the running app reads it, install overlaid. The fixture keeps none in the list the
+        /// other entries come from.
+        gog_entry: Mutex<Option<Value>>,
     }
 
     /// A one-shot action run inside a store op.
@@ -1006,6 +1240,11 @@ pub(crate) mod tests {
 
     impl UninstallShell for TestShell {
         fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+            if (runner, app_name) == ("gog", "g1") {
+                if let Some(entry) = self.gog_entry.lock().unwrap().clone() {
+                    return Some(entry);
+                }
+            }
             let runner = [
                 RunnerName::Legendary,
                 RunnerName::Gog,
@@ -1161,6 +1400,7 @@ pub(crate) mod tests {
                 shutdown: Shutdown::new(),
                 held_during_store_op: Mutex::new(Vec::new()),
                 mid_op: Mutex::new(None),
+                gog_entry: Mutex::new(None),
             });
             Rig {
                 home,
@@ -1217,6 +1457,7 @@ pub(crate) mod tests {
                 should_remove_prefix: prefix,
                 should_remove_setting: settings,
                 confirmed: false,
+                bottle: None,
             };
             tauri::async_runtime::block_on(uninstall_with(self.env(), request))
                 .expect("the uninstall ran");
@@ -1299,6 +1540,7 @@ pub(crate) mod tests {
                 should_remove_prefix: true,
                 should_remove_setting: true,
                 confirmed: false,
+                bottle: None,
             };
             assert_eq!(
                 tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1644,6 +1886,7 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: true,
             confirmed: false,
+            bottle: None,
         };
         assert_eq!(
             tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1661,6 +1904,7 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: false,
             confirmed: false,
+            bottle: None,
         }
     }
 
@@ -1744,10 +1988,12 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: false,
             confirmed: false,
+            bottle: None,
         };
         let (game, settings): (ShortcutGame, ShortcutSettings) = ProdPorts {
             env: &env,
             request: &request,
+            leftovers: Vec::new(),
         }
         .game()
         .expect("the inputs of a stored game");
@@ -1780,7 +2026,11 @@ pub(crate) mod tests {
             args
         };
         let mut long = good();
-        long.extend([json!(true), json!(true)]);
+        long.extend([json!(true), Value::Null, Value::Null]);
+        let shown = |value: Value| [good(), vec![json!(true), value]].concat();
+        let report = |found: Value| {
+            shown(json!({ "contents": { "found": found, "complete": true }, "keep": false }))
+        };
         for (args, path, code) in [
             (vec![], "0", "invalid_type"),
             (long, "(args)", "too_big"),
@@ -1798,6 +2048,51 @@ pub(crate) mod tests {
             (good()[..3].to_vec(), "3", "invalid_type"),
             ([good(), vec![json!("yes")]].concat(), "4", "invalid_type"),
             ([good(), vec![json!(1)]].concat(), "4", "invalid_type"),
+            (shown(json!(true)), "5", "invalid_type"),
+            (shown(json!({})), "5", "invalid_type"),
+            (
+                shown(json!([{ "found": [], "complete": true }])),
+                "5",
+                "invalid_type",
+            ),
+            (
+                shown(json!({ "contents": [[], true] })),
+                "5",
+                "invalid_type",
+            ),
+            (
+                shown(json!({ "contents": { "found": [] }, "keep": false })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(json!({ "contents": { "found": [], "complete": true } })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(json!({ "contents": { "found": [], "complete": true }, "keep": "no" })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true }, "keep": false, "name": "x" }),
+                ),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true, "path": "/x" }, "keep": false }),
+                ),
+                "5",
+                "custom",
+            ),
+            (report(json!("drive_c/A")), "5", "custom"),
+            (report(json!([7])), "5", "custom"),
+            (report(json!(vec!["drive_c/A"; 51])), "5", "too_big"),
+            (report(json!(["p".repeat(1025)])), "5", "too_big"),
         ] {
             let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |_| async {
                 panic!("a refused request ran")
@@ -1823,6 +2118,37 @@ pub(crate) mod tests {
         assert!(confirmed(Some(json!(true))));
         assert!(!confirmed(Some(json!(false))));
         assert!(!confirmed(Some(Value::Null)));
+    }
+
+    /// quick 261231-cdj: the sixth argument is the report the box showed, and the bridge op gets it as it came.
+    /// Without one it gets the empty, complete report.
+    #[test]
+    fn uninstall_native_the_shown_bottle_report_reaches_the_bridge_op() {
+        let bridge_call = |sixth: Option<Value>| {
+            let rig = Rig::new();
+            *rig.shell.route_reply.lock().unwrap() =
+                json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
+            let mut args = vec![
+                json!("440"),
+                json!("steam"),
+                json!(false),
+                json!(false),
+                json!(true),
+            ];
+            args.extend(sixth);
+            let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |request| {
+                uninstall_with(rig.env(), request)
+            }));
+            assert_eq!(answer, Ok(Value::Null));
+            rig.shell.called("bridge")[0]["bottle"].clone()
+        };
+        let report =
+            json!({ "contents": { "found": ["drive_c/Games"], "complete": false }, "keep": true });
+        assert_eq!(bridge_call(Some(report.clone())), report);
+        let none = json!({ "contents": { "found": [], "complete": true }, "keep": false });
+        for sixth in [None, Some(Value::Null)] {
+            assert_eq!(bridge_call(sixth), none);
+        }
     }
 
     /// From the renderer's arguments to the Steam route call: only a fifth `true` reaches it, and the
@@ -1876,5 +2202,417 @@ pub(crate) mod tests {
         let unready =
             tauri::async_runtime::block_on(uninstall_channel(&args, uninstall_in_process));
         assert_eq!(unready, Err(NOT_READY.to_string()));
+    }
+
+    // What interrupted moves left behind (quick 261230-l01).
+
+    /// The rig with its Epic, GOG and Amazon games installed in folders under the temporary directory.
+    fn installed_rig() -> Rig {
+        let rig = Rig::with(|root| root.join("Games/GOG One").to_string_lossy().into_owned());
+        let entry = |app: &str, title: &str| {
+            Json::from(
+                json!({ "app_name": app, "title": title, "is_installed": true,
+                               "install": { "install_path": install_of(&rig, title) } }),
+            )
+        };
+        rig.stores
+            .legendary
+            .library()
+            .library
+            .insert("l1".to_string(), entry("l1", "Epic One"));
+        rig.stores
+            .nile
+            .library()
+            .lock()
+            .library
+            .insert("n1".to_string(), entry("n1", "Amazon One"));
+        for title in ["Epic One", "GOG One", "Amazon One"] {
+            put(&install_of(&rig, title).join("game.bin"));
+        }
+        gog_entry(&rig, None);
+        rig
+    }
+
+    fn install_of(rig: &Rig, title: &str) -> PathBuf {
+        rig.root().join("Games").join(title)
+    }
+
+    fn put(file: &Path) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, b"x").unwrap();
+    }
+
+    /// GOG's entry for `g1`, with a cached save template when `template` names one.
+    fn gog_entry(rig: &Rig, template: Option<&str>) {
+        let templates: Vec<Value> = template
+            .into_iter()
+            .map(|location| json!({ "name": "__default", "location": location }))
+            .collect();
+        *rig.shell.gog_entry.lock().unwrap() = Some(json!({
+            "app_name": "g1", "title": "GOG One",
+            "install": { "install_path": install_of(rig, "GOG One") },
+            "gog_save_location": templates
+        }));
+    }
+
+    /// What an interrupted move of the game titled `title` left in `to`: the files, and its record.
+    fn leftover(
+        rig: &Rig,
+        runner: &str,
+        app_name: &str,
+        title: &str,
+        to: &str,
+        files: &[&str],
+    ) -> PathBuf {
+        let to = rig.root().join(to);
+        fs::create_dir_all(&to).unwrap();
+        for file in files {
+            put(&to.join(file));
+        }
+        record(rig, runner, app_name, &install_of(rig, title), &to);
+        to
+    }
+
+    fn record(rig: &Rig, runner: &str, app_name: &str, from: &Path, to: &Path) {
+        MoveRecord {
+            app_folder: rig.root(),
+            runner,
+            app_name,
+            from: &from.to_string_lossy(),
+            to: &to.to_string_lossy(),
+        }
+        .write()
+        .unwrap();
+    }
+
+    fn records(rig: &Rig) -> usize {
+        unfinished_moves(rig.root()).len()
+    }
+
+    /// Every file under `dir`, relative to it, with `/`.
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut pending = vec![dir.to_path_buf()];
+        while let Some(folder) = pending.pop() {
+            for entry in fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    pending.push(path);
+                } else {
+                    let relative = path.strip_prefix(dir).unwrap();
+                    out.push(relative.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
+    /// The reasons of the leftover notices, each of which says the folder stayed.
+    fn leftover_notices(rig: &Rig) -> Vec<String> {
+        rig.pushed("removalRefusedNotice")
+            .iter()
+            .inspect(|notice| assert_eq!(notice["kind"], "remove-move-leftover"))
+            .map(|notice| notice["reason"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    /// The store's own uninstall takes the whole install folder, as GOG's does.
+    fn store_takes(rig: &Rig, folder: PathBuf) {
+        rig.on_store_op(move || fs::remove_dir_all(folder).unwrap());
+    }
+
+    const GOG_FILES: [&str; 4] = [
+        "Saves/slot1.sav",
+        "profiles/me/save.dat",
+        "data/a.bin",
+        "profiles/readme.txt",
+    ];
+
+    #[test]
+    fn uninstall_native_gog_leftovers_keep_the_save_folders_and_nothing_else() {
+        for (remove_settings, saves_still_installed) in
+            [(false, true), (true, true), (false, false)]
+        {
+            let rig = installed_rig();
+            let install = install_of(&rig, "GOG One");
+            gog_entry(&rig, Some("<?INSTALL?>/Saves"));
+            rig.settings(
+                "g1",
+                json!({ "gogSaves": [{ "name": "mine", "location": install.join("profiles/me") }] }),
+            );
+            if saves_still_installed {
+                put(&install.join("Saves/slot1.sav"));
+                put(&install.join("profiles/me/save.dat"));
+            }
+            let left = leftover(&rig, "gog", "g1", "GOG One", "other/GOG One", &GOG_FILES);
+            store_takes(&rig, install);
+
+            rig.run(Runner::Gog, "g1", false, remove_settings);
+
+            let case = (remove_settings, saves_still_installed);
+            assert_eq!(
+                files_under(&left),
+                ["Saves/slot1.sav", "profiles/me/save.dat"],
+                "{case:?}"
+            );
+            assert!(!left.join("data").exists(), "{case:?}");
+            assert_eq!(leftover_notices(&rig), Vec::<String>::new(), "{case:?}");
+            assert_eq!(rig.statuses(), ["uninstalling", "done"], "{case:?}");
+            assert_eq!(records(&rig), 0, "{case:?}");
+            assert_eq!(
+                rig.root().join("GamesConfig/g1.json").exists(),
+                !remove_settings
+            );
+        }
+    }
+
+    #[test]
+    fn uninstall_native_a_gog_leftover_with_no_save_folder_in_it_goes_whole() {
+        for template in [None, Some("<?INSTALL?>/NeverMade")] {
+            let rig = installed_rig();
+            gog_entry(&rig, template);
+            let left = leftover(&rig, "gog", "g1", "GOG One", "other/GOG One", &GOG_FILES);
+            store_takes(&rig, install_of(&rig, "GOG One"));
+
+            rig.run(Runner::Gog, "g1", false, false);
+
+            assert!(!left.exists(), "{template:?}");
+            assert_eq!(leftover_notices(&rig), Vec::<String>::new());
+            assert_eq!(records(&rig), 0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn uninstall_native_a_leftover_with_a_save_behind_a_locked_folder_is_not_touched() {
+        use std::os::unix::fs::PermissionsExt;
+        for mode in [0o000, 0o100] {
+            let rig = installed_rig();
+            let install = install_of(&rig, "GOG One");
+            rig.settings(
+                "g1",
+                json!({ "gogSaves": [{ "name": "mine", "location": install.join("profiles/me") }] }),
+            );
+            let left = leftover(&rig, "gog", "g1", "GOG One", "other/GOG One", &GOG_FILES);
+            let before = files_under(&left);
+            let locked = left.join("profiles");
+            fs::set_permissions(&locked, fs::Permissions::from_mode(mode)).unwrap();
+            store_takes(&rig, install);
+
+            rig.run(Runner::Gog, "g1", false, false);
+
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(files_under(&left), before, "{mode:o}");
+            assert_eq!(leftover_notices(&rig), ["canonicalize-failed"], "{mode:o}");
+            assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+            assert_eq!(records(&rig), 0);
+        }
+    }
+
+    #[test]
+    fn uninstall_native_a_record_that_names_the_install_folder_leaves_it_to_the_store() {
+        let rig = installed_rig();
+        let install = install_of(&rig, "GOG One");
+        record(&rig, "gog", "g1", &rig.root().join("was/GOG One"), &install);
+
+        rig.run(Runner::Gog, "g1", false, false);
+
+        assert_eq!(files_under(&install), ["game.bin"]);
+        assert_eq!(leftover_notices(&rig), Vec::<String>::new());
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_an_epic_leftover_keeps_the_configured_save_path() {
+        let rig = installed_rig();
+        let install = install_of(&rig, "Epic One");
+        rig.settings("l1", json!({ "savesPath": install.join("Saves") }));
+        put(&install.join("Saves/slot1.sav"));
+        let left = leftover(
+            &rig,
+            "legendary",
+            "l1",
+            "Epic One",
+            "other/Epic One",
+            &GOG_FILES,
+        );
+        store_takes(&rig, install);
+
+        rig.run(Runner::Legendary, "l1", false, false);
+
+        assert_eq!(files_under(&left), ["Saves/slot1.sav"]);
+        assert_eq!(leftover_notices(&rig), Vec::<String>::new());
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_an_epic_save_path_that_is_the_install_folder_keeps_the_whole_leftover() {
+        let rig = installed_rig();
+        let install = install_of(&rig, "Epic One");
+        rig.settings("l1", json!({ "savesPath": install }));
+        let left = leftover(
+            &rig,
+            "legendary",
+            "l1",
+            "Epic One",
+            "other/Epic One",
+            &GOG_FILES,
+        );
+        let before = files_under(&left);
+
+        rig.run(Runner::Legendary, "l1", false, false);
+
+        assert_eq!(files_under(&left), before);
+        assert_eq!(leftover_notices(&rig), ["canonicalize-failed"]);
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_an_epic_save_path_outside_the_install_folder_changes_nothing() {
+        let rig = installed_rig();
+        let outside = rig.root().join("home/Documents/Epic Saves");
+        put(&outside.join("slot1.sav"));
+        rig.settings("l1", json!({ "savesPath": outside }));
+        let left = leftover(
+            &rig,
+            "legendary",
+            "l1",
+            "Epic One",
+            "other/Epic One",
+            &GOG_FILES,
+        );
+
+        rig.run(Runner::Legendary, "l1", false, false);
+
+        assert!(!left.exists());
+        assert_eq!(files_under(&outside), ["slot1.sav"]);
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_every_leftover_of_the_game_goes_and_no_other_games() {
+        let rig = installed_rig();
+        let outer = leftover(&rig, "legendary", "l1", "Epic One", "other", &["a.bin"]);
+        // One move was picked into what another had left.
+        let inner = leftover(
+            &rig,
+            "legendary",
+            "l1",
+            "Epic One",
+            "other/sub/Epic One",
+            &["b.bin"],
+        );
+        let second = leftover(
+            &rig,
+            "legendary",
+            "l1",
+            "Epic One",
+            "more/Epic One",
+            &["c.bin"],
+        );
+        let theirs = leftover(
+            &rig,
+            "nile",
+            "n1",
+            "Amazon One",
+            "third/Amazon One",
+            &["d.bin"],
+        );
+
+        rig.run(Runner::Legendary, "l1", false, false);
+
+        for gone in [&outer, &inner, &second] {
+            assert!(!gone.exists(), "{gone:?}");
+        }
+        assert_eq!(files_under(&theirs), ["d.bin"]);
+        assert_eq!(leftover_notices(&rig), Vec::<String>::new());
+        let held = unfinished_moves(rig.root());
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].app_name, "n1");
+    }
+
+    #[test]
+    fn uninstall_native_an_uninstall_that_did_not_happen_keeps_the_leftover_and_its_record() {
+        for reply in [
+            json!({ "stdout": "", "stderr": "", "error": "failed" }),
+            json!({ "stdout": "", "stderr": "", "refused": true }),
+        ] {
+            let rig = installed_rig();
+            let left = leftover(&rig, "nile", "n1", "Amazon One", "other/Amazon One", &["a"]);
+            *rig.shell.store_reply.lock().unwrap() = reply.clone();
+
+            rig.run(Runner::Nile, "n1", false, false);
+
+            assert_eq!(files_under(&left), ["a"], "{reply}");
+            assert_eq!(records(&rig), 1, "{reply}");
+        }
+    }
+
+    #[test]
+    fn uninstall_native_a_leftover_in_another_games_folder_stays_and_the_record_goes() {
+        let rig = installed_rig();
+        // The sideloaded game is installed in `Games/Side`.
+        let left = leftover(&rig, "nile", "n1", "Amazon One", "Games/Side/old", &["a"]);
+
+        rig.run(Runner::Nile, "n1", false, false);
+
+        assert_eq!(files_under(&left), ["a"]);
+        assert_eq!(leftover_notices(&rig), ["inside-known-install"]);
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_an_unreadable_census_deletes_no_leftover() {
+        let mut rig = installed_rig();
+        rig.hole = true;
+        let left = leftover(&rig, "nile", "n1", "Amazon One", "other/Amazon One", &["a"]);
+
+        rig.run(Runner::Nile, "n1", false, false);
+
+        assert_eq!(files_under(&left), ["a"]);
+        assert_eq!(leftover_notices(&rig), ["known-installs-unreadable"]);
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_a_leftover_that_is_gone_only_loses_its_record() {
+        let rig = installed_rig();
+        fs::create_dir_all(rig.root().join("other")).unwrap();
+        record(
+            &rig,
+            "nile",
+            "n1",
+            &install_of(&rig, "Amazon One"),
+            &rig.root().join("other/Amazon One"),
+        );
+
+        rig.run(Runner::Nile, "n1", false, false);
+
+        assert_eq!(leftover_notices(&rig), Vec::<String>::new());
+        assert_eq!(records(&rig), 0);
+    }
+
+    #[test]
+    fn uninstall_native_without_an_install_folder_no_leftover_is_deleted() {
+        let rig = installed_rig();
+        let left = leftover(&rig, "nile", "n1", "Amazon One", "other/Amazon One", &["a"]);
+        rig.stores.nile.library().lock().library.insert(
+            "n1".to_string(),
+            Json::from(
+                json!({ "app_name": "n1", "title": "Amazon One", "is_installed": true,
+                               "install": {} }),
+            ),
+        );
+
+        rig.run(Runner::Nile, "n1", false, false);
+
+        assert_eq!(files_under(&left), ["a"]);
+        // A word the notice does not know.
+        assert_eq!(leftover_notices(&rig), ["bad-reply"]);
+        assert_eq!(records(&rig), 0);
     }
 }

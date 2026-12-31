@@ -18,7 +18,8 @@ fn parses_crlf_update_started() {
         Some(ContentLogEvent::Started {
             app_id: "43160".into(),
             download_done: 0.0,
-            download_total: 8736151712.0
+            download_total: 8736151712.0,
+            on_disk: 0.0
         })
     );
 }
@@ -143,6 +144,7 @@ fn tracker_tracks_start_end_and_rebaseline() {
         app_id: "1".into(),
         download_done: done,
         download_total: 10.0,
+        on_disk: 0.0,
     };
     apply_content_log_event(&mut t, &started(5.0), 0.0);
     assert_eq!(active_count(&t), 1);
@@ -152,7 +154,8 @@ fn tracker_tracks_start_end_and_rebaseline() {
         Some(&ActiveUpdate {
             download_done: 7.0,
             download_total: 10.0,
-            cum_at_start: 42.0
+            cum_at_start: 42.0,
+            on_disk: 0.0
         })
     );
     apply_content_log_event(&mut t, &ContentLogEvent::Ended { app_id: "1".into() }, 50.0);
@@ -247,4 +250,33 @@ fn rolling_rate_vectors() {
     assert_eq!(rolling_rate_mib_s(0.0, 500.0, 42.0), 0.0);
     assert_eq!(rolling_rate_mib_s(MIB, 1.0, 7.5), 7.5);
     assert_eq!(rolling_rate_mib_s(-MIB, 500.0, 3.0), 0.0);
+}
+
+/// Project Zomboid, 2026-12-30 and 31: 48 of the 69 MB come from the installed files, 18 MB are
+/// downloaded. GameLib said 14 % where Steam said about 80.
+#[test]
+fn the_percent_of_an_update_counts_the_content_it_reuses() {
+    let update = |line: &str| {
+        let mut t = UpdateTracker::new();
+        apply_content_log_event(&mut t, &parse_content_log_line(line).unwrap(), 0.0);
+        t.active["108600"].clone()
+    };
+    let near = |got: Option<f64>, want: f64| {
+        let got = got.expect("a percent");
+        assert!((got - want).abs() < 0.1, "{got} is not {want}");
+    };
+    let fresh = update("[x] AppID 108600 update started : download 0/17938656, store 0/0, reuse 0/48359168, delta 0/0, stage 0/68781008 \r");
+    near(fresh.percent(0.0), 70.3);
+    near(fresh.percent(0.14 * 17938656.0), 74.5);
+    near(fresh.percent(2.0 * 17938656.0), 99.0);
+    // The same update resumed: Steam's own staged figure, 76.4 %, is where it goes on.
+    let resumed = update("[x] AppID 108600 update started : download 4165760/17938656, store 0/0, reuse 48359168/48359168, delta 0/0, stage 52553472/68781008 \r");
+    near(resumed.percent(4165760.0), 76.4);
+    near(fresh.percent(4165760.0), 77.2);
+    // Nothing reused, or a line without the figures: the share of the download is the answer.
+    let plain = parse_content_log_line(STARTED).unwrap();
+    let short = parse_content_log_line("[x] AppID 1 update started : download 5/10 \r").unwrap();
+    for event in [plain, short] {
+        assert!(matches!(event, ContentLogEvent::Started { on_disk, .. } if on_disk == 0.0));
+    }
 }

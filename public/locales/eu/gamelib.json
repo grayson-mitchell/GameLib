@@ -565,9 +565,6 @@
             "resumeInstallHint": "Instalazioa osatu gabe — berrekin deskarga GameLib-en"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Honek joko honen instalatutako kopia guztiak kentzen ditu instalazio-kokaleku guztietan. Ezin da desegin.",
-            "removeAllCopiesConfirmTitle": "Kopia guztiak kendu?",
-            "removeAllCopiesLabel": "Kendu kopia guztiak…"
         },
         "update": {
             "branchUnknown": "GameLib-ek ezin du {{title}} jokoaren {{branch}} adarra ikusi, beraz ezin du eguneratu.",

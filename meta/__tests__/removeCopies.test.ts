@@ -1,5 +1,5 @@
 /**
- * What is left of quick-260821-le0's tests: the "Remove all copies" IPC seam census. The copy removal itself is Rust's
+ * What is left of quick-260821-le0's tests: the "Remove all Steam installs" IPC seam census. The copy removal itself is Rust's
  * (`steambridge_remove_all_copies`); the TypeScript primitives were deleted in 98.3-16, and the Apple Silicon host
  * gate (`isAppleSiliconMac`) with the backend in 98.5-09.
  */
@@ -43,6 +43,24 @@ describe('steamRemoveAllCopies IPC seam census (Task 3)', () => {
         .join('\n')
 
       expect(codeOnly).toEqual(expect.stringContaining('steamRemoveAllCopies'))
+    }
+  })
+
+  // quick 261230-l5r: the list the button and its confirmation read travels the same three seams.
+  it('the getSteamInstallCopies channel string appears in non-comment code in all three surviving IPC seam files', () => {
+    const repoRoot = join(__dirname, '..', '..')
+
+    for (const relPath of SEAM_FILES) {
+      const contents = readSourceFile(join(repoRoot, relPath), 'utf-8')
+      const codeOnly = contents
+        .split('\n')
+        .filter((line) => {
+          const trimmed = line.trim()
+          return !trimmed.startsWith('//') && !trimmed.startsWith('*')
+        })
+        .join('\n')
+
+      expect(codeOnly).toEqual(expect.stringContaining('getSteamInstallCopies'))
     }
   })
 })

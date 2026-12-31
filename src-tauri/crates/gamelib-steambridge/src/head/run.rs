@@ -63,10 +63,12 @@ use super::connectivity::check_now;
 use super::engine::{select_launch_engine_reasoned, EngineChoice, EngineRequest};
 use super::input::{HelperParts, LaunchParts};
 use super::known_fixes::{
-    apply, apply_dll_overrides, launch_command_parts, shim_feature_cfg_lines, with_user_game_env,
+    apply, apply_dll_overrides, apply_godot_default, launch_command_parts, shim_feature_cfg_lines,
+    with_user_game_env,
 };
 use super::notices::{
-    normalise_cause, notify_already_launching, notify_bridge_limited, notify_drm_mode_failed,
+    normalise_cause, notify_already_launching, notify_bridge_limited, notify_cloud_off,
+    notify_drm_cloud_stale, notify_drm_mode_failed, notify_missing_imports,
     push_direct_launch_notice, send_launch_done, setup_required, DirectLaunchNotice, DrmStep,
     SetupReason,
 };
@@ -76,6 +78,7 @@ use super::ports::{
     TcpOverlayRequest,
 };
 use super::settings::{bridge_bottle_settings, RunnerKind, RunnerRegistry};
+use super::steam_links::register_steam_links;
 use super::wine_log::drm_wine_log_path;
 use crate::app_id::is_steam_app_id;
 use crate::drm::env::{build_drm_launch_environment, drm_wine_debug_from_env, DrmEnvInput};
@@ -126,6 +129,8 @@ pub struct HeadOptions {
     /// `Some(args)` is the launch without Steam: no shim, no helper, no overlay, no steamclient-layer DRM mode, and `args`
     /// appended to the wine command (quick 261117-p38).
     pub without_steam: Option<Vec<String>>,
+    /// The user's launch arguments for the game. They come last on the game's command line, on every arm.
+    pub user_args: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1045,6 +1050,14 @@ async fn placed_launch(
         (None, Some(path)) => vec![path.clone()],
         (None, None) => Vec::new(),
     };
+    // Before the game starts: a function it imports and the shim lacks is a likely crash. Read back from the store, so an
+    // `already-placed` shim (an install's own placement) is covered too.
+    notify_missing_imports(
+        notices,
+        store,
+        app_id,
+        read_bridge_verdict(store, app_id).as_ref(),
+    );
     notices.info(&format!(
         "SteamGame: launching appId {app_id} via the Steam bridge"
     ));
@@ -1247,9 +1260,25 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         Some(&exe),
     )
     .await;
+    // Before the per-title table, so the bottle is read as earlier launches left it.
+    apply_godot_default(&*ctx.known_fix_ports, &ctx.known_fix, app_id, &fixed, &exe).await;
     // 53-19 (D-53-06): the measured per-title DLL override in this appId's own bridge bottle. Never fails either.
     let launch_settings =
         apply_dll_overrides(&*ctx.known_fix_ports, &ctx.known_fix, app_id, fixed).await;
+    // quick 261230-tzd: the game's own `steam://` links reach Mac Steam. Never fails either.
+    register_steam_links(
+        &*ctx.known_fix_ports,
+        &ctx.known_fix,
+        app_id,
+        &launch_settings,
+    )
+    .await;
+
+    // The DRM arm's cloud download rode in its ready value; the TCP arm's rides the op's answer.
+    let drm_cloud = match &arm {
+        FireArm::Drm(ready) => Some(ready.cloud),
+        FireArm::Tcp { .. } => None,
+    };
 
     // What the arm adds: the TCP arms merge the overlay (Phase 60: `injected` is true only where overlay tokens were actually
     // applied to this launch); the DRM arm restores its runner and builds its environment, which carries the overlay tokens the DRM seam handed it.
@@ -1329,7 +1358,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             steam_args.len()
         ));
     }
-    let (drm_trace, command_parts) = match drm {
+    let (drm_trace, mut command_parts) = match drm {
         // The helper starts the game with the rest of its own command line.
         Some((trace, mut command_parts)) => {
             command_parts.extend(steam_args);
@@ -1346,6 +1375,14 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             ),
         ),
     };
+
+    // The user's arguments go last. The op appends a launch without Steam's own after the command parts, so there they
+    // follow those instead.
+    let mut without_steam = opts.without_steam.clone();
+    without_steam
+        .as_mut()
+        .unwrap_or(&mut command_parts)
+        .extend(opts.user_args.iter().cloned());
 
     // A head step that fails before the op began a session: only the engine selection the head registered is left to drop.
     let facts = match ctx.ops.bottle_facts(app_id) {
@@ -1369,7 +1406,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         command_parts,
         start_folder: launch_cwd.to_string_lossy().into_owned(),
         facts,
-        without_steam: opts.without_steam.clone(),
+        without_steam,
         drm: drm_trace.is_some(),
         overlay: overlay_lines,
         wine_log,
@@ -1400,7 +1437,13 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             app_id,
             verdict.as_ref(),
             status == FALLBACK_IDENTITY,
+            answer.cloud.is_ready(),
         );
+    }
+    // 261230-vn4: the game is running; say so when its cloud saves are not.
+    match drm_cloud {
+        Some(verdict) => notify_drm_cloud_stale(notices, app_id, verdict),
+        None => notify_cloud_off(notices, app_id, answer.cloud),
     }
     if opts.without_steam.is_some() {
         notices.info(&format!(
@@ -1523,6 +1566,7 @@ mod tests {
 
     fn drm_ready() -> DrmReady {
         DrmReady {
+            cloud: crate::helper::cloud_sync::CloudVerdict::NOT_ASKED,
             settings: settings_on("/runner/CrossOver/bin/wine", "/runner/prefix"),
             anchor_line: "[bridge-drm] appId=206060".to_string(),
             trace_file: PathBuf::from("/app/steam-bridge/drm/trace/206060-77.log"),

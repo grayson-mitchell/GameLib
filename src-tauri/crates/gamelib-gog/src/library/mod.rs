@@ -466,11 +466,12 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                 .await
                 .map_or(Value::Null, |info| info.to_value()))
             }
-            // `listUpdateableGames`: the app names with an update. Arguments `[host]`.
+            // `listUpdateableGames`: the games with an update, each `{ appName, target }`, the version on offer or null.
+            // Arguments `[host]`.
             "gog_list_updateable" => {
                 let (host,) = decode::<(RunnerHost,)>(op, args)?;
                 match updates::list_updateable(ctx, &host).await {
-                    Ok(names) => Ok(Value::Array(names.into_iter().map(Value::String).collect())),
+                    Ok(games) => serde_json::to_value(games).map_err(|error| error.to_string()),
                     Err(_) => Err(format!("{op}:builds-unavailable")),
                 }
             }

@@ -138,7 +138,11 @@ import { FactAction, FactRow } from '../FactRow'
 import CloudSavesSync from '../../CloudSavesSync'
 import VersionRow from '../VersionRow'
 import LocationRow from '../LocationRow'
+import InterruptedMoves, { InterruptedMoveRow } from '../InterruptedMoves'
+import InstallTab from '..'
 import DangerZone from '../DangerZone'
+import SteamInstallsConfirm from '../SteamInstallsConfirm'
+import { useSteamInstalls } from '../../../actions/useSteamInstalls'
 import UninstallModal from 'frontend/components/UI/UninstallModal'
 import { RowFailure, SwitchRow } from '../SwitchRow'
 import OptInDlcRows from '../OptInDlcRows'
@@ -146,7 +150,7 @@ import IntegrationRows from '../IntegrationRows'
 import RunsForMeToggle from '../../RunsForMeToggle'
 import { optimisticChecked } from '../../../actions/rowAction'
 import { MenuItem } from '@mui/material'
-import type { SteamOptInDlcInfo } from 'common/types/steam'
+import type { SteamInstallCopy, SteamOptInDlcInfo } from 'common/types/steam'
 
 const harness = React as unknown as {
   __flushEffects: () => void
@@ -236,7 +240,11 @@ function makeGame(
   } as unknown as GameInfo
 }
 
-function gatesFor(game: GameInfo, is: GameContextType['is']) {
+function gatesFor(
+  game: GameInfo,
+  is: GameContextType['is'],
+  steamInstallCount = 2
+) {
   return installActionGates({
     is,
     runner: game.runner,
@@ -244,9 +252,25 @@ function gatesFor(game: GameInfo, is: GameContextType['is']) {
     isThirdPartyManaged: Boolean(game.thirdPartyManagedApp),
     hasWinePrefix: false,
     hasChangelog: false,
-    cloudSavesAvailable: false
+    cloudSavesAvailable: false,
+    steamInstallCount
   })
 }
+
+const steamInstall = (
+  source: SteamInstallCopy['source'],
+  extra: Partial<SteamInstallCopy> = {}
+): SteamInstallCopy => ({
+  source,
+  installPath: `/installs/${source}/steamapps/common/Test Game`,
+  bottle: source === 'bridge' ? 'GameLibSteamBridge-1234' : null,
+  bottleContents: source === 'bridge' ? { found: [], complete: true } : null,
+  folderShared: false,
+  steamAsks: false,
+  ...extra
+})
+
+const TWO_INSTALLS = [steamInstall('native'), steamInstall('bridge')]
 
 interface RenderOptions {
   is?: Partial<GameContextType['is']>
@@ -291,9 +315,12 @@ const mockApi = {
   requestAppSettings: jest.fn(),
   openDialog: jest.fn(),
   moveInstall: jest.fn(),
+  getInterruptedMoves: jest.fn(),
+  deleteMoveLeftover: jest.fn(),
   changeInstallPath: jest.fn(),
   openFolder: jest.fn(),
   steamRemoveAllCopies: jest.fn(),
+  getSteamInstallCopies: jest.fn(),
   getSteamDeleteRoute: jest.fn(),
   uninstall: jest.fn(),
   getSteamOptInDlc: jest.fn(),
@@ -317,8 +344,11 @@ beforeEach(() => {
   mockApi.requestAppSettings.mockResolvedValue({ defaultInstallPath: '/games' })
   mockApi.openDialog.mockResolvedValue('/new/place')
   mockApi.moveInstall.mockResolvedValue(undefined)
+  mockApi.getInterruptedMoves.mockResolvedValue([])
+  mockApi.deleteMoveLeftover.mockResolvedValue(true)
   mockApi.changeInstallPath.mockResolvedValue(undefined)
   mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 0 })
+  mockApi.getSteamInstallCopies.mockResolvedValue({ copies: TWO_INSTALLS })
   mockApi.getSteamDeleteRoute.mockResolvedValue({
     delegated: false,
     gamelibDelete: true
@@ -400,6 +430,12 @@ describe('VersionRow', () => {
 
   describe('how a Verify ended (quick 261227-hqh)', () => {
     const notices = () => useActionOutcomeNotice.getState().notices
+    const verified = {
+      kind: 'verify',
+      appName: '1234',
+      runner: 'legendary',
+      title: 'Test Game'
+    }
 
     function press(game: GameInfo = makeGame('legendary')) {
       const row = renderVersion(game) as ReactElement<Props>
@@ -422,9 +458,7 @@ describe('VersionRow', () => {
       const { done, rerender } = press()
       await done
 
-      expect(notices()).toEqual([
-        { id: 1, kind: 'verify', title: 'Test Game', outcome }
-      ])
+      expect(notices()).toEqual([{ id: 1, ...verified, outcome }])
       const row = rerender() as ReactElement<Props>
       expect(row.props.failure).toBeUndefined()
       expect(findAction(row, 'Verify')?.props.busy).toBe(false)
@@ -454,7 +488,7 @@ describe('VersionRow', () => {
       ['a failed answer', () => Promise.resolve({ outcome: 'failed' })],
       ['a rejection', () => Promise.reject(new Error('repair blew up'))]
     ])(
-      'shows %s inline with Retry while the row is on screen, and pushes nothing',
+      'shows %s inline with Retry and pushes one notice for it',
       async (_name, answer) => {
         mockApi.repair.mockImplementation(answer)
         const { done, rerender } = press()
@@ -467,33 +501,23 @@ describe('VersionRow', () => {
             retryLabel: 'Retry'
           })
         )
-        expect(notices()).toEqual([])
+        expect(notices()).toEqual([{ id: 1, ...verified, outcome: 'failed' }])
       }
     )
 
-    it.each([
-      ['a failed answer', { outcome: 'failed' }, undefined],
-      ['a rejection', undefined, new Error('repair blew up')]
-    ])(
-      'pushes one notice for %s once the row is gone',
-      async (_name, result, error) => {
-        let end: () => void = () => undefined
-        mockApi.repair.mockImplementation(
-          () =>
-            new Promise((resolve, reject) => {
-              end = () => (error ? reject(error) : resolve(result))
-            })
-        )
-        const { done } = press()
-        harness.__unmount()
-        end()
-        await done
+    it('leaves one notice after a Retry that works', async () => {
+      mockApi.repair.mockResolvedValueOnce({ outcome: 'failed' })
+      mockApi.repair.mockResolvedValueOnce({ outcome: 'clean' })
+      const { done, rerender } = press()
+      await done
 
-        expect(notices()).toEqual([
-          { id: 1, kind: 'verify', title: 'Test Game', outcome: 'failed' }
-        ])
-      }
-    )
+      const row = rerender() as ReactElement<Props>
+      const failure = row.props.failure as { onRetry: () => Promise<void> }
+      await failure.onRetry()
+
+      expect(notices()).toEqual([{ id: 2, ...verified, outcome: 'clean' }])
+      expect((rerender() as ReactElement<Props>).props.failure).toBeUndefined()
+    })
 
     it('pushes a notice for a failure once the page shows another game', async () => {
       let end: () => void = () => undefined
@@ -511,9 +535,7 @@ describe('VersionRow', () => {
       end()
       await done
 
-      expect(notices()).toEqual([
-        expect.objectContaining({ title: 'Test Game', outcome: 'failed' })
-      ])
+      expect(notices()).toEqual([{ id: 1, ...verified, outcome: 'failed' }])
     })
   })
 
@@ -554,9 +576,8 @@ describe('VersionRow', () => {
   })
 })
 
-describe('Location row (CR-02)', () => {
+describe('Location row', () => {
   const MOVE_FAILED = 'Move failed. Details are in the log.'
-  const TIMEOUT = 'sidecar invoke timed out: moveInstall'
 
   // One render pass as InstallTab composes it: context, the hook, the row.
   function renderLocation(
@@ -582,27 +603,6 @@ describe('Location row (CR-02)', () => {
     useLibraryState.setState({
       libraryStatus: [{ appName: '1234', status }]
     } as unknown as Parameters<typeof useLibraryState.setState>[0])
-
-  it('hands a timeout over to the game status while the game still reads moving', async () => {
-    const game = makeGame('legendary')
-    setStatus('moving')
-    mockApi.moveInstall.mockRejectedValue(TIMEOUT)
-    await renderLocation(game).actions.retryMove()
-
-    expect(renderLocation(game, { moving: true }).actions.moveFailed).toBe(
-      false
-    )
-    expect(mockApi.logInfo).toHaveBeenCalledTimes(1)
-    expect(mockApi.logError).not.toHaveBeenCalled()
-  })
-
-  it('reports the same timeout as a failure once the game no longer reads moving', async () => {
-    const game = makeGame('legendary')
-    mockApi.moveInstall.mockRejectedValue(TIMEOUT)
-    await renderLocation(game).actions.retryMove()
-
-    expect(renderLocation(game).actions.moveFailed).toBe(true)
-  })
 
   it('reports a real rejection as a failure even while the game reads moving', async () => {
     const game = makeGame('legendary')
@@ -793,19 +793,428 @@ describe('Location row (CR-02)', () => {
   })
 })
 
-describe('Danger zone (WR-05)', () => {
-  const REMOVE_ALL = 'Remove all copies…'
-  const REMOVE_FAILED = "Couldn't remove every copy. Details are in the log."
+const LEFTOVER = {
+  id: '0123456789ab',
+  folder: '/mnt/other/test',
+  resumeInto: '/mnt/other' as string | null
+}
 
-  function renderDanger(game: GameInfo, isOverrides: RenderOptions['is'] = {}) {
+// One render pass of the line: the list, then each of its rows.
+function renderInterrupted(
+  game: GameInfo,
+  isOverrides: RenderOptions['is'] = {}
+) {
+  const is = makeIs(isOverrides)
+  harness.__setContext({ is, runner: game.runner })
+  harness.__beginRender()
+  const list = InterruptedMoves({
+    gameInfo: game,
+    gates: gatesFor(game, is)
+  }) as ReactElement<Props> | null
+  return walk(list)
+    .filter((el) => el.type === InterruptedMoveRow)
+    .map(
+      (el) =>
+        InterruptedMoveRow(
+          el.props as unknown as Parameters<typeof InterruptedMoveRow>[0]
+        ) as ReactElement<Props> | null
+    )
+    .filter((row): row is ReactElement<Props> => row !== null)
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+// Renders, lets the effects read, and renders what came back.
+async function readLine(game: GameInfo, is: RenderOptions['is'] = {}) {
+  renderInterrupted(game, is)
+  harness.__flushEffects()
+  await settle()
+  return renderInterrupted(game, is)
+}
+
+const press = async (row: ReactElement<Props>, label: string) => {
+  const action = findAction(row, label) as ReactElement<Props>
+  const button = FactAction(
+    action.props as unknown as Parameters<typeof FactAction>[0]
+  ) as ReactElement<Props>
+  ;(button.props.onClick as (event: unknown) => void)({})
+  await settle()
+}
+
+describe('Interrupted move line (quick 261230-l01)', () => {
+  const game = () => makeGame('legendary')
+
+  beforeEach(() => {
+    mockApi.getInterruptedMoves.mockResolvedValue([LEFTOVER])
+  })
+
+  it('stands directly under the Location row', () => {
+    const installed = game()
+    harness.__setContext({
+      is: makeIs(),
+      runner: installed.runner,
+      gameSettings: null,
+      gameExtraInfo: null
+    })
+    harness.__beginRender()
+    const tab = InstallTab({
+      gameInfo: installed,
+      platform: 'Mac',
+      handleUpdate: jest.fn(),
+      hasUpdate: false
+    }) as ReactElement<Props>
+    const types = walk(tab).map((el) => el.type as unknown)
+
+    expect(types.indexOf(InterruptedMoves)).toBe(types.indexOf(LocationRow) + 1)
+  })
+
+  it('names the folder and offers Finish move', async () => {
+    const rows = await readLine(game())
+
+    expect(mockApi.getInterruptedMoves).toHaveBeenCalledWith(
+      '1234',
+      'legendary'
+    )
+    expect(rows).toHaveLength(1)
+    expect(textOf(rows[0]!.props.children)).toBe(
+      'A move to /mnt/other/test was interrupted'
+    )
+    expect(rows[0]!.props.valueTitle).toBe(LEFTOVER.folder)
+    expect(actionLabels(rows[0]!)).toContain('Finish move')
+    expect(rows[0]!.props.failure).toBeUndefined()
+  })
+
+  it('shows one line per leftover folder', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      LEFTOVER,
+      { id: 'ba9876543210', folder: '/mnt/third/test', resumeInto: null }
+    ])
+
+    expect(await readLine(game())).toHaveLength(2)
+  })
+
+  it('finishes into the folder the backend named, with no picker and no question', async () => {
+    const [row] = await readLine(game())
+
+    await press(row!, 'Finish move')
+
+    expect(mockApi.moveInstall).toHaveBeenCalledWith({
+      appName: '1234',
+      path: '/mnt/other',
+      runner: 'legendary'
+    })
+    expect(mockApi.openDialog).not.toHaveBeenCalled()
+    expect(useUiState.getState().showDialogModal).not.toHaveBeenCalled()
+  })
+
+  it('shows no line while the game is moving', async () => {
+    await readLine(game())
+
+    expect(renderInterrupted(game(), { moving: true })).toEqual([])
+    expect(renderInterrupted(game())).toHaveLength(1)
+  })
+
+  it('reads the list again when the move state or the install path changes and after Finish', async () => {
+    await readLine(game())
+    const reads = () => mockApi.getInterruptedMoves.mock.calls.length
+    expect(reads()).toBe(1)
+
+    await readLine(game(), { moving: true })
+    expect(reads()).toBe(2)
+    await readLine(game())
+    expect(reads()).toBe(3)
+
+    const moved = makeGame('legendary', { install_path: '/elsewhere/test' })
+    const [row] = await readLine(moved)
+    expect(reads()).toBe(4)
+
+    await press(row!, 'Finish move')
+    await readLine(moved)
+    expect(reads()).toBe(5)
+  })
+
+  it('drops the line once the backend no longer lists the leftover', async () => {
+    await readLine(game())
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+
+    const [row] = renderInterrupted(game())
+    await press(row!, 'Finish move')
+
+    expect(await readLine(game())).toEqual([])
+  })
+
+  it('carries the Move gate on Finish', async () => {
+    const [row] = await readLine(game(), { playing: true })
+    const finish = findAction(row!, 'Finish move') as ReactElement<Props>
+
+    expect(finish.props.disabled).toBe(true)
+    expect(finish.props.disabledReason).toBe('Quit the game first')
+    await press(row!, 'Finish move')
+    expect(mockApi.moveInstall).not.toHaveBeenCalled()
+  })
+
+  it('offers no Finish when the move cannot go on', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      { ...LEFTOVER, resumeInto: null }
+    ])
+
+    const [row] = await readLine(game())
+
+    expect(actionLabels(row!)).not.toContain('Finish move')
+  })
+
+  it('marks a rejected Finish failed, with a Retry that asks again', async () => {
+    mockApi.moveInstall.mockRejectedValue(new Error('moveInstall:busy'))
+    const [row] = await readLine(game())
+    await press(row!, 'Finish move')
+
+    const [failed] = renderInterrupted(game())
+    const failure = failed!.props.failure as {
+      message: string
+      retryLabel: string
+      onRetry: () => void
+    }
+    expect(failure.message).toBe(
+      "Couldn't finish the move. Details are in the log."
+    )
+    expect(failure.retryLabel).toBe('Retry')
+    failure.onRetry()
+    await settle()
+    expect(mockApi.moveInstall).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows no line for a list that could not be read, and logs it once', async () => {
+    mockApi.getInterruptedMoves.mockRejectedValue('getInterruptedMoves: panic')
+
+    expect(await readLine(game())).toEqual([])
+    expect(await readLine(game())).toEqual([])
+    expect(mockApi.logError).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops an answer that arrives after the game changed', async () => {
+    let answer: (moves: unknown) => void = () => undefined
+    mockApi.getInterruptedMoves.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    renderInterrupted(game())
+    harness.__flushEffects()
+
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+    const other = makeGame('gog', {}, { app_name: '999' })
+    await readLine(other)
+    answer([LEFTOVER])
+    await settle()
+
+    expect(renderInterrupted(other)).toEqual([])
+  })
+
+  it('does not show one game the line of the game before it', async () => {
+    await readLine(game())
+
+    expect(renderInterrupted(makeGame('gog', {}, { app_name: '999' }))).toEqual(
+      []
+    )
+  })
+
+  it('drops an answer that arrives after the page was left', async () => {
+    let answer: (moves: unknown) => void = () => undefined
+    mockApi.getInterruptedMoves.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    renderInterrupted(game())
+    harness.__flushEffects()
+
+    harness.__unmount()
+    answer([LEFTOVER])
+    await settle()
+
+    expect(renderInterrupted(game())).toEqual([])
+  })
+})
+
+describe('Interrupted move list that is not one (quick 261230-l01)', () => {
+  it('shows no line when the read answers nothing', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue(null)
+
+    expect(await readLine(makeGame('legendary'))).toEqual([])
+  })
+})
+
+describe('Delete leftover (quick 261230-l01)', () => {
+  const DELETE = 'Delete leftover'
+  const FAILED = "Couldn't delete the leftover folder. Details are in the log."
+  const game = () => makeGame('legendary')
+
+  type Confirm = {
+    title: string
+    message: string
+    buttons: Array<{ text: string; onClick?: () => void }>
+  }
+
+  let showDialogModal: jest.Mock
+
+  beforeEach(() => {
+    mockApi.getInterruptedMoves.mockResolvedValue([LEFTOVER])
+    showDialogModal = jest.fn()
+    useUiState.setState({ showDialogModal })
+  })
+
+  const dialog = () => showDialogModal.mock.calls.at(-1)![0] as Confirm
+
+  // Delete leftover, then Yes, as the two buttons do.
+  async function confirmDelete(row: ReactElement<Props>) {
+    await press(row, DELETE)
+    dialog().buttons[0]!.onClick!()
+    await settle()
+  }
+
+  it('asks first, naming the folder, and calls nothing before Yes', async () => {
+    const [row] = await readLine(game())
+
+    await press(row!, DELETE)
+
+    expect(dialog().title).toBe('Delete the leftover folder?')
+    expect(dialog().message).toBe(
+      "This deletes /mnt/other/test. Any of the game's files that are only there are put back into its install folder first."
+    )
+    expect(dialog().buttons.map((button) => button.text)).toEqual([
+      'gamepage:box.yes',
+      'gamepage:box.no'
+    ])
+    expect(dialog().buttons[1]!.onClick).toBeUndefined()
+    expect(mockApi.deleteMoveLeftover).not.toHaveBeenCalled()
+  })
+
+  it('sends the id and never a path', async () => {
+    const [row] = await readLine(game())
+
+    await confirmDelete(row!)
+
+    expect(mockApi.deleteMoveLeftover.mock.calls).toEqual([
+      ['1234', 'legendary', LEFTOVER.id]
+    ])
+  })
+
+  it('offers it when the move cannot be finished, behind the Move gate', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      { ...LEFTOVER, resumeInto: null }
+    ])
+    const [row] = await readLine(game())
+    expect(actionLabels(row!)).toEqual([DELETE])
+
+    const [playing] = renderInterrupted(game(), { playing: true })
+    const action = findAction(playing!, DELETE) as ReactElement<Props>
+    expect(action.props.disabled).toBe(true)
+    expect(action.props.disabledReason).toBe('Quit the game first')
+  })
+
+  it('reads Deleting… and stays while the game reads moving, then reads the list again', async () => {
+    let answer: (deleted: boolean) => void = () => undefined
+    mockApi.deleteMoveLeftover.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    const [row] = await readLine(game())
+    await confirmDelete(row!)
+
+    const [busy] = await readLine(game(), { moving: true })
+    const action = findAction(busy!, DELETE) as ReactElement<Props>
+    const button = FactAction(
+      action.props as unknown as Parameters<typeof FactAction>[0]
+    ) as ReactElement<Props>
+    expect(textOf(button)).toBe('Deleting…')
+
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+    const reads = mockApi.getInterruptedMoves.mock.calls.length
+    answer(true)
+    await settle()
+
+    expect(await readLine(game())).toEqual([])
+    expect(mockApi.getInterruptedMoves.mock.calls.length).toBeGreaterThan(reads)
+  })
+
+  it.each([
+    ['an answer of false', () => Promise.resolve(false)],
+    ['a rejection', () => Promise.reject(new Error('moveInstall:busy'))]
+  ])('marks the line failed on %s, and Retry asks again', async (_, answer) => {
+    mockApi.deleteMoveLeftover.mockImplementation(answer)
+    const [row] = await readLine(game())
+    await confirmDelete(row!)
+
+    const [failed] = renderInterrupted(game())
+    const failure = failed!.props.failure as {
+      message: string
+      onRetry: () => void
+    }
+    expect(failure.message).toBe(FAILED)
+
+    failure.onRetry()
+    expect(mockApi.deleteMoveLeftover).toHaveBeenCalledTimes(1)
+    dialog().buttons[0]!.onClick!()
+    await settle()
+    expect(mockApi.deleteMoveLeftover).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops the failure of one action when the other starts', async () => {
+    const messageNow = () =>
+      (renderInterrupted(game())[0]!.props.failure as { message: string })
+        .message
+    mockApi.moveInstall.mockRejectedValue(new Error('boom'))
+    mockApi.deleteMoveLeftover.mockResolvedValue(false)
+    const [row] = await readLine(game())
+
+    await press(row!, 'Finish move')
+    await confirmDelete(renderInterrupted(game())[0]!)
+    expect(messageNow()).toBe(FAILED)
+
+    await press(renderInterrupted(game())[0]!, 'Finish move')
+    expect(messageNow()).toBe(
+      "Couldn't finish the move. Details are in the log."
+    )
+  })
+})
+
+describe('Danger zone (WR-05)', () => {
+  const REMOVE_ALL = 'Remove all Steam installs…'
+  const REMOVE_FAILED =
+    "Couldn't remove every Steam install. Details are in the log."
+
+  // The page: the real installs hook beside the danger zone, as the tab wires
+  // them. `count` is what the gate is told; `'read'` takes the hook's own.
+  function DangerPage(
+    game: GameInfo,
+    is: GameContextType['is'],
+    count: number | 'read'
+  ) {
+    const steamInstalls = useSteamInstalls(game, { enabled: true, busy: false })
+    return DangerZone({
+      gameInfo: game,
+      gates: gatesFor(
+        game,
+        is,
+        count === 'read' ? steamInstalls.installs.length : count
+      ),
+      steamInstalls
+    }) as ReactElement<Props>
+  }
+
+  function renderDanger(
+    game: GameInfo,
+    isOverrides: RenderOptions['is'] = {},
+    count: number | 'read' = 2
+  ) {
     const is = makeIs(isOverrides)
     harness.__setContext({ is, runner: game.runner })
     harness.__beginRender()
-    return DangerZone({
-      gameInfo: game,
-      gates: gatesFor(game, is)
-    }) as ReactElement<Props>
+    return DangerPage(game, is, count)
   }
+
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
 
   const buttonByText = (tree: ReactElement<Props>, text: string) =>
     walk(tree)
@@ -824,23 +1233,98 @@ describe('Danger zone (WR-05)', () => {
   const showDialog = () =>
     useUiState.getState().showDialogModal as unknown as jest.Mock
 
-  // Clicks the button, then returns the dialog's Yes handler (not yet run).
-  function openRemoveAllConfirm(game: GameInfo) {
+  interface Box {
+    title: string
+    message: ReactElement<{ installs: SteamInstallCopy[] }>
+    buttons: Array<{ text: string; onClick?: () => Promise<void> }>
+  }
+  const lastBox = () => showDialog().mock.calls.at(-1)?.[0] as Box
+
+  const clickRemoveAll = (game: GameInfo) => {
     const button = buttonByText(renderDanger(game), REMOVE_ALL)
     ;(button?.props.onClick as () => void)()
-    const calls = showDialog().mock.calls as Array<
-      [{ buttons: Array<{ onClick?: () => Promise<void> }> }]
-    >
-    const dialog = calls[calls.length - 1]?.[0]
-    return dialog?.buttons[0]?.onClick as () => Promise<void>
   }
+
+  // Clicks the button, then returns the dialog's Yes handler (not yet run).
+  async function openRemoveAllConfirm(game: GameInfo) {
+    clickRemoveAll(game)
+    await settle()
+    return lastBox().buttons[0]?.onClick as () => Promise<void>
+  }
+
+  const boxText = (installs: SteamInstallCopy[]) =>
+    textOf(SteamInstallsConfirm({ installs }) as ReactElement<Props>)
+
+  it('asks the list again on the click, then opens the box with that answer', async () => {
+    const game = makeGame('steam')
+    const three = [...TWO_INSTALLS, steamInstall('bottle')]
+    mockApi.getSteamInstallCopies.mockResolvedValue({ copies: three })
+
+    clickRemoveAll(game)
+    expect(mockApi.getSteamInstallCopies).toHaveBeenCalledWith('1234')
+    expect(showDialog()).not.toHaveBeenCalled()
+    await settle()
+
+    expect(showDialog()).toHaveBeenCalledTimes(1)
+    expect(lastBox().title).toBe('Remove all Steam installs?')
+    expect(lastBox().message.type).toBe(SteamInstallsConfirm)
+    expect(lastBox().message.props.installs).toEqual(three)
+  })
+
+  it('opens one box for a double click', async () => {
+    const game = makeGame('steam')
+    const button = buttonByText(renderDanger(game), REMOVE_ALL)
+    ;(button?.props.onClick as () => void)()
+    ;(button?.props.onClick as () => void)()
+    await settle()
+
+    expect(showDialog()).toHaveBeenCalledTimes(1)
+    expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens no box when fewer than two installs are left, and the button goes', async () => {
+    const game = makeGame('steam')
+    renderDanger(game, {}, 'read')
+    harness.__flushEffects()
+    await settle()
+    const button = buttonByText(renderDanger(game, {}, 'read'), REMOVE_ALL)
+    mockApi.getSteamInstallCopies.mockResolvedValue({
+      copies: [steamInstall('native')]
+    })
+    ;(button?.props.onClick as () => void)()
+    await settle()
+
+    expect(showDialog()).not.toHaveBeenCalled()
+    expect(
+      buttonByText(renderDanger(game, {}, 'read'), REMOVE_ALL)
+    ).toBeUndefined()
+  })
+
+  it('asks the list again after a removal, after the library', async () => {
+    const game = makeGame('steam')
+    const order: string[] = []
+    useLibraryState.setState({
+      refresh: jest.fn(() => {
+        order.push('library')
+        return Promise.resolve()
+      })
+    })
+    const yes = await openRemoveAllConfirm(game)
+    mockApi.getSteamInstallCopies.mockImplementation(() => {
+      order.push('list')
+      return Promise.resolve({ copies: [] })
+    })
+    await yes()
+
+    expect(order).toEqual(['library', 'list'])
+  })
 
   it('shows an inline failure and logs once when the sweep refuses a root', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 1 })
 
     expect(showDialog()).not.toHaveBeenCalled()
-    const yes = openRemoveAllConfirm(game)
+    const yes = await openRemoveAllConfirm(game)
     expect(showDialog()).toHaveBeenCalledTimes(1)
     await yes()
 
@@ -858,7 +1342,9 @@ describe('Danger zone (WR-05)', () => {
       refused: 0,
       error: 'disk gone'
     })
-    await openRemoveAllConfirm(game)()
+    await (
+      await openRemoveAllConfirm(game)
+    )()
 
     expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(REMOVE_FAILED)
   })
@@ -867,16 +1353,129 @@ describe('Danger zone (WR-05)', () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockRejectedValue(new Error('ipc closed'))
 
-    await expect(openRemoveAllConfirm(game)()).resolves.toBeUndefined()
+    const yes = await openRemoveAllConfirm(game)
+    await expect(yes()).resolves.toBeUndefined()
 
     expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(REMOVE_FAILED)
     expect(mockApi.logError).toHaveBeenCalledTimes(1)
   })
 
+  it('sends exactly the list the box showed, also when a newer one has arrived', async () => {
+    const game = makeGame('steam')
+    const yes = await openRemoveAllConfirm(game)
+    mockApi.getSteamInstallCopies.mockResolvedValue({
+      copies: [...TWO_INSTALLS, steamInstall('bottle')]
+    })
+    const button = buttonByText(renderDanger(game), REMOVE_ALL)
+    expect(button).toBeDefined()
+    await yes()
+
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledTimes(1)
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledWith(
+      '1234',
+      TWO_INSTALLS,
+      false
+    )
+  })
+
+  // quick 261231-cdj: Yes sends the choice the box last showed, preselected the same way on both sides.
+  it.each([
+    ['a clean bottle', { found: [], complete: true }, undefined, false],
+    ['a clean bottle turned off', { found: [], complete: true }, false, true],
+    [
+      'a bottle holding more',
+      { found: ['drive_c/Games'], complete: true },
+      undefined,
+      true
+    ],
+    [
+      'a bottle holding more, turned on',
+      { found: ['drive_c/Games'], complete: true },
+      true,
+      false
+    ]
+  ])('sends the choice for %s', async (_n, bottleContents, change, keep) => {
+    const installs = [
+      steamInstall('native'),
+      steamInstall('bridge', { bottleContents })
+    ]
+    mockApi.getSteamInstallCopies.mockResolvedValue({ copies: installs })
+    const game = makeGame('steam')
+    const yes = await openRemoveAllConfirm(game)
+    if (change !== undefined) {
+      const box = lastBox().message.props as {
+        onRemoveBottleChange?: (value: boolean) => void
+      }
+      box.onRemoveBottleChange?.(change)
+    }
+    await yes()
+
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledWith(
+      '1234',
+      installs,
+      keep
+    )
+  })
+
+  it.each([
+    ['busy', { removed: 0, refused: 0, error: 'busy' }],
+    ['game running', { removed: 0, refused: 0, error: 'game running' }],
+    [
+      'running check failed',
+      { removed: 0, refused: 0, error: 'running check failed' }
+    ],
+    ['handed to Steam', { removed: 1, refused: 0, handedToSteam: true }],
+    ['only a bottle left', { removed: 1, refused: 1, bottleLeft: true }]
+  ])('shows no failure line for an answer of %s', async (_name, answer) => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue(answer)
+    await (
+      await openRemoveAllConfirm(game)
+    )()
+
+    expect(failuresOf(renderDanger(game))).toHaveLength(0)
+    expect(mockApi.logError).not.toHaveBeenCalled()
+  })
+
+  it.each([['sweep failed'], ['invalid appId']])(
+    'shows the failure line for %s',
+    async (error) => {
+      const game = makeGame('steam')
+      mockApi.steamRemoveAllCopies.mockResolvedValue({
+        removed: 0,
+        refused: 0,
+        error
+      })
+      await (
+        await openRemoveAllConfirm(game)
+      )()
+
+      expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(
+        REMOVE_FAILED
+      )
+    }
+  )
+
+  it('shows the failure line when more than the left bottle was refused', async () => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue({
+      removed: 0,
+      refused: 2,
+      bottleLeft: true
+    })
+    await (
+      await openRemoveAllConfirm(game)
+    )()
+
+    expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(REMOVE_FAILED)
+  })
+
   it('shows no failure for a clean sweep', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 2, refused: 0 })
-    await openRemoveAllConfirm(game)()
+    await (
+      await openRemoveAllConfirm(game)
+    )()
 
     expect(failuresOf(renderDanger(game))).toHaveLength(0)
   })
@@ -884,19 +1483,57 @@ describe('Danger zone (WR-05)', () => {
   it('Retry re-opens the confirmation and never starts a second sweep (D-13)', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 0, refused: 1 })
-    await openRemoveAllConfirm(game)()
+    await (
+      await openRemoveAllConfirm(game)
+    )()
 
     const failure = firstFailure(renderDanger(game))
     ;(failure.props.onRetry as () => void)()
+    await settle()
 
     expect(showDialog()).toHaveBeenCalledTimes(2)
     expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledTimes(1)
   })
 
+  it('Retry opens the box for one remaining install, though the button is gone', async () => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 1 })
+    const yes = await openRemoveAllConfirm(game)
+    const left = [steamInstall('bridge')]
+    mockApi.getSteamInstallCopies.mockResolvedValue({ copies: left })
+    await yes()
+
+    const tree = renderDanger(game, {}, 'read')
+    expect(buttonByText(tree, REMOVE_ALL)).toBeUndefined()
+    const failure = firstFailure(tree)
+    expect(failure.props.retryDisabled).toBe(false)
+    ;(failure.props.onRetry as () => void)()
+    await settle()
+
+    expect(showDialog()).toHaveBeenCalledTimes(2)
+    expect(lastBox().message.props.installs).toEqual(left)
+  })
+
+  it('Retry clears the failure when no install is left', async () => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 1 })
+    await (
+      await openRemoveAllConfirm(game)
+    )()
+    mockApi.getSteamInstallCopies.mockResolvedValue({ copies: [] })
+    ;(firstFailure(renderDanger(game)).props.onRetry as () => void)()
+    await settle()
+
+    expect(showDialog()).toHaveBeenCalledTimes(1)
+    expect(failuresOf(renderDanger(game))).toHaveLength(0)
+  })
+
   it('makes the failure Retry inert with the gate reason while the game plays', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 0, refused: 1 })
-    await openRemoveAllConfirm(game)()
+    await (
+      await openRemoveAllConfirm(game)
+    )()
 
     const failure = firstFailure(renderDanger(game, { playing: true }))
     expect(failure.props.retryDisabled).toBe(true)
@@ -904,22 +1541,178 @@ describe('Danger zone (WR-05)', () => {
     expect(firstFailure(renderDanger(game)).props.retryDisabled).toBe(false)
   })
 
-  it('reads "Removing copies…" and aria-busy while the sweep runs', () => {
+  it('reads "Removing Steam installs…" and aria-busy while the sweep runs', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockReturnValue(new Promise(() => undefined))
-    const yes = openRemoveAllConfirm(game)
+    const yes = await openRemoveAllConfirm(game)
     void yes()
 
     const tree = renderDanger(game)
     expect(buttonByText(tree, REMOVE_ALL)).toBeUndefined()
-    const busy = buttonByText(tree, 'Removing copies…')
+    const busy = buttonByText(tree, 'Removing Steam installs…')
     expect(busy?.props['aria-busy']).toBe(true)
+  })
+
+  describe('the box (quick 261230-l5r)', () => {
+    const BOTTLE_GOES = 'The whole bottle'
+    const SHARED = 'Another game uses this folder'
+    const ASKS = 'Steam asks you to confirm this one.'
+
+    it('names every folder, the bottle that goes, mods and what stays', () => {
+      const installs = [...TWO_INSTALLS, steamInstall('bottle')]
+      const text = boxText(installs)
+
+      for (const { installPath } of installs) {
+        expect(text).toContain(installPath)
+      }
+      expect(text).toContain('Mac Steam')
+      expect(text).toContain('Steam bridge')
+      expect(text).toContain('Windows Steam (CrossOver)')
+      expect(text).toContain(
+        'The whole bottle GameLibSteamBridge-1234 is deleted too'
+      )
+      expect(text).toContain('with any mods and anything else inside them')
+      expect(text).toContain(
+        'Copies of the game that you keep anywhere else stay.'
+      )
+      expect(text).not.toContain(SHARED)
+      expect(text).not.toContain(ASKS)
+    })
+
+    it('claims no bottle for a GameLibSteam install or a shared bridge folder', () => {
+      const text = boxText([
+        steamInstall('bottle'),
+        steamInstall('bridge', {
+          bottle: null,
+          bottleContents: null,
+          folderShared: true
+        })
+      ])
+
+      expect(text).not.toContain(BOTTLE_GOES)
+      expect(text).toContain(SHARED)
+    })
+
+    // Steam may do the native removal, and it does not keep a shared folder back.
+    it('does not promise that a shared native folder stays', () => {
+      const text = boxText([
+        steamInstall('native', { folderShared: true }),
+        steamInstall('bridge')
+      ])
+
+      expect(text).toContain(
+        "Another game uses this folder. Steam may delete this game's files, or leave the folder in place."
+      )
+      expect(text).not.toContain('so the folder stays')
+    })
+
+    it('says that Steam asks only for that install', () => {
+      expect(
+        boxText([
+          steamInstall('native', { steamAsks: true }),
+          steamInstall('bridge')
+        ]).split(ASKS)
+      ).toHaveLength(2)
+    })
+  })
+
+  describe('useSteamInstalls (quick 261230-l5r)', () => {
+    const IDLE = { enabled: true, busy: false }
+
+    function InstallsProbe(game: GameInfo, options = IDLE) {
+      return useSteamInstalls(game, options)
+    }
+
+    // One render; its effects and their answers run; the next render.
+    async function step(game: GameInfo, options = IDLE) {
+      harness.__beginRender()
+      InstallsProbe(game, options)
+      harness.__flushEffects()
+      await settle()
+      harness.__beginRender()
+      return InstallsProbe(game, options)
+    }
+
+    it('asks at mount, never during render', async () => {
+      harness.__beginRender()
+      expect(InstallsProbe(makeGame('steam')).installs).toEqual([])
+      expect(mockApi.getSteamInstallCopies).not.toHaveBeenCalled()
+
+      harness.__resetMount()
+      expect((await step(makeGame('steam'))).installs).toEqual(TWO_INSTALLS)
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(1)
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledWith('1234')
+    })
+
+    it('asks again when the install path changes and when a long action ends', async () => {
+      const game = makeGame('steam')
+      await step(game)
+      await step(game)
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(1)
+
+      await step(makeGame('steam', { install_path: '/games/moved' }))
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(2)
+
+      await step(game, { enabled: true, busy: true })
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(2)
+      await step(game)
+      expect(mockApi.getSteamInstallCopies).toHaveBeenCalledTimes(3)
+    })
+
+    it('never asks when not enabled', async () => {
+      const result = await step(makeGame('steam'), {
+        enabled: false,
+        busy: false
+      })
+
+      expect(result.installs).toEqual([])
+      expect(mockApi.getSteamInstallCopies).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['rejected', () => Promise.reject(new Error('ipc closed'))],
+      ['malformed', () => Promise.resolve({ copies: [{}] })]
+    ])('gives no installs for a %s answer', async (_name, answer) => {
+      mockApi.getSteamInstallCopies.mockImplementation(answer)
+
+      expect((await step(makeGame('steam'))).installs).toEqual([])
+    })
+
+    it('drops an answer that arrives after a newer question', async () => {
+      let late: (reply: unknown) => void = () => undefined
+      mockApi.getSteamInstallCopies.mockReturnValueOnce(
+        new Promise((resolve) => (late = resolve))
+      )
+      const game = makeGame('steam')
+      await step(game)
+      harness.__beginRender()
+      await InstallsProbe(game).refresh()
+      late({ copies: [steamInstall('bottle')] })
+      await settle()
+
+      harness.__beginRender()
+      expect(InstallsProbe(game).installs).toEqual(TWO_INSTALLS)
+    })
+
+    it('never shows the list of another game', async () => {
+      await step(makeGame('steam'))
+      let late: (reply: unknown) => void = () => undefined
+      mockApi.getSteamInstallCopies.mockReturnValueOnce(
+        new Promise((resolve) => (late = resolve))
+      )
+      const other = makeGame('steam', {}, { app_name: '5678' })
+
+      expect((await step(other)).installs).toEqual([])
+      late({ copies: [steamInstall('native')] })
+      await settle()
+      harness.__beginRender()
+      expect(InstallsProbe(other).installs).toEqual([steamInstall('native')])
+    })
   })
 
   describe('Uninstall', () => {
     const UNINSTALL = 'Uninstall…'
     const UNINSTALL_FAILED = 'Uninstall failed. Details are in the log.'
-    const DELEGATED = { delegated: true, gamelibDelete: false }
 
     // Pre-handled, so a caller that drops the rejection (the defect under test)
     // fails the assertions rather than crashing the jest worker.
@@ -939,76 +1732,48 @@ describe('Danger zone (WR-05)', () => {
       await flush()
     }
 
-    it('shows an inline failure and logs it when the delegated Steam uninstall rejects', async () => {
-      const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(rejected('steam said no'))
-      await clickUninstall(game)
+    const boxOf = (game: GameInfo) =>
+      walk(renderDanger(game)).find((el) => el.type === UninstallModal)
+    const runInBox = (game: GameInfo) =>
+      boxOf(game)?.props.runUninstall as (
+        uninstall: () => Promise<void>
+      ) => Promise<void>
 
-      expect(firstFailure(renderDanger(game)).props.message).toBe(
-        UNINSTALL_FAILED
-      )
+    it.each(['steam', 'legendary'] as const)(
+      'opens the box at once for a %s game and uninstalls nothing yet',
+      async (runner) => {
+        const game = makeGame(runner)
+        await clickUninstall(game)
+
+        expect(boxOf(game)).toBeDefined()
+        expect(mockApi.uninstall).not.toHaveBeenCalled()
+      }
+    )
+
+    it('shows a rejection from the box in the row, and Retry opens the box again (D-13)', async () => {
+      const game = makeGame('steam')
+      await clickUninstall(game)
+      await expect(
+        runInBox(game)(() => rejected('rm failed'))
+      ).resolves.toBeUndefined()
+      ;(boxOf(game)?.props.onClose as () => void)()
+      expect(boxOf(game)).toBeUndefined()
+
+      const failure = firstFailure(renderDanger(game))
+      expect(failure.props.message).toBe(UNINSTALL_FAILED)
       expect(mockApi.logError).toHaveBeenCalledTimes(1)
       expect(
         String((mockApi.logError.mock.calls as unknown[][])[0]?.[0])
       ).toContain('uninstall failed for 1234')
-    })
-
-    it('sends one uninstall for two clicks while the route is asked', async () => {
-      const game = makeGame('steam')
-      let answer: (route: unknown) => void = () => undefined
-      mockApi.getSteamDeleteRoute.mockReturnValue(
-        new Promise((resolve) => (answer = resolve))
-      )
-      await clickUninstall(game)
-      await clickUninstall(game)
-      answer(DELEGATED)
-      await flush()
-
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
-      expect(mockApi.uninstall).toHaveBeenCalledTimes(1)
-    })
-
-    it('Retry asks the route again, so the confirmation decision is asked again (D-13)', async () => {
-      const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(rejected('steam said no'))
-      await clickUninstall(game)
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
-
-      const failure = firstFailure(renderDanger(game))
       ;(failure.props.onRetry as () => void)()
-      await flush()
-
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(2)
+      expect(boxOf(game)).toBeDefined()
     })
 
-    it('reports a rejection that comes through the confirm modal in the same row', async () => {
-      const game = makeGame('legendary')
-      await clickUninstall(game)
-
-      const modal = walk(renderDanger(game)).find(
-        (el) => el.type === UninstallModal
-      )
-      expect(modal).toBeDefined()
-      const runUninstall = modal?.props.runUninstall as (
-        uninstall: () => Promise<void>
-      ) => Promise<void>
-      await expect(
-        runUninstall(() => rejected('rm failed'))
-      ).resolves.toBeUndefined()
-
-      expect(firstFailure(renderDanger(game)).props.message).toBe(
-        UNINSTALL_FAILED
-      )
-      expect(mockApi.logError).toHaveBeenCalledTimes(1)
-    })
-
-    it('reads "Uninstalling…" with aria-busy while its own invoke runs', async () => {
+    it('reads "Uninstalling…" with aria-busy while the invoke of the box runs', async () => {
       const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(new Promise(() => undefined))
       await clickUninstall(game)
+      void runInBox(game)(() => new Promise(() => undefined))
+      await flush()
 
       const tree = renderDanger(game)
       expect(buttonByText(tree, UNINSTALL)).toBeUndefined()
@@ -1647,7 +2412,8 @@ describe('Cloud saves (G-100-8)', () => {
         isThirdPartyManaged: false,
         hasWinePrefix: false,
         hasChangelog: false,
-        cloudSavesAvailable: true
+        cloudSavesAvailable: true,
+        steamInstallCount: 0
       })
     }) as ReactElement<Props>
   }
@@ -2324,38 +3090,6 @@ describe('Switch rows (D-24)', () => {
       expect(steamRow().props.checked).toBe(false)
       expect(failureOf(steamRow())?.message).toBe(STEAM_FAILED)
     })
-
-    it('re-reads Steam after a timeout instead of failing', async () => {
-      mockApi.addToSteam.mockRejectedValue(
-        'sidecar invoke timed out: addToSteam'
-      )
-      mockApi.isAddedToSteam.mockResolvedValue(true)
-
-      press(steamRow())
-      await settle()
-
-      expect(mockApi.isAddedToSteam).toHaveBeenCalledWith('1234', 'gog')
-      expect(steamRow().props.checked).toBe(true)
-      expect(steamRow().props.busy).toBeFalsy()
-      expect(failureOf(steamRow())).toBeUndefined()
-      expect(mockApi.logError).not.toHaveBeenCalled()
-    })
-
-    it('a timeout whose re-read rejects is logged, and no failure shows', async () => {
-      mockApi.addToSteam.mockRejectedValue(
-        'sidecar invoke timed out: addToSteam'
-      )
-      mockApi.isAddedToSteam.mockRejectedValue(new Error('transport down'))
-
-      press(steamRow())
-      await settle()
-
-      expect(mockApi.logError).toHaveBeenCalledWith(
-        expect.stringContaining('isAddedToSteam failed for 1234')
-      )
-      expect(steamRow().props.checked).toBe(false)
-      expect(failureOf(steamRow())).toBeUndefined()
-    })
   })
 
   describe('Runs for me row', () => {
@@ -2438,20 +3172,6 @@ describe('Switch rows (D-24)', () => {
 
       expect(runsRow().props.checked).toBe(false)
       expect(failureOf(runsRow())?.message).toBe(RUNS_FAILED)
-    })
-
-    it('hands a timeout to the slice: no failure, not busy', async () => {
-      mockApi.setRunsForMe.mockRejectedValue(
-        'sidecar invoke timed out: setRunsForMe'
-      )
-
-      press(runsRow())
-      await settle()
-
-      expect(runsRow().props.checked).toBe(false)
-      expect(runsRow().props.busy).toBeFalsy()
-      expect(failureOf(runsRow())).toBeUndefined()
-      expect(mockApi.logError).not.toHaveBeenCalled()
     })
   })
 })

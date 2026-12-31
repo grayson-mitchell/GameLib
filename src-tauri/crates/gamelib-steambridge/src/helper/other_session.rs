@@ -133,7 +133,7 @@ fn parse_result_line(stdout: &str) -> Option<Map<String, Value>> {
 }
 
 /// The last 300 characters of the trimmed stderr: a bounded tail only, never the raw stream (logSecretGate).
-fn stderr_tail(stderr: &str) -> String {
+pub(super) fn stderr_tail(stderr: &str) -> String {
     let trimmed = stderr.trim();
     let count = trimmed.chars().count();
     trimmed
@@ -151,13 +151,13 @@ fn run_helper(ctx: &HelperCtx, helper: &Path, args: &[&str], timeout: Duration) 
 
 /// The helper's result line, read only from a run that exited (a `None` code is helper-failed whatever the run
 /// printed, as the TS did).
-fn result_of(out: &HelperOutput) -> Option<Map<String, Value>> {
+pub(super) fn result_of(out: &HelperOutput) -> Option<Map<String, Value>> {
     out.code?;
     parse_result_line(&out.stdout)
 }
 
 /// `exit 1` or `exit null`, as the TS `String(res.code)` printed it.
-fn exit_word(code: Option<i32>) -> String {
+pub(super) fn exit_word(code: Option<i32>) -> String {
     code.map_or_else(|| "null".to_string(), |c| c.to_string())
 }
 
@@ -178,7 +178,7 @@ fn reason_of(parsed: &Map<String, Value>) -> Option<&str> {
     }
 }
 
-fn result_is_ok(parsed: &Map<String, Value>) -> bool {
+pub(super) fn result_is_ok(parsed: &Map<String, Value>) -> bool {
     matches!(parsed.get("result"), Some(Value::String(s)) if s == "ok")
 }
 

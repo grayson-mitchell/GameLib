@@ -658,8 +658,7 @@
     "next": "Next",
     "notify": {
         "error": {
-            "move": "Error Moving the Game",
-            "reparing": "Error Repairing"
+            "move": "Error Moving the Game"
         },
         "finished": {
             "add": {

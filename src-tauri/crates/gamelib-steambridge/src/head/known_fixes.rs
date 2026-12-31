@@ -45,6 +45,7 @@ use gamelib_engine::bottles::paths::{bottle_dir, is_inside};
 use gamelib_engine::jsutil::{js_to_string, js_truthy, path_join, utf16_len};
 use gamelib_knownfix::catalogue::catalogue;
 use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_knownfix::godot::{self, NVAPI_DLL};
 use gamelib_knownfix::launch::read_launch_overrides;
 use gamelib_knownfix::overlay::env::log_known_fix_env;
 use gamelib_knownfix::overlay::env::EnvLine;
@@ -388,9 +389,46 @@ pub async fn apply_dll_overrides(
     else {
         return settings;
     };
-    let value = settings_value(&settings);
-    for dll in entry.dlls {
-        let parts = override_command_parts(dll, entry.exe);
+    write_dll_overrides(ports, fix, app_id, &settings, entry.dlls, entry.exe).await;
+    settings
+}
+
+/// The Godot default (`gamelib_knownfix::godot`): nvapi64 disabled for `exe` when it is a Godot game, the bridge is the
+/// CrossOver path and neither the bottle nor the app's profile says anything about the DLL. Never fails.
+pub async fn apply_godot_default(
+    ports: &dyn KnownFixPorts,
+    fix: &KnownFixCtx,
+    app_id: &str,
+    settings: &GameSettingsView,
+    exe: &Path,
+) {
+    if wine_type_word(settings) != "crossover" {
+        return;
+    }
+    let Some(bottle) = bottle_dir_of(fix, settings) else {
+        return;
+    };
+    let profile = read_known_fix_profile(fix, app_id, Runner::Steam);
+    let label = format!("Steam {app_id}");
+    if let Some(name) =
+        godot::exe_to_override(fix, &label, exe, Path::new(&bottle), profile.as_ref()).await
+    {
+        write_dll_overrides(ports, fix, app_id, settings, &[NVAPI_DLL], Some(&name)).await;
+    }
+}
+
+/// One `reg add ... /f` per DLL into the bridge bottle. A write that does not exit with code 0 logs a warning.
+async fn write_dll_overrides(
+    ports: &dyn KnownFixPorts,
+    fix: &KnownFixCtx,
+    app_id: &str,
+    settings: &GameSettingsView,
+    dlls: &[&str],
+    exe: Option<&str>,
+) {
+    let value = settings_value(settings);
+    for dll in dlls {
+        let parts = override_command_parts(dll, exe);
         match ports.run_wine(value.clone(), parts, true).await {
             Ok(run) if run.code == Some(0) => {}
             Ok(run) => {
@@ -415,7 +453,6 @@ pub async fn apply_dll_overrides(
             ),
         }
     }
-    settings
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1107,6 +1144,9 @@ mod tests {
             _: Vec<String>,
             _: bool,
         ) -> BoxFuture<Result<WineRun, String>> {
+            Box::pin(async { Err(String::new()) })
+        }
+        fn reg_add(&self, _: Value, _: Vec<String>) -> BoxFuture<Result<WineRun, String>> {
             Box::pin(async { Err(String::new()) })
         }
         fn winetricks_install(

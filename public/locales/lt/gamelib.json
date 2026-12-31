@@ -583,9 +583,6 @@
             "resumeInstallHint": "Diegimas nebaigtas — tęskite atsisiuntimą GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Tai pašalins visas įdiegtas šio žaidimo kopijas iš visų diegimo vietų. Šio veiksmo anuliuoti negalima.",
-            "removeAllCopiesConfirmTitle": "Pašalinti visas kopijas?",
-            "removeAllCopiesLabel": "Pašalinti visas kopijas…"
         },
         "update": {
             "branchUnknown": "GameLib nemato žaidimo {{title}} šakos {{branch}}, todėl negali jo atnaujinti.",

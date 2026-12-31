@@ -61,7 +61,7 @@ use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use serde_json::{json, Map, Value};
 
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP, SETUP_REQUIRED_FRAME};
-use super::monitor::{stop_monitor, MonitorEvents, StopReason};
+use super::monitor::{send_status, stop_monitor, while_syncing, MonitorEvents, StopReason};
 use super::ports::WineExit;
 use super::reactions::Reactions;
 use super::registry::{Generation, Phase};
@@ -466,8 +466,15 @@ pub fn on_game_stopped<'a>(
         // The reactions of this session, when it has them.
         let reactions = ctx.reactions.get(app_id, generation);
 
-        // 2. The helper, then 3. the engine selection, then 4. the running-games ledger.
-        ctx.helper.stop(app_id).await;
+        // 2. The saves and the helper, then 3. the engine selection, then 4. the running-games ledger.
+        //    A monitor that can no longer list processes does not know the game is over: its saves are not final, and the
+        //    next launch makes the copy up.
+        if reason == StopReason::PsUnavailable {
+            ctx.helper.stop(app_id).await;
+        } else if !end_helper(ctx, app_id, generation).await {
+            ctx.reactions.remove(app_id, generation);
+            return;
+        }
         if quitting(ctx) {
             return;
         }
@@ -630,6 +637,28 @@ pub async fn on_launch_rejected(
     }
 }
 
+/// Ends the helper of a session whose game is over. The game's saves go to Steam's folder first: Steam uploads when the
+/// helper ends. `false` when a Play made while they were copied now holds the appId: its helper, engine selection,
+/// ledger mark and flag are its own, so the caller must leave everything keyed by appId alone.
+pub(super) async fn end_helper(ctx: &SessionCtx, app_id: &str, generation: Generation) -> bool {
+    let ours = || ctx.registry.generation_of(app_id).is_none();
+    let work = ctx.saves.after_game(app_id, generation);
+    let (copied, shown) = while_syncing(ctx, app_id, ours, work).await;
+    if quitting(ctx) {
+        return true;
+    }
+    if copied && ctx.registry.generation_of(app_id).is_some() {
+        log::info!("Steam {app_id}: a newer launch began while the saves were copied; leaving the rest to it");
+        return false;
+    }
+    // The monitor sent its `done` before this ran, so the status needs another one.
+    if shown {
+        send_status(ctx, app_id, "done");
+    }
+    ctx.helper.stop(app_id).await;
+    true
+}
+
 /// A session with no monitor whose launch failed (the wine child could not be started, or exited with a failure): nothing
 /// else will ever end it, so its record, selection, ledger mark and helper end here (Pitfall 9: the helper and record of a
 /// launch that never produced a game would outlive it until the app quit). A launcher that exited cleanly is not this: it
@@ -649,8 +678,7 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
     if quitting(ctx) {
         return;
     }
-    ctx.helper.stop(app_id).await;
-    if quitting(ctx) {
+    if !end_helper(ctx, app_id, generation).await || quitting(ctx) {
         return;
     }
     if ended.launch_held {
@@ -865,7 +893,9 @@ mod tests {
 
     impl Frontend for Probe {
         fn emit(&self, channel: &str, payload: Value) {
-            self.note(format!("frame {channel} {}", payload["status"]));
+            // The monitor sends an argument list, the deadline the one argument: the shell takes both.
+            let frame = payload.get(0).unwrap_or(&payload);
+            self.note(format!("frame {channel} {}", frame["status"]));
         }
         fn bus(&self, _event: &str, _payload: Value) {}
     }
@@ -906,7 +936,12 @@ mod tests {
     }
 
     impl HelperControl for Probe {
-        fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+        // No helper here serves Steam Cloud, so there is none to stop.
+        fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+            Box::pin(async { false })
+        }
+
+        fn ensure(&self, app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
             self.note(format!("helper-ensure {app_id}"));
             Box::pin(async { EnsureAnswer::Rejected("probe-has-no-helper") })
         }
@@ -1331,6 +1366,98 @@ mod tests {
         let generation = begin(&ctx, BottleFacts::default());
         on_deadline(&ctx, "206060", generation, None).await;
         assert_eq!(scripts.calls().len(), 2);
+    }
+
+    /// Notes the copy after play among the probe's calls, and can have a new Play begin while it runs.
+    struct Saves {
+        probe: Arc<Probe>,
+        replay: Option<(Arc<crate::session::registry::Registry>, Shutdown)>,
+        takes: Duration,
+    }
+
+    impl crate::session::ports::SaveSync for Saves {
+        fn before_game(
+            &self,
+            _: crate::session::ports::SaveSyncStart,
+        ) -> BoxFuture<crate::session::ports::SaveSyncOutcome> {
+            Box::pin(async { crate::session::ports::SaveSyncOutcome::Nothing })
+        }
+        fn after_game(&self, app_id: &str, _: Generation) -> BoxFuture<bool> {
+            self.probe.note(format!("saves-out {app_id}"));
+            if let Some((registry, shutdown)) = &self.replay {
+                registry.begin(
+                    shutdown,
+                    app_id,
+                    "GameLibSteamBridge-206060",
+                    BottleFacts::default(),
+                );
+            }
+            let takes = self.takes;
+            Box::pin(async move {
+                tokio::time::sleep(takes).await;
+                true
+            })
+        }
+    }
+
+    /// Steam uploads when the helper ends, so the saves go out first. A Play made meanwhile keeps its new helper.
+    #[tokio::test]
+    async fn the_saves_go_out_before_the_helper_ends() {
+        for replayed in [false, true] {
+            let probe = Probe::new();
+            let ctx = ctx_over(&probe);
+            let saves = Arc::new(Saves {
+                probe: probe.clone(),
+                replay: replayed.then(|| (ctx.registry.clone(), ctx.shutdown.clone())),
+                takes: Duration::ZERO,
+            });
+            let ctx = Arc::new((*ctx).clone().with_saves(saves));
+            let generation = begin(&ctx, BottleFacts::default());
+            on_game_stopped(&ctx, "206060", generation, StopReason::GameGone).await;
+            let calls = probe.calls();
+            assert_eq!(calls[0], "saves-out 206060");
+            assert_eq!(
+                calls.contains(&"helper-stop 206060".to_string()),
+                !replayed,
+                "{calls:?}"
+            );
+            if replayed {
+                assert_eq!(calls.len(), 1, "the rest is the new launch's: {calls:?}");
+            }
+            let generation = begin(&ctx, BottleFacts::default());
+            let before = probe.calls().len();
+            on_game_stopped(&ctx, "206060", generation, StopReason::PsUnavailable).await;
+            assert_eq!(
+                probe.calls()[before],
+                "helper-stop 206060",
+                "the game may still run"
+            );
+        }
+    }
+
+    /// A long copy shows on the Play button, and the status ends again although the monitor's `done` came first.
+    #[tokio::test(start_paused = true)]
+    async fn a_long_copy_after_play_shows_as_syncing_and_then_ends() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let saves = Arc::new(Saves {
+            probe: probe.clone(),
+            replay: None,
+            takes: Duration::from_secs(5),
+        });
+        let ctx = Arc::new((*ctx).clone().with_saves(saves));
+        let generation = begin(&ctx, BottleFacts::default());
+        assert!(ctx.registry.end_if_current("206060", generation).is_some());
+        assert!(end_helper(&ctx, "206060", generation).await);
+        assert_eq!(
+            probe.calls(),
+            [
+                "saves-out 206060",
+                "frame gameStatusUpdate \"syncing-saves\"",
+                "frame gameStatusUpdate \"done\"",
+                "helper-stop 206060",
+            ]
+        );
     }
 
     #[tokio::test]

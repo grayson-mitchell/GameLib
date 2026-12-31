@@ -48,6 +48,8 @@ describe('SteamRequestNotice store', () => {
     ['verify-helper-failed', undefined],
     ['uninstall-refused-unverified', undefined],
     ['uninstall-refused-installing', undefined],
+    ['uninstall-refused-bottle-contents', undefined],
+    ['uninstall-refused-unfinished', undefined],
     ['uninstall-failed', undefined],
     ['adopt-restart-game-running', undefined],
     ['adopt-restart-busy', undefined],
@@ -74,6 +76,33 @@ describe('SteamRequestNotice store', () => {
       expect(useSteamRequestNotice.getState().latest).toBeNull()
     }
   )
+
+  it.each(['uninstall-bottle-left', 'uninstall-bottle-kept'] as const)(
+    'accepts %s with the bridge bottle it names',
+    (kind) => {
+      const payload = { ...make({ kind }), bottle: 'GameLibSteamBridge-730' }
+      send(payload)
+      expect(useSteamRequestNotice.getState().latest).toEqual(payload)
+    }
+  )
+
+  it.each([
+    undefined,
+    '',
+    'GameLibSteam',
+    'GameLibSteamBridge-',
+    'GameLibSteamBridge-x',
+    '../GameLibSteamBridge-730',
+    730
+  ])('drops a notice that names a bottle with bottle %p', (bottle) => {
+    for (const kind of [
+      'uninstall-bottle-left',
+      'uninstall-bottle-kept'
+    ] as const) {
+      send({ ...make({ kind }), bottle })
+      expect(useSteamRequestNotice.getState().latest).toBeNull()
+    }
+  })
 
   it('does not replace with a lower or equal seq', () => {
     send(make({ seq: 5, title: 'New' }))

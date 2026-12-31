@@ -66,7 +66,7 @@ function bootSnapshot() {
     },
     gogInstalledGamesStore: { installed: [] },
     steam_library: { games: [] },
-    sideloadedStore: { games: [] },
+    sideloadedStore: { games: [game('s1', 'sideload')] },
     configStore: {},
     gameOverridesStore: { overrides: {} },
     [STORE_REV_KEY]: {
@@ -118,7 +118,7 @@ afterEach(() => {
 
 /** Runs a scoped refresh whose backend write has not reached the renderer when the RPC resolves. */
 async function scopedRefreshBeforePush(
-  runner: 'legendary' | 'gog' | 'nile'
+  runner: 'legendary' | 'gog' | 'nile' | 'sideload'
 ): Promise<void> {
   const channels: string[] = []
   const previous = route.handler
@@ -160,7 +160,8 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
   it.each([
     ['legendary', 'epicLibrary', 'legendary_library', 'library'],
     ['nile', 'amazonLibrary', 'nile_library', 'library'],
-    ['gog', 'gogLibrary', 'gog_library', 'games']
+    ['gog', 'gogLibrary', 'gog_library', 'games'],
+    ['sideload', 'sideloadedLibrary', 'sideloadedStore', 'games']
   ] as const)(
     '%s: the library shows the game once the push lands, with no further refresh',
     async (runner, stateKey, store, key) => {

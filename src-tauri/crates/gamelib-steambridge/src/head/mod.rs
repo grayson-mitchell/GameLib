@@ -36,6 +36,7 @@ pub mod ports;
 pub mod prod;
 pub mod run;
 pub mod settings;
+pub mod steam_links;
 pub mod wine_log;
 
 use std::sync::{Arc, RwLock};

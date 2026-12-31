@@ -69,3 +69,58 @@ on offer)
 
 - Cancel, pause and resume an install; quit GameLib in the middle of one and start it again. Everything is as before: no
   failure is reported and the download carries on.
+
+## Results
+
+**2026-12-31, macOS, GOG (Racine, Windows build, a 2 GB test disk filled by a script during the download)**
+
+- Install with a full disk: passed. The notification named the full disk, the game was not recorded as installed, its files stayed.
+- Install again with space free (1.0.3), then Verify: passed, nothing wrong found.
+- Update 1.0.3 to 1.0.7 with a full disk: the notification named the full disk, the game stayed on 1.0.3 and the update stayed on offer.
+  `data.win` was left half-written, the known follow-up of 261228-8i2.
+- Found: with the auto-update on, the failed update was started again about every 10 seconds until there was space. Fixed in quick
+  261231-f25; live check passed: 1.0.4 to 1.0.7 left nothing on offer.
+- Update again with space free: ended as finished on 1.0.7. Verify: passed, nothing wrong found. The updated game started.
+- Live check of 261231-f25, first try: does not count. The update check found no update, because the change from 1.0.7 to 1.0.3 had
+  recorded the etag of 1.0.7. Fixed in ac62e998de.
+- Live check of 261231-f25 and ac62e998de (1.0.4 to 1.0.7, full disk): passed. One message, still on 1.0.4 with the update on offer, and
+  the log says "already attempted this session"; nothing started again. Verify after a failed update repaired the half-written file.
+- A manual update after that: finished on 1.0.7, Verify found nothing wrong.
+- Found: the finished update stayed on offer ("1.0.7 available"), and a launch asked to update, when the update ran the game's setup.
+  Fixed in 55fb5b7d22; its live check is still owed.
+
+**2026-12-31, macOS, Epic (Our Free World Demo, Windows build, the same test disk)**
+
+- Install with a full disk: passed. legendary ended with "Finished installation process" after its write errors, and GameLib still called it
+  a failure: one message that named the full disk, not recorded as installed, nothing started again.
+- Install again with space free: installed, Verify found nothing wrong, the game started.
+- Pause, resume, quit and cancel of an install (SOMA, native Mac build, on the main drive): passed. No failure was reported, the
+  download carried on by itself after the restart, and the cancel removed the files and legendary's resume file. Each resume started the
+  big file in progress again, which is legendary's own limit: `2026-12-31-epic-and-gog-resume-starts-a-part-downloaded-file-again.md`.
+
+**2026-12-31, macOS, Amazon (Squirrel with a Gun, 3.6 GB, a 7 GB test disk filled the same way)**
+
+- Install with a full disk: passed. nile printed only "Checksum error", and GameLib still named the full disk; not recorded as
+  installed, the part-downloaded file stayed, nothing started again.
+- Install again with space free: carried on at 20 %. Pause at 40 % and resume: carried on at 41 %. Quit at 58 % and start again: carried
+  on by itself at 59 % and ended as installed. Verify: every file matched.
+- Verify after one byte of a 24 MB file was changed: passed. "Repaired 1 damaged file", the version stayed, the file is identical to the
+  original again, and the game started.
+
+Steam, a game that Verify can check only in part: left to the tests. DLC the account does not own is left out of the plan before any depot
+is asked for, so it does not trigger the message; only a depot that Steam blocks (eresult 40) does, and no log on this Mac has one.
+
+**2026-12-31, macOS, GOG again (Racine): pause, quit and cancel of an install**
+
+- Pause and resume, quit and start again, cancel with delete: no failure was reported, the download carried on by itself, and the cancel
+  removed the files. A resume starts at 0 %, which is gogdl's own limit (the todo above).
+- One install that was quit late ended as installed 3 seconds after the restart, with no progress line. That fits files that were all
+  written before the quit, but its log is gone and it was not verified. So the quit was repeated: closed at 71.9 %, the next start kept the
+  finished files (409073323 of 709430235 bytes left to write), ran to 100 % and Verify said "All files look good". Passed.
+
+**2026-12-31, macOS, Amazon: cancel of an install (Squirrel with a Gun)**
+
+- Cancelled with delete, 19 seconds in: no failure was reported, the game shows as not installed, nile has no record of it and the test disk is empty. Passed.
+
+Still open: a failed Epic update and any Amazon update (no game has one on offer), a full disk with a native Mac Epic game, and all of
+Windows and Linux.

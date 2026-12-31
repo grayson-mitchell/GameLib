@@ -12,6 +12,8 @@
 //! game that GameLib's quit ends, or that outlives GameLib, gets its after script at the next start: [`SteamScripts::left_over`]
 //! reads those files and [`settle_left_over`] runs each script once its game is gone. The file is removed before the script
 //! starts, never after: a crash in between loses the run and cannot repeat it. Once a quit has begun nothing is claimed.
+//! A follow resumed after a restart ([`crate::resume`], quick 261231-fqv) never settles an after script: [`settle_left_over`]
+//! does, over its own file.
 //!
 //! **Shutdown.** The script runner holds a `launch-script` registrant and ends the script with GameLib. A script that was
 //! ended this way has been run and is not run again.

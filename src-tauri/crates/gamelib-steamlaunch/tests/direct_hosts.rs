@@ -18,6 +18,8 @@ use common::FakeHome;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_launch::game::end::GameEnd;
+#[cfg(unix)]
+use gamelib_launch::game::followed::followed_games;
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steamlaunch::direct::{
@@ -152,6 +154,8 @@ struct World {
     runs: Mutex<Vec<DirectRun>>,
     exits: Mutex<Vec<OnDirectExit>>,
     start_error: Mutex<Option<String>>,
+    /// The game's `launcherArgs` setting.
+    launcher_args: Mutex<Option<&'static str>>,
     statuses: Mutex<Vec<String>>,
     notices: Mutex<Vec<String>>,
     /// `before <prefix>` and `after`, in order.
@@ -326,7 +330,11 @@ impl LaunchStore for World {
         Some(json!({ "defaultSteamPath": root }))
     }
     fn game_settings(&self, _: &str) -> Option<Value> {
-        Some(json!({ "launchWithoutSteam": true }))
+        let mut settings = json!({ "launchWithoutSteam": true });
+        if let Some(text) = *locked(&self.launcher_args) {
+            settings["launcherArgs"] = json!(text);
+        }
+        Some(settings)
     }
     fn bridge_record(&self, _: &str) -> Option<Value> {
         None
@@ -474,6 +482,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
         runs: Mutex::new(Vec::new()),
         exits: Mutex::new(Vec::new()),
         start_error: Mutex::new(None),
+        launcher_args: Mutex::new(None),
         statuses: Mutex::new(Vec::new()),
         notices: Mutex::new(Vec::new()),
         scripts: Mutex::new(Vec::new()),
@@ -521,7 +530,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
             libraries: world.clone(),
             procs: world.clone(),
             tracked: world.clone(),
-            watches: Arc::new(WatchRegistry::new()),
+            watches: Arc::new(WatchRegistry::keeping(at("app"))),
         },
         claims: Arc::new(PollRunningClaims),
         misses: world.clone(),
@@ -655,6 +664,15 @@ impl Rig {
         }
     }
 
+    /// Each kept record: its appId and pids.
+    #[cfg(unix)]
+    fn recorded(&self) -> Vec<(String, Vec<u32>)> {
+        followed_games(&self.ctx.paths.app_folder)
+            .into_iter()
+            .map(|game| (game.app_id, game.pids.iter().map(|p| p.pid).collect()))
+            .collect()
+    }
+
     fn wait_follow_over(&self) {
         let watches = Arc::clone(
             &self
@@ -720,6 +738,19 @@ fn a_clean_windows_game_applies_launches_its_exe_and_is_cached() {
     assert_eq!(rig.statuses(), ["playing", "done"]);
     assert_eq!(rig.scripts(), ["before no prefix", "after"]);
     assert!(rig.notices().is_empty());
+}
+
+/// Quick 261230-vqa: the user's launch arguments follow the launch entry's.
+#[test]
+fn the_users_launch_arguments_come_after_the_launch_entrys() {
+    let rig = rig("win32", "920041");
+    rig.windows_game(&clean_exe());
+    *locked(&rig.world.launcher_args) = Some("-mine 'a b'");
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    assert_eq!(
+        rig.run().argv[1..],
+        ["-windowed", "-name", "two words", "-mine", "a b"]
+    );
 }
 
 #[test]
@@ -1092,6 +1123,7 @@ fn a_native_linux_game_starts_its_own_binary() {
     assert_eq!(run.cwd, rig.install);
     assert_eq!(run.env, Some(Vec::new()));
     assert_eq!(run.end, GameEnd::Exit);
+    assert_eq!(rig.recorded(), [("930001".to_string(), vec![4_000])]);
     rig.leader_exits(60_000, false);
     rig.wait_follow_over();
     assert_eq!(rig.statuses(), ["playing", "done"]);
@@ -1340,6 +1372,8 @@ fn a_windows_game_runs_under_the_proton_of_its_prefix() {
     assert!(env
         .iter()
         .all(|(name, _)| name.starts_with("STEAM_COMPAT_")));
+    // Its processes run from Proton's folder, where neither the follow nor Stop looks: no record.
+    assert_eq!(rig.recorded(), []);
     rig.leader_exits(60_000, false);
     rig.wait_follow_over();
     assert_eq!(rig.statuses(), ["playing", "done"]);

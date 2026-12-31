@@ -4,7 +4,7 @@ title: "The bridge launches a game although its scan found Steam functions the s
 area: steambridge
 severity: medium
 platform: macos
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-steambridge/src/place.rs
   - src-tauri/crates/gamelib-steambridge/src/head/run.rs
@@ -25,3 +25,15 @@ The names Portal needs are exported since quick 261230-f4k. The gap is the behav
 An import that a PE in the game really has and the shim lacks is a likely crash. A name found only as a string is not, and
 withholding on those would block games that work. Options: a clear warning before launch that names the problem, or withholding
 only for real imports. Do not reroute to bottled Steam.
+
+## Fixed 2026-12-30 in `fcfcc80e1f` (quick 261230-r7h), live check owed
+
+Settled: warn, never withhold for this. A withheld shim would stop games whose importing file is never loaded. The scan now
+records the real imports apart from the other misses, and Play shows "This game may crash when it starts" with their names,
+once per scan. The launch goes on.
+
+**Live check (macOS):** no installed game is known to miss an import, so plant one. Close GameLib, add
+`"missingImports": ["SteamAPI_NotInTheShim"]` to the `bridge.scan` of an installed bridge game in the Steam metadata store,
+start GameLib and press Play. The notification must appear before the game's window, and the game must start. A second Play
+shows no notification but logs `reason=missing-imports:SteamAPI_NotInTheShim` again. Under `pnpm tauri:dev` notifications
+can be hidden, because they go to Terminal.

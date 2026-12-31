@@ -356,6 +356,22 @@ fn numeric_app_id(app_id: &str) -> bool {
     (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// The title the owner has for `app_id`: the library entry's, else the metadata entry's. `None` with no owner or
+/// when neither has one (an empty title counts as none). A metadata entry usually holds no title, so it is never
+/// read alone.
+fn known_title(app_id: &str) -> Option<String> {
+    let titled = |entry: Option<Json>| -> Option<String> {
+        entry?
+            .to_value()
+            .get("title")?
+            .as_str()
+            .map(str::to_string)
+            .filter(|title| !title.is_empty())
+    };
+    let owner = owner()?;
+    titled(owner.get(app_id)).or_else(|| titled(owner.metadata_entry(app_id)))
+}
+
 /// [`InstallLibrary`] over the 89 owner the shell installed, in process: the `steamlib_bridge_installed` and
 /// `steamlib_bridge_failed` channel arms without the channel. A write carries the channel's own bounds (a numeric
 /// app id, a path within [`gamelib_steamlib::dispatch::MAX_PATH_LEN`]) and the channel's persist class
@@ -392,12 +408,7 @@ impl InstallLibrary for OwnerInstallLibrary {
     }
 
     fn title(&self, app_id: &str) -> Option<String> {
-        owner()?
-            .metadata_entry(app_id)?
-            .to_value()
-            .get("title")?
-            .as_str()
-            .map(str::to_string)
+        known_title(app_id)
     }
 }
 
@@ -805,20 +816,7 @@ impl SessionLibrary for OwnerSessionLibrary {
     }
 
     fn title(&self, app_id: &str) -> String {
-        // The library entry's title (the TypeScript `getGameInfo().title`), else the metadata entry's, else the appId.
-        let titled = |entry: Option<Json>| -> Option<String> {
-            entry?
-                .to_value()
-                .get("title")?
-                .as_str()
-                .map(str::to_string)
-                .filter(|title| !title.is_empty())
-        };
-        owner()
-            .and_then(|owner| {
-                titled(owner.get(app_id)).or_else(|| titled(owner.metadata_entry(app_id)))
-            })
-            .unwrap_or_else(|| app_id.to_string())
+        known_title(app_id).unwrap_or_else(|| app_id.to_string())
     }
 
     fn selection_label(&self, app_id: &str) -> Option<String> {
@@ -858,6 +856,7 @@ fn session_answer(answer: ReadyAnswer) -> EnsureAnswer {
             status: answer.status,
             port,
             secret,
+            cloud: answer.cloud,
         },
         _ => EnsureAnswer::Rejected(SESSION_READY_INCOMPLETE),
     }
@@ -865,7 +864,7 @@ fn session_answer(answer: ReadyAnswer) -> EnsureAnswer {
 
 /// One ensure call over the installed helper context, blocking: the readiness machine waits (up to 60 s for Steam), so
 /// the caller runs it on a plain thread.
-fn ensure_blocking(app_id: &str, offline: bool) -> EnsureAnswer {
+fn ensure_blocking(app_id: &str, offline: bool, game_running: bool) -> EnsureAnswer {
     let Some(ctx) = crate::helper::current() else {
         return EnsureAnswer::Rejected(crate::ops::NOT_READY);
     };
@@ -875,7 +874,7 @@ fn ensure_blocking(app_id: &str, offline: bool) -> EnsureAnswer {
     if ctx.shutdown.token().is_cancelled() {
         return EnsureAnswer::Rejected(crate::ops::SHUTTING_DOWN);
     }
-    match ensure_guarded(&ctx, app_id, offline) {
+    match ensure_guarded(&ctx, app_id, offline, game_running) {
         Ok(answer) => session_answer(answer),
         Err(error) => EnsureAnswer::Rejected(ready_error_word(error)),
     }
@@ -898,12 +897,18 @@ impl ProdHelperControl {
 }
 
 impl HelperControl for ProdHelperControl {
-    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+    fn ensure(&self, app_id: &str, offline: bool, game_running: bool) -> BoxFuture<EnsureAnswer> {
         let app_id = app_id.to_string();
         let work = off_runtime(&self.shutdown, ENSURE_REGISTRANT, move || {
-            ensure_blocking(&app_id, offline)
+            ensure_blocking(&app_id, offline, game_running)
         });
         Box::pin(async move { work.await.unwrap_or(EnsureAnswer::Rejected(SESSION_THREAD)) })
+    }
+
+    fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool> {
+        let stopped =
+            crate::helper::current().is_some_and(|ctx| ctx.registry.stop_if_cloud_ready(app_id));
+        Box::pin(async move { stopped })
     }
 
     fn stop(&self, app_id: &str) -> BoxFuture<bool> {
@@ -1933,7 +1938,11 @@ mod tests {
             port,
             secret,
             error: None,
+            cloud: CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes,
+            },
         };
+        use crate::helper::cloud_sync::{CloudVerdict, HasCloud};
         use crate::helper::ready::ReadyStatus;
         match session_answer(ready(
             ReadyStatus::Ready,
@@ -1944,7 +1953,14 @@ mod tests {
                 status,
                 port,
                 secret,
+                cloud,
             } => {
+                assert_eq!(
+                    cloud,
+                    CloudVerdict::Ready {
+                        has_cloud: HasCloud::Yes
+                    }
+                );
                 assert_eq!(status, ReadyStatus::Ready);
                 assert_eq!(port, 40123);
                 assert_eq!(secret.as_str(), minted.as_str());
@@ -1975,6 +1991,7 @@ mod tests {
             port: None,
             secret: None,
             error: Some("Steam is not running".to_string()),
+            cloud: CloudVerdict::NOT_ASKED,
         };
         match session_answer(waiting) {
             EnsureAnswer::NotReady { status } => assert_eq!(status, "steam-not-running"),
@@ -1993,7 +2010,7 @@ mod tests {
         let control = ProdHelperControl::new(Shutdown::new());
         block_on(async {
             assert!(matches!(
-                control.ensure("206060", false).await,
+                control.ensure("206060", false, false).await,
                 EnsureAnswer::Rejected(word) if word == crate::ops::NOT_READY
             ));
             assert!(!control.stop("206060").await);

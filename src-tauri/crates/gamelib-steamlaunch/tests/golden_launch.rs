@@ -55,6 +55,7 @@ use gamelib_steamlaunch::prod::FunnelFlights;
 use gamelib_steamlaunch::route::{
     AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
+use gamelib_steamlaunch::steam_log::SteamLaunchLog;
 use serde_json::{json, Value};
 
 /// Cases the oracle ran as an Intel Mac (`appleSilicon: false`), not recorded in their seed.
@@ -176,7 +177,7 @@ impl PlayTerminals for Terminals {
         }
     }
 
-    fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str) {
+    fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str, _log: Option<SteamLaunchLog>) {
         // The oracle's stub was handed `(deps, appId)` and recorded the appId.
         self.record("launch-watch", app_id);
     }
@@ -817,6 +818,69 @@ fn mac_native_rungameid() {
 #[test]
 fn a_failed_background_open_answers_false_and_starts_no_watch() {
     one("launch--mac-native-rungameid-open-fails");
+}
+
+/// The tracer with `launcherArgs` set to `text`, and its step.
+fn native_with_arguments(text: &str) -> GoldenCase {
+    let (cases, _) = load_family_in(&golden_root(), "launch");
+    let mut case = cases
+        .into_iter()
+        .find(|c| c.case == "launch--mac-native-rungameid")
+        .expect("the tracer");
+    case.seed.config["gameSettings"] = json!({ "launcherArgs": text });
+    case
+}
+
+/// Quick 261230-vqa: the user's launch arguments go in the link, which is opened in front because Steam may ask
+/// about them. Blank ones leave the launch as it was.
+#[test]
+fn a_native_play_sends_the_users_arguments_in_the_link() {
+    let mut case = native_with_arguments("-windowed 'a b'");
+    case.steps[0].spawns[0].argv = vec![
+        "/usr/bin/open".to_string(),
+        "steam://run/900200//-windowed%20%22a%20b%22/".to_string(),
+    ];
+    let problems = replay(&case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let problems = replay(&native_with_arguments("  "));
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Quick 261230-vqa: arguments that do not split start nothing. The user is told, `done` goes out, and the notice
+/// does not repeat the text.
+#[test]
+fn a_play_whose_arguments_do_not_split_is_refused_with_a_notice() {
+    for text in ["-a \"secret", "-a secret\\"] {
+        let mut case = native_with_arguments(text);
+        let step = &mut case.steps[0];
+        step.spawns.clear();
+        step.result["answer"] = json!(false);
+        step.result["terminals"] = json!([]);
+        let mut end = step.rust.pop().expect("the flight's end");
+        end.args[0]["result"] = json!(false);
+        step.rust.truncate(1);
+        step.rust.push(RustCall {
+            channel: "notification_show".to_string(),
+            args: vec![json!({
+                "title": "Oracle Game 900200",
+                "body": gamelib_steamlaunch::user_args::UNREADABLE_DEFAULT,
+            })],
+            reply: Value::Null,
+            reject: None,
+        });
+        step.rust.push(end);
+        let done = json!({ "appName": "900200", "runner": "steam", "status": "done" });
+        step.emits.push(common::Emit {
+            channel: "gameStatusUpdate".to_string(),
+            args: json!([done.clone()]),
+        });
+        step.bus.push(common::BusEvent {
+            event: "gameStatusUpdate".to_string(),
+            payload: done,
+        });
+        let problems = replay(&case);
+        assert!(problems.is_empty(), "{text}: {}", problems.join("\n"));
+    }
 }
 
 /// Probe STM-02-p3d: a second Play joins the first (one launch, one notice).

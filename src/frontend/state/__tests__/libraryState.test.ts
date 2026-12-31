@@ -814,6 +814,33 @@ describe('libraryState handleGameStatus (hot path)', () => {
     ])
   })
 
+  it('an update that ends in its setup step (redist) is still an update that finished', async () => {
+    useLibraryState.setState({ gameUpdates: ['a', 'z'] })
+    await push({ appName: 'a', status: 'updating' })
+    await push({ appName: 'a', status: 'redist', context: 'GOG' })
+    await push({ appName: 'a', status: 'redist', context: 'FIXES' })
+    expect(lib().gameUpdates).toEqual(['a', 'z'])
+    await push({ appName: 'a', status: 'done' })
+    expect(lib().gameUpdates).toEqual(['z'])
+    expect(lib().libraryStatus).toEqual([])
+    expect(refreshCalls).toEqual([
+      {
+        checkForUpdates: true,
+        runInBackground: true,
+        library: 'legendary',
+        origin: 'game-status'
+      }
+    ])
+  })
+
+  it('a setup step of a launch keeps the update on offer', async () => {
+    useLibraryState.setState({ gameUpdates: ['a'] })
+    await push({ appName: 'a', status: 'launching' })
+    await push({ appName: 'a', status: 'redist', context: 'GOG' })
+    await push({ appName: 'a', status: 'done' })
+    expect(lib().gameUpdates).toEqual(['a'])
+  })
+
   it.each([
     ['launching -> playing -> done', ['launching', 'playing', 'done']],
     [

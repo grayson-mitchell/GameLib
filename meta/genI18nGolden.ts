@@ -76,7 +76,7 @@ const POLL_CASES: Case[] = [
   {
     key: 'gamelib:steam.uninstall.copySurvives',
     default:
-      'Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.',
+      'Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.',
     params: { removed: 'Mac Steam', survivor: 'Steam bridge' }
   },
   {

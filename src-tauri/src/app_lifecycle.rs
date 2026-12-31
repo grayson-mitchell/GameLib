@@ -167,6 +167,50 @@ pub(crate) fn rpc_main_window_hide(app: &AppHandle) -> Result<Value, String> {
     })
 }
 
+// Whether GameLib is in front (quick 261231-eq7), as a JSON boolean; a Verify result is notified only when it is not.
+// All of GameLib's windows count, the sign-in and store popups too. Read at the moment of asking: no focus listener and no
+// remembered flag.
+pub(crate) fn rpc_app_in_front(app: &AppHandle) -> Result<Value, String> {
+    app_is_in_front(app).map(Value::Bool)
+}
+
+/// Windows asks which process owns the foreground window. `Window::is_focused` cannot be used there: the main window
+/// loses keyboard focus to its own WebView2 child, and tao then answers false while GameLib is in front.
+#[cfg(windows)]
+fn app_is_in_front(_app: &AppHandle) -> Result<bool, String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowThreadProcessId,
+    };
+    // SAFETY: takes nothing and answers a window handle or null.
+    let foreground = unsafe { GetForegroundWindow() };
+    if foreground.is_null() {
+        return Ok(false);
+    }
+    let mut owner = 0u32;
+    // SAFETY: `owner` outlives the call; a window gone since leaves it 0.
+    unsafe { GetWindowThreadProcessId(foreground, &mut owner) };
+    Ok(owner == std::process::id())
+}
+
+/// macOS (`isKeyWindow`) and Linux (the window is active) answer `is_focused` rightly. It is read on the main thread, and
+/// the caller, which must not be that thread, waits at most 1 s.
+#[cfg(not(windows))]
+fn app_is_in_front(app: &AppHandle) -> Result<bool, String> {
+    let (answer, answered) = std::sync::mpsc::channel();
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        let front = handle
+            .windows()
+            .values()
+            .any(|window| window.is_focused().unwrap_or(false));
+        let _ = answer.send(front);
+    })
+    .map_err(|_| "app_in_front:not-posted".to_string())?;
+    answered
+        .recv_timeout(std::time::Duration::from_secs(1))
+        .map_err(|_| "app_in_front:no-answer".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

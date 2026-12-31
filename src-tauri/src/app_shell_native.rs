@@ -23,6 +23,7 @@ use crate::steambridge_dispatch;
 use crate::wake_lock::{
     wake_lock_start_shared, wake_lock_stop, WAKE_LOCK_KIND_DISPLAY, WAKE_LOCK_KIND_SYSTEM,
 };
+use gamelib_core::shutdown::Shutdown;
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 use std::io;
@@ -405,6 +406,17 @@ pub(crate) fn run_notify(
         })
         .map(|_| ())
         .map_err(|_| "could not start the notification thread".to_string())
+}
+
+/// Whether a GameLib window is in front (quick 261231-eq7), through the host's `AppOp::AppInFront`. False when it cannot
+/// be told, and not asked once exit has begun: the main thread, which would answer, is busy then. It may block, so it is
+/// never called on the main thread.
+pub(crate) fn app_in_front(host: &Arc<dyn NativeHost>, shutdown: &Shutdown) -> bool {
+    !shutdown.token().is_cancelled()
+        && matches!(
+            host.app_call(AppOp::AppInFront, Vec::new()),
+            Ok(Value::Bool(true))
+        )
 }
 
 /// The wake-lock ids the renderer's `lock` holds.
@@ -2062,6 +2074,33 @@ mod tests {
         let (op, args) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         assert_eq!(op, AppOp::Notify);
         assert_eq!(args, vec![json!("A title"), json!("A body")]);
+    }
+
+    #[test]
+    fn app_in_front_is_true_only_for_a_host_that_answers_true() {
+        let shutdown = Shutdown::new();
+        for (reply, front) in [
+            (Ok(json!(true)), true),
+            (Ok(json!(false)), false),
+            (Ok(Value::Null), false),
+            (Err("app_in_front:no-answer".to_string()), false),
+        ] {
+            let fake = FakeApp::answering(reply.clone());
+            let host: Arc<dyn NativeHost> = fake.clone();
+            assert_eq!(app_in_front(&host, &shutdown), front, "{reply:?}");
+            assert_eq!(fake.calls(), vec![(AppOp::AppInFront, vec![])]);
+        }
+    }
+
+    #[test]
+    fn app_in_front_does_not_ask_the_host_once_exit_has_begun() {
+        let shutdown = Shutdown::new();
+        // A drain cancels the token, as the exit's does.
+        shutdown.drain(std::time::Duration::ZERO);
+        let fake = FakeApp::answering(Ok(json!(true)));
+        let host: Arc<dyn NativeHost> = fake.clone();
+        assert!(!app_in_front(&host, &shutdown));
+        assert!(fake.calls().is_empty());
     }
 
     #[test]

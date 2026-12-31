@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 228,
+  "channelCount": 231,
   "channels": [
     {
       "channel": "abort",
@@ -329,6 +329,38 @@
       "owner": "native",
       "args": [],
       "returns": "void"
+    },
+    {
+      "channel": "deleteMoveLeftover",
+      "kind": "invoke",
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "note": "names one of this game's own records of an unfinished move; no argument names a folder"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "deleteUploadedLogFile",
@@ -892,6 +924,32 @@
       "returns": "InstallInfo | null"
     },
     {
+      "channel": "getInterruptedMoves",
+      "kind": "invoke",
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "InterruptedMove[]"
+    },
+    {
       "channel": "getItadSteamGids",
       "kind": "invoke",
       "owner": "native",
@@ -1108,7 +1166,7 @@
           "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
         }
       ],
-      "returns": "{ gamelibDelete: boolean, delegated: boolean }"
+      "returns": "{ gamelibDelete: boolean, delegated: boolean, bridgeBottle: { name: string, contents: BridgeBottleContents } | null }"
     },
     {
       "channel": "getSteamInstallAppTargets",
@@ -1125,6 +1183,21 @@
         }
       ],
       "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }"
+    },
+    {
+      "channel": "getSteamInstallCopies",
+      "kind": "invoke",
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed reply and reads nothing; so do every platform but macOS and every failure"
+        }
+      ],
+      "returns": "{ copies: SteamInstallCopy[] }"
     },
     {
       "channel": "getSteamInstallSize",
@@ -2666,9 +2739,19 @@
           "name": "appName",
           "type": "string",
           "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        },
+        {
+          "name": "copies",
+          "type": "SteamInstallCopy[]",
+          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice, a bottle report only with a bottle; only one that is still equal to the current list, its bottle report apart, is removed, and a bridge bottle only when it holds nothing the report does not name"
+        },
+        {
+          "name": "keepBottle",
+          "type": "boolean",
+          "note": "the bridge bottle stays and only the game in it goes"
         }
       ],
-      "returns": "{ removed: number, refused: number, error?: string }"
+      "returns": "{ removed: number, refused: number, handedToSteam?: true, bottleLeft?: true, error?: string }"
     },
     {
       "channel": "steamStartCredentials",
@@ -3072,6 +3155,12 @@
           "type": "boolean",
           "optional": true,
           "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        },
+        {
+          "name": "bridgeBottle",
+          "type": "{ contents: BridgeBottleContents; keep: boolean }",
+          "optional": true,
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete }, keep }` (`keep`: the bottle stays and only the game goes), at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void"

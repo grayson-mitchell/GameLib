@@ -27,6 +27,7 @@ import type {
   KnowFixesInfo,
   LaunchOption,
   LaunchParams,
+  InterruptedMove,
   MoveGameArgs,
   Release,
   Runner,
@@ -73,10 +74,12 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  BridgeBottleContents,
   SteamBottleFirstRun,
   SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
   SteamDirectLaunchView,
+  SteamInstallCopy,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
@@ -308,18 +311,22 @@ export interface NativeAsync {
   // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
   // has run; a refused or failed removal sends its own notice and resolves too. `confirmed` says that the user
   // accepted GameLib's own uninstall box: on Windows and Linux GameLib deletes a Steam game only with it (without
-  // it Steam uninstalls), and macOS and the other stores ignore it.
+  // it Steam uninstalls), and macOS and the other stores ignore it. `bridgeBottle` is what that box showed about a
+  // Steam bridge game's bottle (quick 261231-cdj): a bottle that holds more than that is not deleted, and with
+  // `keep` only the game goes and the bottle stays.
   uninstall: (
     appName: string,
     runner: Runner,
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean,
-    confirmed?: boolean
+    confirmed?: boolean,
+    bridgeBottle?: { contents: BridgeBottleContents; keep: boolean }
   ) => Promise<void>
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
   // Phase 98.3 (98.3-08): verifies a game's files, answered by the Rust `app-shell` slice. It resolves once the whole
-  // verify has run and answers how it ended; a failed one sends its own notification and resolves too.
+  // verify has run and answers how it ended; a failed one resolves too. The renderer shows every result, and the shell
+  // also sends a notification while GameLib is not in front.
   repair: (appName: string, runner: Runner) => Promise<VerifyResult>
   // Phase 98.2 (98.2-22): checks every store for updates, answered by the Rust `app-shell` slice; it queues the
   // unattended updates when `autoUpdateGames` is on and resolves with the app names that have one.
@@ -327,6 +334,18 @@ export interface NativeAsync {
   // Phase 98.2 (98.2-20): moves an installed game into another folder, answered by the Rust `app-shell` slice. It
   // resolves once the whole move has run; a failed move shows its dialog and resolves, a rejected path rejects.
   moveInstall: (args: MoveGameArgs) => Promise<void>
+  // Quick 261230-l01: the folders an interrupted move of this game left behind, answered by the Rust `app-shell` slice.
+  getInterruptedMoves: (
+    appName: string,
+    runner: Runner
+  ) => Promise<InterruptedMove[]>
+  // Quick 261230-l01: deletes the leftover `id` names, after putting back into the install folder what only it holds.
+  // Resolves true when the leftover is no longer there.
+  deleteMoveLeftover: (
+    appName: string,
+    runner: Runner,
+    id: string
+  ) => Promise<boolean>
   // Phase 98.2 (98.2-13): imports a game that is already on disk, answered by the Rust `app-shell` slice. A path that is
   // not a full folder path, or an Epic status check that could not be made, rejects.
   importGame: (args: ImportGameArgs) => StatusPromise
@@ -841,17 +860,29 @@ export interface NativeAsync {
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
   // Phase 98.3 (98.3-03): the three small Steam bridge channels, answered by the Rust shell (`steam_bridge_native`). A
-  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, a sweep's
-  // `invalid appId` or `sweep failed`.
+  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, or a
+  // removal's `invalid appId`, `sweep failed`, `busy`, `game running` or `running check failed`.
   getSteamInstallSize: (appId: string) => Promise<string>
   setSteamBridgeUserRoute: (args: {
     appId: string
     userRoute: 'bottle' | 'bridge' | null
     acknowledgeReason?: SteamBridgeRouteReason
   }) => Promise<{ ok: boolean; error?: string }>
+  // Removes the Steam installs the confirmation listed (quick 261230-l5r). `refused` above zero means that something
+  // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install; `bottleLeft` that
+  // one of the refused is a bridge bottle that could not be deleted, which a notice has named. With `keepBottle` the
+  // bridge bottle stays and only the game in it goes (quick 261231-cdj).
   steamRemoveAllCopies: (
-    appName: string
-  ) => Promise<{ removed: number; refused: number; error?: string }>
+    appName: string,
+    copies: SteamInstallCopy[],
+    keepBottle: boolean
+  ) => Promise<{
+    removed: number
+    refused: number
+    handedToSteam?: true
+    bottleLeft?: true
+    error?: string
+  }>
   // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is
   // one string; anything but 1 to 10 digits makes no call and answers the closed value, as does any failure.
   steamDirectLaunchVerdict: (appId: string) => Promise<SteamDirectLaunchView>
@@ -912,9 +943,17 @@ export interface NativeAsync {
     installAppRoute: boolean
     libraries: SteamLibraryTarget[]
   }>
-  getSteamDeleteRoute: (
-    appName?: string | null
-  ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
+  // `bridgeBottle` is set for a bridge install, with what its bottle holds beyond the game (quick 261231-cdj).
+  getSteamDeleteRoute: (appName?: string | null) => Promise<{
+    gamelibDelete: boolean
+    delegated: boolean
+    bridgeBottle: { name: string; contents: BridgeBottleContents } | null
+  }>
+  // The Steam installs of a title (native, GameLibSteam bottle, own bridge bottle), for "Remove all Steam
+  // installs" (macOS only). Anything that cannot be read answers `{ copies: [] }`.
+  getSteamInstallCopies: (
+    appName: string
+  ) => Promise<{ copies: SteamInstallCopy[] }>
   // Phase 92.3 (92.3-11): the save-sync dialog's default save location for a title, answered by the Rust `app-shell` slice. Legendary
   // answers the path legendary computes (an empty text when it stored none), GOG answers the title's `{ name, location }` list (the
   // Documents folder is read by the shell, never sent), and every other runner answers `''`. `alreadyDefinedGogSaves` is read only for GOG.

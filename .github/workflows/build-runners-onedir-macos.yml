@@ -2,7 +2,7 @@ name: Build macOS onedir runners
 
 # Phase 34.9 Plan 04 (Intel x64 leg retired by Phase 34.18): this workflow
 # is the SOLE producer of the arm64 onedir artifacts, because PyInstaller
-# cannot cross-compile -- macos-14 (Apple Silicon) builds the three runners
+# cannot cross-compile -- macos-15 (Apple Silicon) builds the three runners
 # (legendary/gogdl/nile) on its own host, using meta/buildRunnersOnedir.ts
 # (plan 34.9-01). The Intel (x64) leg was retired in Phase 34.18: GitHub
 # retired that Intel macOS image in December 2025 and the leg was never
@@ -117,7 +117,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          # The oldest Apple Silicon image GitHub still has: macos-14 is retired.
+          - os: macos-15
             arch: arm64
     runs-on: ${{ matrix.os }}
     steps:
@@ -144,7 +145,7 @@ jobs:
         run: pnpm install
 
       # PyInstaller cannot cross-compile (34.9-CONTEXT.md constraint 1), so a
-      # GitHub image change that silently flips macos-14 away from Apple
+      # GitHub image change that silently flips macos-15 away from Apple
       # Silicon must break this leg loudly rather than publish an onedir
       # archive under the wrong arch's filename. Phase 34.18 retired the
       # Intel (x64) leg, leaving arm64 as the sole leg -- one fewer leg

@@ -24,6 +24,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::StampedPid;
 use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
+use gamelib_steambridge::helper::cloud_sync::CloudVerdict;
 use gamelib_steambridge::helper::ready::ReadyStatus;
 use gamelib_steambridge::helper::secret::new_secret;
 use gamelib_steambridge::ports::BridgeEngine;
@@ -354,7 +355,12 @@ impl BottleControl for Rig {
 }
 
 impl HelperControl for Rig {
-    fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+    // No helper here serves Steam Cloud, so there is none to stop.
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         self.note(format!("ensure {app_id}"));
         let hold = locked(&self.holds).get(app_id).cloned();
         let refuse = self.refuse_ensure_for.load(Ordering::SeqCst);
@@ -370,6 +376,7 @@ impl HelperControl for Rig {
                 status: ReadyStatus::Ready,
                 port: 40123,
                 secret: new_secret().expect("a secret"),
+                cloud: CloudVerdict::NOT_ASKED,
             }
         })
     }

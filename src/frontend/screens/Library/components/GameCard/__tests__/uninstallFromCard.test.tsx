@@ -2,8 +2,8 @@
  * @jest-environment jsdom
  */
 /**
- * Uninstall in the library card's menu (quick 261228-ue7). For a Steam game it follows the same rule as
- * the game page: no GameLib box when Steam's own window will ask. The card, the menu and the box are real.
+ * Uninstall in the library card's menu (quick 261228-ue7). GameLib's box always opens, also when Steam's own
+ * window asks after it (quick 261231-g7a). The card, the menu and the box are real.
  */
 import 'frontend/testUtils/jsdomNoticeEnv'
 
@@ -39,6 +39,7 @@ const api = {
 }
 
 const DELEGATED = { gamelibDelete: false, delegated: true }
+const STEAM_ASKS = 'Steam asks you to confirm next.'
 const GAMELIB_DELETES = { gamelibDelete: true, delegated: false }
 
 beforeEach(() => {
@@ -117,12 +118,36 @@ async function accept() {
 }
 
 describe('Uninstall in the library card menu', () => {
-  it('shows no box and confirms nothing when Steam will ask', async () => {
+  it('asks first when Steam will ask next, and does not confirm a delete by GameLib', async () => {
     await uninstallFromMenu('steam')
 
-    expect(boxIsOpen()).toBe(false)
-    expect(api.getSteamDeleteRoute.mock.calls).toEqual([['440']])
-    expect(api.uninstall.mock.calls).toEqual([['440', 'steam', false, false]])
+    expect(boxIsOpen()).toBe(true)
+    expect(document.body.textContent).toContain(STEAM_ASKS)
+    expect(api.uninstall).not.toHaveBeenCalled()
+
+    await accept()
+
+    expect(api.uninstall.mock.calls).toEqual([
+      ['440', 'steam', false, true, false]
+    ])
+  })
+
+  it('keeps the settings when the tick is off', async () => {
+    await uninstallFromMenu('steam')
+    fireEvent.click(document.getElementById('uninstallsettingCheckbox')!)
+    await accept()
+
+    expect(api.uninstall.mock.calls).toEqual([
+      ['440', 'steam', false, false, false]
+    ])
+  })
+
+  it('does not confirm a delete when Steam will ask but the game cannot be read', async () => {
+    await uninstallFromMenu('steam', null)
+    expect(document.body.textContent).toContain(STEAM_ASKS)
+    await accept()
+
+    expect(api.uninstall.mock.calls[0][4]).toBe(false)
   })
 
   it('asks first when GameLib will delete, and confirms only when accepted', async () => {
@@ -131,6 +156,7 @@ describe('Uninstall in the library card menu', () => {
     await uninstallFromMenu('steam')
 
     expect(boxIsOpen()).toBe(true)
+    expect(document.body.textContent).not.toContain(STEAM_ASKS)
     expect(api.uninstall).not.toHaveBeenCalled()
 
     await accept()
@@ -140,30 +166,11 @@ describe('Uninstall in the library card menu', () => {
     ])
   })
 
-  it('sends one uninstall when it is picked twice while the route is asked', async () => {
+  it('takes a Yes only once the box knows who deletes the files', async () => {
     let answer: (route: unknown) => void = () => undefined
     api.getSteamDeleteRoute.mockReturnValue(
       new Promise((resolve) => (answer = resolve))
     )
-
-    await uninstallFromMenu('steam')
-    await pickUninstall()
-    answer(DELEGATED)
-    await settle()
-
-    expect(api.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
-    expect(api.uninstall).toHaveBeenCalledTimes(1)
-
-    // It can be picked again once the first one is over.
-    await pickUninstall()
-    expect(api.uninstall).toHaveBeenCalledTimes(2)
-  })
-
-  it('takes a Yes only once the box knows who deletes the files', async () => {
-    let answer: (route: unknown) => void = () => undefined
-    api.getSteamDeleteRoute
-      .mockResolvedValueOnce(GAMELIB_DELETES)
-      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
 
     await uninstallFromMenu('steam')
     expect(button('box.yes')!.disabled).toBe(true)
@@ -201,10 +208,11 @@ describe('Uninstall in the library card menu', () => {
     expect(api.uninstall).not.toHaveBeenCalled()
   })
 
-  it('logs an uninstall without a box that is rejected', async () => {
+  it('logs an uninstall that is rejected', async () => {
     api.uninstall.mockRejectedValue(new Error('BUSY'))
 
     await uninstallFromMenu('steam')
+    await accept()
 
     expect(api.uninstall).toHaveBeenCalledTimes(1)
     expect(api.logError).toHaveBeenCalledTimes(1)

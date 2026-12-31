@@ -565,9 +565,6 @@
             "resumeInstallHint": "Инсталацията е незавършена — продължете изтеглянето в GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Това премахва всяко инсталирано копие на тази игра от всички места за инсталиране. Това не може да бъде отменено.",
-            "removeAllCopiesConfirmTitle": "Премахване на всички копия?",
-            "removeAllCopiesLabel": "Премахване на всички копия…"
         },
         "update": {
             "branchUnknown": "GameLib не вижда клона {{branch}} на {{title}}, затова не може да я актуализира.",

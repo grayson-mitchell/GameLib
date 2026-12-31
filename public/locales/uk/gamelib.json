@@ -583,9 +583,6 @@
             "resumeInstallHint": "Встановлення не завершено — відновіть завантаження в GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Це видалить усі встановлені копії цієї гри з усіх місць встановлення. Цю дію неможливо скасувати.",
-            "removeAllCopiesConfirmTitle": "Видалити всі копії?",
-            "removeAllCopiesLabel": "Видалити всі копії…"
         },
         "update": {
             "branchUnknown": "GameLib не бачить гілку {{branch}} гри {{title}}, тому не може її оновити.",

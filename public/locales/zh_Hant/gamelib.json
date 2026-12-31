@@ -565,9 +565,6 @@
             "resumeInstallHint": "安裝未完成——請在 GameLib 中繼續下載"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "這會移除此遊戲在所有安裝位置上的每一份安裝副本。此操作無法復原。",
-            "removeAllCopiesConfirmTitle": "移除所有副本？",
-            "removeAllCopiesLabel": "移除所有副本……"
         },
         "update": {
             "branchUnknown": "GameLib 無法看到 {{title}} 的 {{branch}} 分支，因此無法更新。",

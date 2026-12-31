@@ -220,7 +220,7 @@ pub fn copy_confirmed_gone(
 }
 
 /// Steam sets StateFlags bit 0x2 (UpdateRequired) while an update is pending.
-const STATE_FLAG_UPDATE_REQUIRED: u32 = 0x2;
+pub const STATE_FLAG_UPDATE_REQUIRED: u32 = 0x2;
 
 /// Update-relevant ACF fields (acfUpdateState.ts `AcfUpdateFields`); build ids stay strings.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

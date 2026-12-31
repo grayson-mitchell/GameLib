@@ -220,6 +220,7 @@
 // (IClientUser::BIsOtherSessionPlaying, read-only, registers no game); debug
 // play-here-other-device adds --steam-kick-other-session (BKickOtherPlayingSession).
 #include "gamelib_playingsession.h"
+#include "gamelib_cloudsync.h"
 // quick 261117-ubb: the compiled-in libsteam_api.dylib pin and the validator that gates a
 // caller-handed --steam-api-dylib path.
 #include "gamelib_steam_api_pin.h"
@@ -770,6 +771,15 @@ void gl_net_evidence(int game, int kind, int iface, int32_t cb, uint32_t n, int 
 
 int gl_helper_cr_track(uint64_t hCall, int32_t iCallback) {
   return gl_cr_track(&g_cr, hCall, iCallback);
+}
+
+// quick 261230-vn4: the ISteamRemoteStorage methods that need chunking, staging,
+// stream bookkeeping or a returned name.
+#include "gamelib_remotestorage.h"
+_Static_assert(GL_RS_CONNS >= GL_MAX_CONNS, "one write stage and read snapshot per connection");
+
+static void *gl_rs_sym(const char *name) {
+  return g_dylib_handle != NULL ? dlsym(g_dylib_handle, name) : NULL;
 }
 
 /* === 58-13: legacy ISteamNetworking 006 P2P helpers ======================= */
@@ -1828,7 +1838,9 @@ static void gl_manual_pump_into_ring(void) {
               done.m_cubParam != macSize) {
             // A Workshop query completes as a failure instead: the game awaits it
             // and would otherwise wait forever.
-            if (crId != GL_CR_ID_UGC_QUERY_COMPLETED ||
+            // The same for the two cloud call results (quick 261230-vn4).
+            if ((crId != GL_CR_ID_UGC_QUERY_COMPLETED && crId != GL_CR_ID_FILE_WRITE_ASYNC &&
+                 crId != GL_CR_ID_FILE_READ_ASYNC) ||
                 !gl_cr_complete(&g_cr, done.m_hAsyncCall, NULL, 0, 1))
               gl_cr_untrack(&g_cr, done.m_hAsyncCall);
             if (gl_logbudget_take(&g_cr_done_budget, crId, 1) == 1)
@@ -1836,6 +1848,11 @@ static void gl_manual_pump_into_ring(void) {
           } else {
             bool got = g_md_get_api_call_result(g_hpipe, done.m_hAsyncCall, buf,
                                                 (int)macSize, crId, &failed);
+            // quick 261230-vn4: a finished async read hands its bytes over only
+            // before the free below.
+            if (got && !failed && crId == GL_CR_ID_FILE_READ_ASYNC &&
+                gl_rs_on_read_complete(done.m_hAsyncCall, buf, macSize) != 0)
+              failed = true;
             if (got && !failed) {
               if (gl_cr_complete(&g_cr, done.m_hAsyncCall, buf, macSize, 0)) {
                 gl_note_join_from_mac(crId, buf);
@@ -2960,6 +2977,7 @@ static time_t gl_now_sec(void) {
 }
 
 static void gl_conn_close(struct gl_conn *c) {
+  gl_rs_conn_closed((int)(c - g_conns)); // quick 261230-vn4: drop a half-sent write
   if (c->fd >= 0) close(c->fd);
   c->fd = -1;
   c->have = 0;
@@ -3010,6 +3028,7 @@ static void gl_conn_service(struct gl_conn *c) {
   memcpy(&slot, hdr + 6, 2);
   uint32_t argLen = totalLen - REQUEST_HEADER_BYTES;
   g_send_failed = 0;
+  g_rs_conn = (int)(c - g_conns); // quick 261230-vn4: whose stage this frame may touch
   dispatch_and_respond(c->fd, requestId, ordinal, slot, hdr + REQUEST_HEADER_BYTES, argLen, &c->helloLogged, &c->authenticated);
   c->have = 0;
   if (g_send_failed) gl_conn_close(c);
@@ -3239,6 +3258,10 @@ int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "--steam-appstate") == 0) {
     return gamelib_appstate_main(argc, argv);
   }
+  // quick 261230-vn4: download an app's Steam Cloud files before a bridged launch
+  // (download only, registers no game), same isolation.
+  if (argc > 1 && strcmp(argv[1], "--steam-cloud-sync") == 0)
+    return gamelib_cloudsync_main(argc, argv);
   // Debug bridged-launch-kicks-other-session: one-shot read of whether another
   // session of the account is playing, same isolation. Registers no game.
   if (argc > 1 && strcmp(argv[1], "--steam-playing-session") == 0) {
@@ -3285,6 +3308,9 @@ int main(int argc, char **argv) {
   const char *reportAppIdArg = NULL;
   long portArg = 0;
   int identityOnly = 0;
+  // quick 261230-vn4 (D-04): Steam Cloud is served only for `--cloud ready`,
+  // which the launch passes after this session's download finished.
+  int cloudReady = 0;
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--appid") == 0 && i + 1 < argc) {
       appIdArg = argv[++i];
@@ -3296,6 +3322,8 @@ int main(int argc, char **argv) {
       // launching with this helper in identity-only mode rather than
       // refusing the game outright. No value: a bare flag.
       identityOnly = 1;
+    } else if (strcmp(argv[i], "--cloud") == 0 && i + 1 < argc) {
+      cloudReady = strcmp(argv[++i], "ready") == 0;
     } else if (strcmp(argv[i], "--steam-api-dylib") == 0 && i + 1 < argc) {
       // quick 261117-ubb: the pinned dylib path. Not trusted: load_steam_api()
       // re-validates it by content against the compiled-in pin and falls back
@@ -3355,6 +3383,8 @@ int main(int argc, char **argv) {
   bridge_dispatch_set_identity_only(
     identityOnly, reportAppIdArg ? (uint32_t)strtoul(reportAppIdArg, NULL, 10) : 0
   );
+  bridge_dispatch_set_cloud_ready(cloudReady);
+  logts("CLOUD", cloudReady ? "gate=ready" : "gate=off");
 
   // D-51-01: write THIS helper's own real AppID BEFORE binding/listening,
   // so the identity file is already correct the moment anything could

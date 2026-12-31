@@ -27,8 +27,14 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+const GOBLIN = {
+  appName: '1234',
+  runner: 'gog',
+  title: 'Trash Goblin'
+} as const
+
 const verify = (result: VerifyResult) =>
-  act(() => pushVerifyOutcome('Trash Goblin', result))
+  act(() => pushVerifyOutcome(GOBLIN, result))
 
 const body = () =>
   document.querySelector('.actionOutcomeNoticeBody')?.textContent
@@ -66,6 +72,16 @@ describe('ActionOutcomeNotice', () => {
     [
       { outcome: 'handedOffToSteam' },
       'Steam is checking the files. Its Downloads page shows the progress.',
+      'neutral'
+    ],
+    [
+      { outcome: 'needsSteamRestart' },
+      "Steam hasn't picked up this game yet. Choose Restart Steam now on the game's page, then verify again.",
+      'neutral'
+    ],
+    [
+      { outcome: 'needsSteamSignIn' },
+      'Steam is signed out. Sign in to Steam, then verify again.',
       'neutral'
     ],
     [

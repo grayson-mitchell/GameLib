@@ -565,9 +565,6 @@
             "resumeInstallHint": "安装未完成——请在 GameLib 中恢复下载"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "这将删除此游戏在所有安装位置上的每个已安装副本。此操作无法撤销。",
-            "removeAllCopiesConfirmTitle": "删除所有副本？",
-            "removeAllCopiesLabel": "删除所有副本…"
         },
         "update": {
             "branchUnknown": "GameLib 无法看到 {{title}} 的 {{branch}} 分支，因此无法更新。",

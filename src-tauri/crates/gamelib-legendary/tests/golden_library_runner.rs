@@ -534,9 +534,36 @@ fn run_action(rig: &Rig, action: &Action) -> Outcome {
         ),
     };
     match answered {
-        Ok(value) => Outcome::Result(value),
+        Ok(value) => Outcome::Result(match action {
+            Action::ListUpdateable | Action::ListUpdateableAborted => names_of(value),
+            _ => value,
+        }),
         Err(error) => Outcome::Threw(error),
     }
+}
+
+/// Delta `legendary-update-list-names-the-version-on-offer`: the names of the update list's entries, which is what the
+/// recording holds. An entry whose keys are not exactly `appName` and `target` fails the case.
+fn names_of(answer: Value) -> Value {
+    let names = answer
+        .as_array()
+        .unwrap_or_else(|| panic!("the update list is not a list: {answer}"))
+        .iter()
+        .map(|entry| {
+            let mut keys: Vec<&str> = entry
+                .as_object()
+                .map(|object| object.keys().map(String::as_str).collect())
+                .unwrap_or_default();
+            keys.sort_unstable();
+            assert_eq!(
+                keys,
+                ["appName", "target"],
+                "not an update list entry: {entry}"
+            );
+            entry["appName"].clone()
+        })
+        .collect();
+    Value::Array(names)
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -1226,7 +1253,8 @@ fn deltas_names_the_log_and_the_thrown_leaf_differences() {
             "legendary-install-info-thrown-leaf",
             "load-file-throws-on-metadata-missing-keys",
             "info-runs-four-times-for-a-manifest-less-answer",
-            "legendary-long-reads-end-after-an-idle-bound"
+            "legendary-long-reads-end-after-an-idle-bound",
+            "legendary-update-list-names-the-version-on-offer"
         ]
     );
     assert!(deltas

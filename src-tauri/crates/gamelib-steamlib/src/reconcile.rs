@@ -930,7 +930,7 @@ impl Owner {
                 let note = notice(
                     &title,
                     "gamelib:steam.uninstall.copySurvives",
-                    "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+                    "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
                     params,
                 );
                 let host = self.host_platform();
@@ -990,6 +990,15 @@ impl Owner {
                 ));
                 false
             }
+        }
+    }
+
+    /// Clears the forced Windows-via-bottle flag and pushes the entry, only when the flag was set. For a
+    /// caller that removed the bottle or bridge install and has another one settle the entry, so that no
+    /// bottle or bridge observation follows to clear it (quick 261230-l5r).
+    pub fn forget_forced_windows(&self, app_id: &str) {
+        if self.clear_forced_windows(app_id) {
+            self.push_held(app_id);
         }
     }
 

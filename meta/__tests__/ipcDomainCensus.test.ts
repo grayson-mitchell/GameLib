@@ -81,6 +81,8 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'FrontendMessages:engineStateChanged': 'engine',
   'FrontendMessages:steamRequestNotice': 'steam',
   'FrontendMessages:steamAdoptionStatusChanged': 'steam',
+  // Quick 261231-gjo: pushed by the Rust watch of Steam's own updates; no *FlowRegistration owns a push.
+  'FrontendMessages:steamClientUpdates': 'steam',
   'FrontendMessages:settingWriteFailed': 'appShell',
   'FrontendMessages:readOnlyStoresNotice': 'appShell',
   // Phase 82 Plan 06: backend-pushed removal-refusal notice; no *FlowRegistration owns a push.
@@ -279,7 +281,11 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // debug/epic-at-boot (2026-12-24): isLoggedIn and getEpicGamesStatus (NativeAsync) are deleted outright (no caller), net -2:
     // 290 -> 288. The floor below stays: 288 clears it.
     // quick 261229-c3e (2026-12-29): the two link channels of Epic's code form deleted with it, net -2: 286.
-    expect(total).toBe(286)
+    // quick 261230-l01 (2026-12-30): +1 NativeAsync (getInterruptedMoves, a new native `app-shell` channel): 287.
+    // quick 261230-l01 (2026-12-30): +1 NativeAsync (deleteMoveLeftover, a new native `app-shell` channel): 288.
+    // quick 261230-l5r (2026-12-30): +1 NativeAsync (getSteamInstallCopies, the Steam installs of a title): 289.
+    // quick 261231-gjo (2026-12-31): +1 FrontendMessages (steamClientUpdates): 290.
+    expect(total).toBe(290)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.
@@ -308,7 +314,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // `runWineCommand` and `runWineCommandForGame` are native `wine` channels.
     // Phase 98.1 Plan 14 (2026-12-19): 63 -> 62. `callTool` is a native `wine` channel.
     // Phase 98.1 Plan 15 (2026-12-19): 62 -> 56. The six shortcut channels are native on the `shortcuts` slice.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(56)
+    // Quick 261231-gjo (2026-12-31): 56 -> 57, the `steamClientUpdates` push.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(57)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {

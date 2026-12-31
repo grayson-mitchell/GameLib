@@ -89,8 +89,14 @@ const gates = installActionGates({
   isThirdPartyManaged: false,
   hasWinePrefix: true,
   hasChangelog: false,
-  cloudSavesAvailable: false
+  cloudSavesAvailable: false,
+  steamInstallCount: 0
 })
+
+const steamInstalls = {
+  installs: [],
+  refresh: () => Promise.resolve([])
+}
 
 const api = {
   isAddedToSteam: jest.fn(),
@@ -166,7 +172,11 @@ function Page({ children }: { children?: ReactNode }) {
     <MemoryRouter>
       <StoreEmbedSuppressionProvider>
         <IntegrationRows gameInfo={gameInfo} platform="darwin" />
-        <DangerZone gameInfo={gameInfo} gates={gates} />
+        <DangerZone
+          gameInfo={gameInfo}
+          gates={gates}
+          steamInstalls={steamInstalls}
+        />
         {children}
       </StoreEmbedSuppressionProvider>
     </MemoryRouter>

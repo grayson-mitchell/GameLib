@@ -1,0 +1,40 @@
+[2026-12-30 22:45:49] [AppID 400] Starting sync (up,AC Exit,)
+[2026-12-30 22:45:49] [AppID 400] Running AutoCloud on exit. Looking for new and updated files
+[2026-12-30 22:45:49] [AppID 400]     Evaluating rule 1 with root="GameInstall" path="portal/save" pattern="*.sav" siblings="tga"
+[2026-12-30 22:45:49] [AppID 400]         Found 10 files and 7 siblings that match ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/*.sav
+[2026-12-30 22:45:49] [AppID 400]     Evaluating rule 2 with root="GameInstall" path="portal/save" pattern="bonus_maps_data.bmd"
+[2026-12-30 22:45:49] [AppID 400]         Found 1 files that match ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/bonus_maps_data.bmd
+[2026-12-30 22:45:49] [AppID 400]     No launch record found. Skipping looking for files added/removed while the game was running
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-000.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-000.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-000.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-001.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-001.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-001.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-002.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-002.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-002.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-003.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-003.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-003.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/autosavedangerous01.sav to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/autosavedangerous01.sav
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-004.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-004.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-004.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-005.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-005.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-005.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/autosave01.sav to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/autosave01.sav
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/autosave.sav to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/autosave.sav
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/half-life-006.sav +1 siblings to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-006.sav
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/half-life-006.tga
+[2026-12-30 22:45:49] [AppID 400]     Persisting file ~/Library/Application Support/Steam/steamapps/common/Portal/portal/save/bonus_maps_data.bmd to the cloud
+[2026-12-30 22:45:49] [AppID 400]	Skipping un-modified file portal/save/bonus_maps_data.bmd
+[2026-12-30 22:45:49] [AppID 400] AutoCloud complete
+[2026-12-30 22:45:50] [AppID 400] Need to sync from local change number '0' to global change number '0' (full), but not attempting now
+[2026-12-30 22:45:50] [AppID 400] Upload complete in build list
+[2026-12-30 22:45:50] [AppID 400] YldWriteCacheDirectoryToFile - saved to '~/Library/Application Support/Steam/userdata/<id>/400/remotecache.vdf'

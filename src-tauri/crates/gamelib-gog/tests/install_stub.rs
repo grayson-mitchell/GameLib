@@ -761,6 +761,75 @@ impl Http for Gog {
     }
 }
 
+const OLD_ETAG: &str = "\"c6f2f9788ee6b754796be428c6490d16\"";
+const NEWEST_ETAG: &str = "\"6174a0389dd822ae9061f14e341cbcd6\"";
+
+/// GOG with two builds: the build list, and a manifest for the newest one, which is all an update check asks for.
+struct TwoBuilds;
+
+impl Http for TwoBuilds {
+    fn send(&self, request: Request) -> HttpFuture<'_> {
+        let manifest = request.url == "https://cdn.test/newest";
+        let builds = request.url.contains("/builds?");
+        Box::pin(async move {
+            if !manifest && !builds {
+                return Err(HttpError::Network("no answer".to_string()));
+            }
+            let body = json!({ "items": [
+                { "build_id": "2", "branch": null, "urls": [{ "url": "https://cdn.test/newest" }] },
+                { "build_id": "1", "branch": null, "urls": [{ "url": "https://cdn.test/old" }] }
+            ] });
+            Ok(Response {
+                status: 200,
+                headers: vec![("etag".to_string(), NEWEST_ETAG.to_string())],
+                body: body.to_string().into_bytes(),
+            })
+        })
+    }
+}
+
+/// A change to an older build records that build's own etag, so its update is still on offer; the newest build's etag made
+/// the game look up to date (Racine 1.0.3, 2026-12-31). An update that names no build records the newest one's.
+#[tokio::test]
+async fn a_change_to_an_older_build_is_still_offered_its_update() {
+    for (build, etag, offered) in [
+        (
+            Some("1"),
+            OLD_ETAG,
+            json!([{ "appName": APP, "target": NEWEST_ETAG }]),
+        ),
+        (None, NEWEST_ETAG, json!([])),
+    ] {
+        let mut w = world(Shutdown::new());
+        seed(&w);
+        seed_installed(&w);
+        w.rig.ctx = w.rig.ctx.clone().with_http(Arc::new(TwoBuilds));
+        store(&w.rig.ctx, GogStore::Config)
+            .unwrap()
+            .set("isLoggedIn", Json::Bool(true))
+            .unwrap();
+        let info = Json::from(json!({
+            "game": { "app_name": APP, "version": "1.0.3", "buildId": build.unwrap_or("2") },
+            "manifest": { "versionEtag": etag, "download_size": 1 }
+        }));
+        cache(&w.rig.ctx, GogCache::InstallInfo)
+            .unwrap()
+            .set(&install_info_key(APP, "osx", "null", build), info)
+            .unwrap();
+        let case = writing_the_manifest(w.rig.tmp.path(), "update-capture-title");
+        let overwrites = build.map_or(Value::Null, |b| json!({ "build": b }));
+
+        let args = [json!(APP), overwrites, w.rig.host(&case)];
+        let answer = dispatch("gog_update", &args, &w.rig.ctx).await;
+        assert_eq!(answer, Ok(json!({ "status": "done" })), "{build:?}");
+        assert_eq!(installed_values(&w)[0]["versionEtag"], etag, "{build:?}");
+
+        let args = [w.rig.host(&case)];
+        let listed = dispatch("gog_list_updateable", &args, &w.rig.ctx).await;
+        assert_eq!(listed, Ok(offered), "{build:?}");
+    }
+}
+
 /// gogdl deletes the files of a native Linux game when GOG answers it an error, so it is started only once GOG answers
 /// the game data, and the owned products when the game has DLC.
 #[tokio::test]

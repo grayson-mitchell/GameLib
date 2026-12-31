@@ -11,7 +11,10 @@
 
 use std::path::{Path, PathBuf};
 
-use gamelib_safety::safe_path::{fold_key, is_strictly_inside, strip_verbatim_prefix};
+use gamelib_safety::safe_path::{
+    fold_key, is_strictly_inside, lexical_check, lexical_reference_location, strip_verbatim_prefix,
+};
+use serde_json::Value;
 
 use crate::saves::SaveLocation;
 
@@ -57,6 +60,84 @@ pub fn install_save_locations(install_path: &str, templates: &[SaveLocation]) ->
         });
     }
     out
+}
+
+/// The save folders an uninstall keeps: the `gogSaves` of the game's `settings`, then the library entry's cached save
+/// `templates` (`gog_save_location`) resolved under the install folder.
+pub fn uninstall_save_locations(
+    settings: &Value,
+    templates: Option<&Value>,
+    install_path: &str,
+) -> Vec<SaveLocation> {
+    let read = |value: Option<&Value>| -> Vec<SaveLocation> {
+        let text = |item: &Value, key: &str| {
+            item.get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        value
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|item| SaveLocation {
+                name: text(item, "name"),
+                location: text(item, "location"),
+            })
+            .collect()
+    };
+    let mut locations = read(settings.get("gogSaves"));
+    locations.extend(install_save_locations(install_path, &read(templates)));
+    locations
+}
+
+/// Where `path` lies, there or not: resolved when it exists, else where the guard places an absent reference. `None` for
+/// a relative path, and for an absent one with a `.` or `..` name.
+fn placed(path: &str) -> Option<PathBuf> {
+    if path.is_empty() || !is_absolute(path) {
+        return None;
+    }
+    canonical(path).or_else(|| {
+        let checked = lexical_check(path).ok()?;
+        let lies = lexical_reference_location(&checked);
+        Some(PathBuf::from(strip_verbatim_prefix(
+            &lies.to_string_lossy(),
+        )))
+    })
+}
+
+/// `locations` as they lie in `copy`, a copy of the folder `install_path`: one that is the install folder, or in it,
+/// becomes the same place in `copy`, whether or not anything is there any more. Every other one stays as it is.
+pub fn locations_in_copy(
+    install_path: &str,
+    copy: &str,
+    locations: &[SaveLocation],
+    insensitive: bool,
+) -> Vec<SaveLocation> {
+    let Some(root) = placed(install_path) else {
+        return locations.to_vec();
+    };
+    let folded_root = fold_key(&root, insensitive);
+    let in_copy = |location: &str| -> Option<String> {
+        let real = placed(location)?;
+        let folded = fold_key(&real, insensitive);
+        if folded != folded_root && !is_strictly_inside(&folded, &folded_root) {
+            return None;
+        }
+        let mut path = PathBuf::from(copy);
+        path.extend(real.components().skip(root.components().count()));
+        Some(path.to_string_lossy().into_owned())
+    };
+    locations
+        .iter()
+        .map(|location| match in_copy(&location.location) {
+            Some(moved) => SaveLocation {
+                name: location.name.clone(),
+                location: moved,
+            },
+            None => location.clone(),
+        })
+        .collect()
 }
 
 /// `/<\?[A-Za-z_]+\?>/.test(rest)`: another `<?NAME?>` variable after the install token.
@@ -276,6 +357,85 @@ mod tests {
             false,
         );
         assert_eq!(plan, KeptSavesPlan::WholeTree { root_save: false });
+    }
+
+    #[test]
+    fn locations_in_copy_maps_what_lies_in_the_install_folder_whether_or_not_it_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = canonical(&dir.path().to_string_lossy()).unwrap();
+        let install = base.join("Games/Game");
+        let copy = base.join("other/Game");
+        touch(&install.join("Saves/slot1.sav"));
+        std::fs::create_dir_all(&copy).unwrap();
+        let locations = [
+            location(&install.join("Saves")),
+            location(&install.join("Never/Made")),
+            location(&install),
+        ];
+        let mapped = |locations: &[SaveLocation]| -> Vec<PathBuf> {
+            locations_in_copy(
+                &install.to_string_lossy(),
+                &copy.to_string_lossy(),
+                locations,
+                false,
+            )
+            .into_iter()
+            .map(|location| PathBuf::from(location.location))
+            .collect()
+        };
+        let expected = [copy.join("Saves"), copy.join("Never/Made"), copy.clone()];
+        assert_eq!(mapped(&locations), expected);
+
+        // GOG's own uninstall has taken the whole install folder.
+        std::fs::remove_dir_all(&install).unwrap();
+        assert_eq!(mapped(&locations), expected);
+    }
+
+    #[test]
+    fn locations_in_copy_leaves_every_other_location_as_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = canonical(&dir.path().to_string_lossy()).unwrap();
+        let install = base.join("Games/Game");
+        let copy = base.join("other/Game");
+        std::fs::create_dir_all(install.join("x")).unwrap();
+        let others = [
+            location(&base.join("Documents/Saves")),
+            location(&base.join("Games/Game Saves")),
+            location(&base.join("Games")),
+            location(&copy.join("Saves")),
+            SaveLocation {
+                name: "relative".into(),
+                location: "Saves".into(),
+            },
+            SaveLocation {
+                name: "empty".into(),
+                location: String::new(),
+            },
+            location(&base.join("Games/Game/gone/../../x")),
+        ];
+        let got = locations_in_copy(
+            &install.to_string_lossy(),
+            &copy.to_string_lossy(),
+            &others,
+            false,
+        );
+        assert_eq!(got, others);
+    }
+
+    #[test]
+    fn locations_in_copy_keeps_the_spelling_of_the_names_when_case_does_not_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = canonical(&dir.path().to_string_lossy()).unwrap();
+        let got = locations_in_copy(
+            &base.join("Game").to_string_lossy(),
+            &base.join("copy").to_string_lossy(),
+            &[location(&base.join("GAME/MySaves/Slot"))],
+            true,
+        );
+        assert_eq!(
+            PathBuf::from(&got[0].location),
+            base.join("copy").join("MySaves").join("Slot")
+        );
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Why a watched Steam launch ended with no game, and the notice that says so (quick 261227-hqg).
 //!
 //! The watch calls [`LaunchMisses::missed`] only when its start window ended the search: there GameLib
-//! showed Launching and saw no game. The notice advises; nothing is launched or changed because of it.
+//! showed Launching, saw no process under the install folder and, on macOS, found no run of the game open
+//! in Steam's log. The notice advises; nothing is launched or changed because of it.
 //! The payload is the appId, the library title, a closed kind and the shared notice seq, and the log
 //! line is the appId and the kind: the two SteamID64s compared here go into neither, and no account name
 //! is read at all.
@@ -10,7 +11,9 @@ use std::path::Path;
 use std::sync::Arc;
 
 use gamelib_steamfiles::readers::read_loginusers_current_id64;
-use gamelib_steampoll::acf_state::{is_acf_update_pending, AcfSource, AcfUpdateFields};
+use gamelib_steampoll::acf_state::{
+    is_acf_update_pending, AcfSource, AcfUpdateFields, STATE_FLAG_UPDATE_REQUIRED,
+};
 use gamelib_steampoll::update::is_update_running;
 use serde_json::{json, Value};
 
@@ -31,8 +34,9 @@ pub const NOTICE_NOT_STARTED: &str = "launch-not-started";
 /// 1. Steam is running an update now.
 /// 2. Both ids are known and they differ. This is before a pending update, because an account that does
 ///    not own the game also leaves an update pending for ever.
-/// 3. An update is pending with bytes left. A fully installed manifest keeps the last download's byte
-///    counters, so the counters alone say nothing.
+/// 3. The manifest says an update is required, or one is pending with bytes left. While Steam prepares
+///    an update it has the required flag only: no running flag, no target build and no bytes yet. A fully
+///    installed manifest keeps the last download's byte counters, so the counters alone say nothing.
 /// 4. None of these: the game only did not seem to start.
 pub fn notice_kind(
     fields: Option<&AcfUpdateFields>,
@@ -43,9 +47,10 @@ pub fn notice_kind(
         NOTICE_UPDATING
     } else if own.zip(client).is_some_and(|(own, client)| own != client) {
         NOTICE_OTHER_ACCOUNT
-    } else if fields
-        .is_some_and(|f| is_acf_update_pending(f) && f.bytes_to_download > f.bytes_downloaded)
-    {
+    } else if fields.is_some_and(|f| {
+        f.state_flags & STATE_FLAG_UPDATE_REQUIRED != 0
+            || (is_acf_update_pending(f) && f.bytes_to_download > f.bytes_downloaded)
+    }) {
         NOTICE_UPDATING
     } else {
         NOTICE_NOT_STARTED
@@ -160,15 +165,35 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_update_is_updating_only_with_bytes_left() {
-        assert_eq!(
-            notice_kind(Some(&fields(6, 500, 100)), None, None),
-            NOTICE_UPDATING
-        );
-        assert_eq!(
-            notice_kind(Some(&fields(6, 0, 0)), None, None),
-            NOTICE_NOT_STARTED
-        );
+    fn a_required_update_is_updating_whatever_the_counters_say() {
+        for (to_download, downloaded) in [(0, 0), (500, 100), (500, 500)] {
+            assert_eq!(
+                notice_kind(Some(&fields(6, to_download, downloaded)), None, None),
+                NOTICE_UPDATING,
+                "{downloaded} of {to_download}"
+            );
+        }
+    }
+
+    /// Project Zomboid (108600) on 2026-12-30, while Steam prepared its update.
+    #[test]
+    fn an_update_steam_still_prepares_is_updating() {
+        let preparing = AcfUpdateFields {
+            target_build_id: Some("0".to_string()),
+            ..fields(6, 0, 0)
+        };
+        assert_eq!(notice_kind(Some(&preparing), None, None), NOTICE_UPDATING);
+    }
+
+    #[test]
+    fn another_target_build_is_updating_only_with_bytes_left() {
+        for (downloaded, kind) in [(100, NOTICE_UPDATING), (500, NOTICE_NOT_STARTED)] {
+            let retargeted = AcfUpdateFields {
+                target_build_id: Some("200".to_string()),
+                ..fields(4, 500, downloaded)
+            };
+            assert_eq!(notice_kind(Some(&retargeted), None, None), kind);
+        }
     }
 
     #[test]
@@ -197,7 +222,12 @@ mod tests {
 
     #[test]
     fn a_different_account_is_named_before_a_pending_update() {
-        for fields_read in [None, Some(fields(4, 500, 500)), Some(fields(6, 500, 100))] {
+        for fields_read in [
+            None,
+            Some(fields(4, 500, 500)),
+            Some(fields(6, 0, 0)),
+            Some(fields(6, 500, 100)),
+        ] {
             assert_eq!(
                 notice_kind(fields_read.as_ref(), OWN, OTHER),
                 NOTICE_OTHER_ACCOUNT,

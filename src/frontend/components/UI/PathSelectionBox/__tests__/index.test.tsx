@@ -328,6 +328,48 @@ describe('PathSelectionBox', () => {
     expect(onPathChange).toHaveBeenNthCalledWith(2, '/tmp/bar')
   })
 
+  it('commits a pasted path without the whitespace around it, once for Enter and the blur after it', () => {
+    const onPathChange = jest.fn()
+    const props = mountField({
+      htmlId: 'test-path',
+      type: 'file',
+      onPathChange,
+      path: '',
+      pathDialogTitle: 'Choose'
+    }) as unknown as FieldHandlers
+
+    props.onKeyDown({
+      key: 'Enter',
+      repeat: false,
+      nativeEvent: { isComposing: false },
+      currentTarget: { value: ' /tmp/my script.sh\n' }
+    } as unknown as ReactKeyboardEvent<HTMLInputElement>)
+    // The box shows the cleaned path by the time it loses focus.
+    props.onBlur({
+      target: { value: '/tmp/my script.sh' }
+    } as unknown as ReactFocusEvent<HTMLInputElement>)
+
+    expect(onPathChange).toHaveBeenCalledTimes(1)
+    expect(onPathChange).toHaveBeenCalledWith('/tmp/my script.sh')
+  })
+
+  it('does not rewrite a saved path that ends in a space when the box loses focus', () => {
+    const onPathChange = jest.fn()
+    const props = mountField({
+      htmlId: 'test-path',
+      type: 'directory',
+      onPathChange,
+      path: '/tmp/odd ',
+      pathDialogTitle: 'Choose'
+    }) as unknown as FieldHandlers
+
+    props.onBlur({
+      target: { value: '/tmp/odd ' }
+    } as unknown as ReactFocusEvent<HTMLInputElement>)
+
+    expect(onPathChange).not.toHaveBeenCalled()
+  })
+
   // Passes at HEAD too — a regression anchor, not a defect pin.
   it('commits on a blur with no preceding Enter, exactly as at HEAD (no regression)', () => {
     const onPathChange = jest.fn()

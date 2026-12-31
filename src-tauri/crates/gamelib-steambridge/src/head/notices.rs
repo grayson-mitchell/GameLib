@@ -17,8 +17,13 @@
 use serde_json::{json, Map, Value};
 
 use super::ports::{AckResult, NoticePorts};
+use crate::coverage::uncovered;
+use crate::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use crate::ports::BridgeStore;
-use crate::verdict::{mark_limited_notice_shown, set_identity_fallback, BridgeVerdict};
+use crate::verdict::{
+    mark_limited_notice_shown, mark_missing_imports_notice_shown, set_identity_fallback,
+    BridgeVerdict,
+};
 
 /// The app id as a log line names it: a plain number of one to ten digits, or `invalid` (the TypeScript's
 /// `formatDrmNoticeLine` guard, applied to every notice line so a hostile id cannot forge a second line).
@@ -61,7 +66,8 @@ pub fn ack_line(prefix: &str, result: &AckResult) -> String {
 /// `identityFallback` is persisted on EVERY call (true or false), so a game that regains real-AppID init after a
 /// prior fallback clears the stale flag. The log line and the toast fire only when there is something limited to
 /// report (stubbed interfaces or an identity fallback); a clean verdict with no fallback logs nothing and notifies
-/// nothing. The toast is gated again by `verdict.limitedNoticeShown` (shown once per game, logged every time), and
+/// nothing. When this launch's Steam Cloud is on (`cloud_ready`, 261230-vn4) and the fallback is not in use, the
+/// body does not say cloud saves do not sync. The toast is gated again by `verdict.limitedNoticeShown` (shown once per game, logged every time), and
 /// `limitedNoticeShown` is persisted the first time it fires. A store that refuses a write (no entry for the app) is
 /// the library owner's to answer: the writers log their own reason and the notice goes on.
 pub fn notify_bridge_limited(
@@ -70,6 +76,7 @@ pub fn notify_bridge_limited(
     app_id: &str,
     verdict: Option<&BridgeVerdict>,
     identity_fallback: bool,
+    cloud_ready: bool,
 ) {
     let _ = set_identity_fallback(store, app_id, identity_fallback);
 
@@ -95,11 +102,18 @@ pub fn notify_bridge_limited(
     }
 
     let none = Map::new();
-    let mut body = ports.copy(
-        "gamelib:steam.bridge.limited.body",
-        "Achievements and cloud saves do not sync for this game via the bridge.",
-        &none,
-    );
+    let (key, default) = if cloud_ready && !identity_fallback {
+        (
+            "gamelib:steam.bridge.limited.bodyCloudOn",
+            "Some Steam features do not work for this game via the bridge.",
+        )
+    } else {
+        (
+            "gamelib:steam.bridge.limited.body",
+            "Achievements and cloud saves do not sync for this game via the bridge.",
+        )
+    };
+    let mut body = ports.copy(key, default, &none);
     if identity_fallback {
         body.push(' ');
         body.push_str(&ports.copy(
@@ -115,6 +129,145 @@ pub fn notify_bridge_limited(
     );
     ports.notify(&title, &body);
     let _ = mark_limited_notice_shown(store, app_id);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Steam Cloud (261230-vn4)
+// ---------------------------------------------------------------------------------------------
+
+/// The sentence a conflict adds, on both routes: GameLib never resolves one (D-03).
+fn cloud_conflict_sentence(ports: &dyn NoticePorts) -> String {
+    ports.copy(
+        "gamelib:steam.bridge.cloudConflict",
+        "Steam has a different save in the cloud. Open Steam to sort it out.",
+        &Map::new(),
+    )
+}
+
+/// Whether a cloud toast goes out: every time for a game known to keep saves in Steam Cloud, and once per game per app
+/// run when nobody could say, so a lasting failure does not toast on every launch.
+fn cloud_toast_due(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) -> bool {
+    verdict.has_cloud() != HasCloud::Unknown
+        || ports.claim_drm_notice(&format!("cloud-unknown|{app_id}"))
+}
+
+/// D-02: a bridged game is running with Steam Cloud off. One toast per launch, after the game started; nothing when
+/// cloud is on or there is nothing to tell ([`CloudVerdict::to_tell`]).
+pub fn notify_cloud_off(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) {
+    let Some(reason) = verdict.to_tell() else {
+        return;
+    };
+    ports.info(&format!(
+        "[bridge-notice] appId={} reason=cloud-off:{}",
+        log_id(app_id),
+        reason.as_str()
+    ));
+    if !cloud_toast_due(ports, app_id, verdict) {
+        return;
+    }
+    let none = Map::new();
+    let mut body = ports.copy(
+        "gamelib:steam.bridge.cloudOff.body",
+        "The game is running without Steam Cloud this time. New saves will not reach the cloud, and a game that only saves there may not save at all.",
+        &none,
+    );
+    if reason == CloudOff::Conflict {
+        body.push(' ');
+        body.push_str(&cloud_conflict_sentence(ports));
+    }
+    let title = ports.copy(
+        "gamelib:steam.bridge.cloudOff.title",
+        "Steam Cloud is off this time",
+        &none,
+    );
+    ports.notify(&title, &body);
+}
+
+/// The same for a DRM-mode launch, which reaches Steam itself: cloud is not off there, so the toast says only that
+/// the download before the start did not finish.
+pub fn notify_drm_cloud_stale(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) {
+    let Some(reason) = verdict.to_tell() else {
+        return;
+    };
+    ports.info(&format!(
+        "[bridge-notice] appId={} reason=cloud-stale:{}",
+        log_id(app_id),
+        reason.as_str()
+    ));
+    if !cloud_toast_due(ports, app_id, verdict) {
+        return;
+    }
+    let none = Map::new();
+    let mut body = ports.copy(
+        "gamelib:steam.bridge.cloudStale.body",
+        "GameLib could not get your latest Steam Cloud saves before the game started. Check that your save is the one you expect.",
+        &none,
+    );
+    if reason == CloudOff::Conflict {
+        body.push(' ');
+        body.push_str(&cloud_conflict_sentence(ports));
+    }
+    let title = ports.copy(
+        "gamelib:steam.bridge.cloudStale.title",
+        "Your saves may be out of date",
+        &none,
+    );
+    ports.notify(&title, &body);
+}
+
+/// How many function names the missing-imports toast shows; the log line has them all.
+const MISSING_IMPORTS_SHOWN: usize = 3;
+
+/// Quick 261230-r7h: warns, before the game starts, that a file of the game imports Steam functions the shim does not
+/// export, which usually ends in a crash (Portal: `unimplemented function steam_api.dll.SteamAPI_UseBreakpadCrashHandler`).
+/// The launch goes on: the importing file may be one this launch never loads. Logged on every launch, shown once per scan.
+/// The stored names are tested against the current shim, so one that has gained them says nothing.
+pub fn notify_missing_imports(
+    ports: &dyn NoticePorts,
+    store: &dyn BridgeStore,
+    app_id: &str,
+    verdict: Option<&BridgeVerdict>,
+) {
+    let Some(scan) = verdict.and_then(|v| v.scan.as_ref()) else {
+        return;
+    };
+    let missing = uncovered(scan.arch, scan.missing_imports.as_deref().unwrap_or(&[]));
+    if missing.is_empty() {
+        return;
+    }
+    ports.warn(&format!(
+        "[bridge-notice] appId={} reason=missing-imports:{}",
+        log_id(app_id),
+        missing.join(",")
+    ));
+    if scan.missing_imports_notice_shown == Some(true) {
+        return;
+    }
+
+    let mut symbols = missing
+        .iter()
+        .take(MISSING_IMPORTS_SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if missing.len() > MISSING_IMPORTS_SHOWN {
+        symbols.push_str(", …");
+    }
+    let mut params = Map::new();
+    params.insert("title".to_string(), json!(ports.library_title(app_id)));
+    params.insert("symbols".to_string(), json!(symbols));
+    let title = ports.copy(
+        "gamelib:steam.bridge.missingImports.title",
+        "This game may crash when it starts",
+        &Map::new(),
+    );
+    let body = ports.copy(
+        "gamelib:steam.bridge.missingImports.body",
+        "{{title}} uses Steam functions that GameLib's Steam bridge does not have yet: {{symbols}}.",
+        &params,
+    );
+    ports.notify(&title, &body);
+    let _ = mark_missing_imports_notice_shown(store, app_id);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -855,6 +1008,82 @@ mod tests {
                 _ => None,
             })
             .expect("a frame was sent")
+    }
+
+    struct OneRecord(Mutex<Option<Value>>);
+
+    impl BridgeStore for OneRecord {
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            self.0.lock().unwrap().clone()
+        }
+        fn replace_bridge_record(&self, _: &str, record: Option<Value>) -> Result<bool, String> {
+            *self.0.lock().unwrap() = record;
+            Ok(true)
+        }
+    }
+
+    /// The events of one launch over a stored scan of an x86 game with these missing names and imports.
+    fn missing_imports_launch(store: &OneRecord) -> Vec<Event> {
+        let ports = Fake::default();
+        let verdict = crate::verdict::read_bridge_verdict(store, "400");
+        notify_missing_imports(&ports, store, "400", verdict.as_ref());
+        ports.events()
+    }
+
+    fn scanned(missing: &[&str], imports: Option<&[&str]>) -> OneRecord {
+        let mut scan = json!({
+            "status": "miss", "arch": "x86", "missingSymbols": missing, "interfaceVersions": {},
+            "stubbedInterfaces": [], "shimExportSetVersion": "v", "scannedAt": "t"
+        });
+        if let Some(imports) = imports {
+            scan["missingImports"] = json!(imports);
+        }
+        OneRecord(Mutex::new(Some(json!({ "scan": scan }))))
+    }
+
+    #[test]
+    fn a_missing_import_is_logged_on_every_launch_and_shown_once_per_scan() {
+        let store = scanned(&["NoA", "NoB"], Some(&["NoA", "NoB"]));
+        let warned = Event::Warn("[bridge-notice] appId=400 reason=missing-imports:NoA,NoB".into());
+        assert_eq!(
+            missing_imports_launch(&store),
+            [
+                warned.clone(),
+                Event::Notify(
+                    "This game may crash when it starts".into(),
+                    "Fixture uses Steam functions that GameLib's Steam bridge does not have yet: NoA, NoB."
+                        .into()
+                ),
+            ]
+        );
+        assert_eq!(missing_imports_launch(&store), [warned]);
+
+        // A new scan replaces the stored one, marker included.
+        let again = scanned(&["NoA"], Some(&["NoA"]))
+            .0
+            .into_inner()
+            .unwrap()
+            .unwrap();
+        crate::verdict::write_scan_verdict(&store, "400", &again["scan"]).unwrap();
+        assert_eq!(missing_imports_launch(&store).len(), 2);
+    }
+
+    #[test]
+    fn a_long_list_of_missing_imports_is_cut_in_the_toast_only() {
+        let names = ["NoA", "NoB", "NoC", "NoD"];
+        let events = missing_imports_launch(&scanned(&names, Some(&names)));
+        assert!(matches!(&events[0], Event::Warn(l) if l.ends_with(":NoA,NoB,NoC,NoD")));
+        assert!(matches!(&events[1], Event::Notify(_, b) if b.ends_with("NoA, NoB, NoC, ….")));
+    }
+
+    #[test]
+    fn a_miss_that_is_no_import_or_that_the_shim_now_exports_warns_of_nothing() {
+        assert_eq!(missing_imports_launch(&scanned(&["NoA"], None)), []);
+        assert_eq!(
+            missing_imports_launch(&scanned(&["SteamAPI_Init"], Some(&["SteamAPI_Init"]))),
+            []
+        );
+        assert_eq!(missing_imports_launch(&OneRecord(Mutex::new(None))), []);
     }
 
     #[test]

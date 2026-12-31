@@ -681,7 +681,7 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
   it('renders the uninstall sentence for uninstall-not-started', () => {
     requestState = req({ kind: 'uninstall-not-started' })
     expect(text(render())).toBe(
-      "7 Days to Die Steam didn't start the uninstall. Make sure Steam is signed in, then try again."
+      "7 Days to Die Steam didn't uninstall 7 Days to Die. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."
     )
   })
 
@@ -701,6 +701,14 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     [
       { kind: 'uninstall-refused-installing', title: 'WazHack' },
       'WazHack Another operation is running for WazHack, so it was not uninstalled. Try again when that finishes.'
+    ],
+    [
+      { kind: 'uninstall-refused-bottle-contents', title: 'WazHack' },
+      "WazHack The Steam bridge install of WazHack was not removed. GameLib found something new in its bottle, or couldn't check all of it. Uninstall again to see what it found."
+    ],
+    [
+      { kind: 'uninstall-refused-unfinished', title: 'WazHack' },
+      'WazHack WazHack has an unfinished download or update, so it was not uninstalled. Finish it first, then uninstall again.'
     ],
     [
       { kind: 'uninstall-refused-unverified', title: 'WazHack' },
@@ -745,11 +753,40 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     [
       { kind: 'uninstall-refused-running', title: '' },
       'Steam Steam is running. Quit it, then uninstall again.'
+    ],
+    [
+      {
+        kind: 'uninstall-bottle-left',
+        title: 'WazHack',
+        bottle: 'GameLibSteamBridge-730'
+      },
+      'WazHack The bottle GameLibSteamBridge-730 of WazHack could not be deleted. You can delete it yourself. It is here: ~/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730'
+    ],
+    [
+      {
+        kind: 'uninstall-bottle-kept',
+        title: 'WazHack',
+        bottle: 'GameLibSteamBridge-730'
+      },
+      "WazHack GameLib kept the bottle GameLibSteamBridge-730 of WazHack, because it holds something that was not in the list you confirmed, or GameLib couldn't check all of it. Look inside it here: ~/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730"
     ]
   ])('renders refusal notice %j', (over, expected) => {
     requestState = req(over)
     expect(text(render())).toBe(expected)
   })
+
+  // The one place the user learns that a bottle is still there, so it does not hide itself.
+  it.each(['uninstall-bottle-left', 'uninstall-bottle-kept'])(
+    'keeps %s until it is dismissed',
+    (kind) => {
+      requestState = req({ kind, bottle: 'GameLibSteamBridge-730' })
+      const out = render()
+      expect(toast(out)).toBeDefined()
+      expect(
+        find(out, (e) => cls(e).includes('steamEngineLaunchNoticeBar'))
+      ).toBeUndefined()
+    }
+  )
 
   it.each(['direct-launch-failed', 'direct-launch-needs-steam'])(
     'renders %s with the warning icon and no action button',

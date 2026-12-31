@@ -490,8 +490,7 @@
     },
     "notify": {
         "error": {
-            "move": "O'yinni ko'chirishda xato",
-            "reparing": "Xatoni tuzatish"
+            "move": "O'yinni ko'chirishda xato"
         },
         "finished": {
             "add": {
