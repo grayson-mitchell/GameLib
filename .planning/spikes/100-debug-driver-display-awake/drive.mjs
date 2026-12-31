@@ -1,6 +1,7 @@
 // Client of src-tauri/src/dev_drive.rs. `page(fn, ...args)` runs an async function in GameLib's page and returns its value.
 import net from 'node:net'
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 
 const port = Number(process.env.GAMELIB_DRIVE_PORT)
 const token = process.env.GAMELIB_DRIVE_TOKEN
@@ -45,9 +46,45 @@ export async function until(what, seconds, test) {
 export const go = (hash) => page((h) => void (location.hash = h), hash)
 export const buttons = () =>
   page(() => [...document.querySelectorAll('button')].filter((b) => b.offsetParent).map((b) => ({ text: b.innerText.trim(), label: b.ariaLabel, title: b.title, cls: b.className, off: b.disabled })))
-/** GameLib's own display assertions, from macOS itself. */
-export const displayBlocks = () =>
-  execFileSync('pmset', ['-g', 'assertions'], { encoding: 'utf8' })
-    .split('\n')
-    .filter((l) => /gamelib/i.test(l) && l.includes('PreventUserIdleDisplaySleep'))
-    .map((l) => l.trim())
+/** The programs running from a game's folder, one line each. `folder` is a part of their path, with forward slashes. */
+export const running = (folder) => {
+  const lines =
+    process.platform === 'win32'
+      ? execFileSync(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | Where-Object ExecutablePath | ForEach-Object { "$($_.ProcessId) $($_.ExecutablePath)" }'],
+          { encoding: 'utf8', windowsHide: true }
+        ).replaceAll('\\', '/')
+      : execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' })
+  return lines.split(/\r?\n/).filter((l) => l.toLowerCase().includes(folder.toLowerCase()))
+}
+
+// `powercfg /requests` needs administrator rights, so on Windows powercfg.mjs reads it and this waits for a reading that
+// began after the question.
+const windowsDisplayBlocks = async () => {
+  const asked = Date.now()
+  const { got } = await until('a reading from powercfg.mjs', 15, () => {
+    try {
+      const reading = JSON.parse(readFileSync(process.env.GAMELIB_POWERCFG_FILE, 'utf8').replace(/^\uFEFF/, ''))
+      return reading.began >= asked && reading
+    } catch (e) {
+      // Not written yet, or being replaced at this moment.
+      if (['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes(e.code) || e instanceof SyntaxError) return null
+      throw e
+    }
+  })
+  const lines = got.lines.map((l) => l.trim())
+  const [from, to] = [lines.indexOf('DISPLAY:'), lines.indexOf('SYSTEM:')]
+  if (from < 0 || to < from) throw new Error(`powercfg gave no list: ${lines.join(' ')}`)
+  // Without the folders, which name the user.
+  return lines.slice(from + 1, to).filter((l) => /^\[.*gamelib-shell\.exe/i.test(l)).map((l) => l.replace(/\\Device\\.*\\/, ''))
+}
+
+/** GameLib's own display assertions, from the system itself. */
+export const displayBlocks = async () =>
+  process.platform === 'win32'
+    ? windowsDisplayBlocks()
+    : execFileSync('pmset', ['-g', 'assertions'], { encoding: 'utf8' })
+        .split('\n')
+        .filter((l) => /gamelib/i.test(l) && l.includes('PreventUserIdleDisplaySleep'))
+        .map((l) => l.trim())

@@ -6,12 +6,12 @@ type: standard
 validates: "Given a debug build with the driver on, when a script plays and stops two games through the page, then live check D6 passes or fails without a person"
 verdict: VALIDATED
 related: []
-tags: [testing, tauri, live-checks, macos]
+tags: [testing, tauri, live-checks, macos, windows]
 ---
 
 # Spike 100: Can a script run a live check?
 
-Yes, on macOS. `src-tauri/src/dev_drive.rs` lets a script run JavaScript in GameLib's page and read the answer, over Tauri's own
+Yes, on macOS and Windows. `src-tauri/src/dev_drive.rs` lets a script run JavaScript in GameLib's page and read the answer, over Tauri's own
 `eval_with_callback`. It is compiled into debug builds only, is off unless `GAMELIB_DRIVE_PORT` and `GAMELIB_DRIVE_TOKEN` are set, listens on
 127.0.0.1, and gives no answer without the token (tried with a wrong one).
 
@@ -37,6 +37,26 @@ The script also installed Machinarium (13 s) and took it through its first Play,
 `node uninstall.mjs refuse`, then `remove`, runs E16, and `install` puts LIMBO back. `refuse` fails until the todo about the Play button is fixed. The results are in `.planning/LIVE-CHECKS.md`. `uninstall-refuse.jsonl` is from before the parts were split. Both `uninstall-*-steam-ignored-launch.jsonl` runs stopped before
 uninstalling anything: Steam was waiting for an answer about Machinarium's arguments and ignored its next starts.
 
+## Windows, 2027-01-01, `77e287b0a5`
+
+The driver needed no change. The scripts did: `drive.mjs` now lists a game's processes and the display blocks on both systems.
+
+- **D6:** `powercfg /requests` needs administrator rights. Set `GAMELIB_POWERCFG_FILE` to a file of your choice in both shells, run
+  `node powercfg.mjs` and accept its one prompt within two minutes, then run `node d6.mjs 206060 206040` (Avernum 6, then 5) within 15 minutes.
+  In the other order Avernum 5 crashes when Avernum 6 takes the screen (`d6-windows-1-game-crashed.jsonl`). Steam must be running.
+- **A1, A2:** `node startup.mjs`, soon after a start with Steam closed. While Steam runs, GameLib asks it about no registered game, and
+  `pics=ok` only says that nothing was read. The script therefore also wants the `CM logon` line.
+- **A VPN can stop `pnpm tauri:dev`.** CyberGhost blocks `::1`, the only address Vite listens on, and Tauri waits for ever. Put
+  `{"build":{"beforeDevCommand":"pnpm exec vite --host 127.0.0.1"}}` in a file and add `--config <file>`.
+- `games.mjs`, `launch.mjs` and `uninstall.mjs` are still for macOS only: `ps`, the log folder and `hook.sh`.
+
+| Record | Result |
+|---|---|
+| `startup-windows.jsonl` | A1 and A2 pass |
+| `d6-windows-2.jsonl` | D6 pass, 47 s |
+
+The changed `drive.mjs` and `d6.mjs` were not run again on macOS, nor `startup.mjs` there at all.
+
 ## Learned
 
 - Steam's `console_log.txt` tells why a start did nothing: look for `waiting for user response`.
@@ -50,5 +70,5 @@ uninstalling anything: Steam was waiting for an answer about Machinarium's argum
 
 ## Not tried
 
-Windows and Linux; boxes, file pickers and permission prompts of the system, and Steam's own windows, which are not part of the page;
+Linux; boxes, file pickers and permission prompts of the system, and Steam's own windows, which are not part of the page;
 notifications; a quit, after which the script has to start the app again.

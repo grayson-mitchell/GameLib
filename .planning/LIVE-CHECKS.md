@@ -8,7 +8,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 - **Mac, Win, Linux:** `open`, `pass`, `fail`, or `–` (not needed there). Write the result in the cell, and evidence under Results.
 - **Who:** `auto` = a script can do and check it. `click` = you act in GameLib or Steam, a script prepares it and reads the logs and files.
   `eyes` = only a person can judge it. A script can drive the
-  app's own page on macOS (spike 100, `.planning/spikes/100-debug-driver-display-awake/`). Not tried: Windows, Linux, system boxes and pickers, and
+  app's own page on macOS and Windows (spike 100, `.planning/spikes/100-debug-driver-display-awake/`). Not tried: Linux, system boxes and pickers, and
   quitting. Read `auto` as `click` where a row needs one of those.
 - **From:** the source, listed at the end. Its file holds the full steps and the exact texts and log lines.
 - A failure gets a todo of its own. Fix failures as one batch, then run only their rows again.
@@ -19,8 +19,8 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| A1 | Start with Steam games installed | `pics=ok` in `gamelib.log` | pass | open | open | auto | c3j |
-| A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | open | open | auto | c3i 2 |
+| A1 | Start with Steam games installed and the Steam app closed | `CM logon mode=anonymous`, then `pics=ok` in `gamelib.log` | pass | pass | open | auto | c3j |
+| A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | pass | open | auto | c3i 2 |
 | A3 | Same start, then open a library | No console window appears | – | pass | – | eyes | wfx |
 | A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | open | open | eyes | c3e 2 |
 | A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
@@ -77,7 +77,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
 | D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
 | D5 | Quit with a bridge game and a download running | One box names both | open | – | – | auto | c3g 5 |
-| D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | pass | open | open | auto | c3g 6 |
+| D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | pass | pass | open | auto | c3g 6 |
 | D7 | `kill -9` rsync during a move to another disk, check that a temp file is there, then Finish move. Again with Delete leftover | The temp file is gone and every file is there | open | – | – | auto | scz |
 | D8 | Move an Epic game with an installed DLC | Not refused, starts, old folder gone, game and DLC have the new path in `installed.json` | open: needs such a game | – | – | auto | 99 #12 |
 | D9 | Update an Epic game with an installed DLC | The DLC is updated and no other DLC is downloaded | open: needs such a game | – | – | auto | fx4 |
@@ -227,6 +227,13 @@ R1 and R2 keep their results in `99-UAT.md`.
     with the notice. With both closed the button and the box removed LIMBO: Steam logged "finished uninstall (No Error)". `uninstall-remove.jsonl`
     says fail only because the script wanted the folder gone too; Steam leaves `.DS_Store` and its own `installscript.vdf`. After the refusal
     GameLib showed Play while LIMBO ran: a minor todo of 2027-01-01.
+
+Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windows-*.jsonl`), on `77e287b0a5`:
+
+- A1: pass with Steam closed: the logon, then `apps=44 stale=4 unknown=0 pics=ok`. With Steam running the same `pics=ok` came without a logon,
+  so nothing had been read. The Mac record does not say whether Steam was closed.
+- A2: pass, on two starts. Every command has its exit code.
+- D6: pass with Avernum 6, then Avernum 5, counted by `powercfg /requests`. In the other order Avernum 5 crashed by itself.
 
 Windows, 2026-12-31: A3 and A12 passed, evidence in the wfx and art files. I3 was not run: the operator waived it on a stub-game
 test (quick 261231-dze), see the 99 A7 file.

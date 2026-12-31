@@ -1,7 +1,6 @@
 // LIVE-CHECKS D6: one display block with two games running, still one after the first ends, none after the second.
-// Every block count comes from `pmset`, not from GameLib. Usage: node d6.mjs <appId> <appId>
-import { execFileSync } from 'node:child_process'
-import { go, page, sleep, until, displayBlocks } from './drive.mjs'
+// Every block count comes from `pmset` or `powercfg`, not from GameLib. Usage: node d6.mjs <appId> <appId>; on Windows see README.md
+import { go, page, running, sleep, until, displayBlocks } from './drive.mjs'
 
 const [a, b] = process.argv.slice(2)
 const t0 = Date.now()
@@ -19,13 +18,12 @@ const press = (want) =>
     if (!el || el.disabled || !new RegExp(want, 'i').test(el.innerText)) throw `main button is "${el?.innerText}"`
     el.click()
   }, want)
-const processes = (id) => {
-  const dir = { 48000: 'common/Limbo/', 40700: 'common/Machinarium/' }[id]
-  return execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(dir)).length
-}
+const FOLDER = { 48000: 'common/Limbo/', 40700: 'common/Machinarium/', 206040: 'common/Avernum 5/', 206060: 'common/Avernum 6/' }
+for (const id of [a, b]) if (!FOLDER[id]) throw new Error(`no folder known for ${id}`)
+const processes = (id) => running(FOLDER[id]).length
 const expectBlocks = async (when, want, running) => {
   await sleep(3000)
-  const got = displayBlocks()
+  const got = await displayBlocks()
   // The count means nothing unless exactly these games are alive.
   const alive = [a, b].filter((id) => processes(id) > 0)
   const pass = got.length === want && String(alive) === String(running)
@@ -65,7 +63,7 @@ try {
   await expectBlocks('after', 0, [])
 } catch (e) {
   results.push(false)
-  log({ error: String(e), button: await main().catch(() => null), blocks: displayBlocks() })
+  log({ error: String(e), button: await main().catch(() => null), blocks: await displayBlocks().catch(String) })
   for (const id of [a, b]) if (processes(id)) await stop(id).catch(() => log({ stillRunning: id }))
 }
 const pass = results.length === 5 && results.every(Boolean)

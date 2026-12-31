@@ -1,0 +1,10 @@
+{"s":"5.8","check":"before","want":0,"got":0,"alive":[],"pass":true,"lines":[]}
+{"s":"10.9","started":"206060","ms":4043,"button":"PLAYING (STOP)"}
+{"s":"15.8","check":"first game","want":1,"got":1,"alive":["206060"],"pass":true,"lines":["[PROCESS] gamelib-shell.exe"]}
+{"s":"21.8","started":"206040","ms":4460,"button":"PLAYING (STOP)"}
+{"s":"27.2","check":"both games","want":1,"got":1,"alive":["206060","206040"],"pass":true,"lines":["[PROCESS] gamelib-shell.exe"]}
+{"s":"30.8","stopped":"206060","ms":2079}
+{"s":"35.7","check":"second game only","want":1,"got":1,"alive":["206040"],"pass":true,"lines":["[PROCESS] gamelib-shell.exe"]}
+{"s":"41.7","stopped":"206040","ms":4411}
+{"s":"46.6","check":"after","want":0,"got":0,"alive":[],"pass":true,"lines":[]}
+{"s":"46.6","verdict":"pass"}

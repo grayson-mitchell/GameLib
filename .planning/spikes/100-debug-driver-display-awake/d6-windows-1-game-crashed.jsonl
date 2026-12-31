@@ -1,0 +1,8 @@
+{"s":"6.3","check":"before","want":0,"got":0,"alive":[],"pass":true,"lines":[]}
+{"s":"13.4","started":"206040","ms":5414,"button":"PLAYING (STOP)"}
+{"s":"18.4","check":"first game","want":1,"got":1,"alive":["206040"],"pass":true,"lines":["[PROCESS] gamelib-shell.exe"]}
+{"s":"24.5","started":"206060","ms":4506,"button":"PLAYING (STOP)"}
+{"s":"30.1","check":"both games","want":1,"got":1,"alive":["206060"],"pass":false,"lines":["[PROCESS] gamelib-shell.exe"]}
+{"s":"32.7","error":"Error: main button is \"PLAY NOW (WITH LOGS)\"","button":"PLAY NOW (WITH LOGS)","blocks":["[PROCESS] gamelib-shell.exe"]}
+{"s":"37.0","stopped":"206060","ms":1853}
+{"s":"37.0","verdict":"fail"}

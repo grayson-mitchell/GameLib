@@ -1,0 +1,6 @@
+{"check":"A1: Steam was asked and answered","pass":true,"seen":{"line":"(10:34:37) [INFO]:    [Backend]:         Steam: update check apps=44 stale=4 unknown=0 pics=ok","read":true,"failed":[]}}
+{"verdict":"pass"}
+{"check":"A2: signed in to Epic and Amazon","pass":true}
+{"check":"A2: legendary.log","pass":true,"seen":{"commands":1,"ended":1,"otherLines":0,"leaks":[],"today":true,"old":true}}
+{"check":"A2: nile.log","pass":true,"seen":{"commands":2,"ended":2,"otherLines":0,"leaks":[],"today":true,"old":true}}
+{"verdict":"pass"}
