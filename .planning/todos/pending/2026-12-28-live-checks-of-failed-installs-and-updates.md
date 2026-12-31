@@ -104,6 +104,11 @@ on offer)
   installed, the part-downloaded file stayed, nothing started again.
 - Install again with space free: carried on at 20 %. Pause at 40 % and resume: carried on at 41 %. Quit at 58 % and start again: carried
   on by itself at 59 % and ended as installed. Verify: every file matched.
+- Verify after one byte of a 24 MB file was changed: passed. "Repaired 1 damaged file", the version stayed, the file is identical to the
+  original again, and the game started.
 
-Still open: a failed Epic update (no game has one on offer), a full disk with a native Mac Epic game, Verify of a damaged Amazon game, an
-Amazon update, a cancel for Amazon, cancel, pause and quit for GOG, the Steam bottle game with an unreadable depot, and all of Windows and Linux.
+Steam, a game that Verify can check only in part: left to the tests. DLC the account does not own is left out of the plan before any depot
+is asked for, so it does not trigger the message; only a depot that Steam blocks (eresult 40) does, and no log on this Mac has one.
+
+Still open: a failed Epic update and any Amazon update (no game has one on offer), a full disk with a native Mac Epic game, a cancel for
+Amazon, cancel, pause and quit for GOG, and all of Windows and Linux.
