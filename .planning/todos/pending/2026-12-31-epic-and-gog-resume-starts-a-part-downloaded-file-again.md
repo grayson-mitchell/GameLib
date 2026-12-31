@@ -26,6 +26,8 @@ GOG has the same limit. gogdl 1.3.0 adds a file to `.gogdl-resume` once it is cl
 chunks in memory before they are written, so a pause also loses what was downloaded and not yet written. The percentage counts written
 bytes, so it stands still and then jumps. Measured 2026-12-31 with Racine: quit at 13.3 % (275 MB downloaded), then the next run started
 at 0 % with the full 583303796 bytes to download.
+Quit at 71.9 % (510 MB written), the next run kept the finished files and had 409 MB of 709 MB left to write; its percentage counts only
+what is left, so it starts at 0 % again.
 
 ## Decision needed
 

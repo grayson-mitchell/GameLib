@@ -115,7 +115,12 @@ is asked for, so it does not trigger the message; only a depot that Steam blocks
 - Pause and resume, quit and start again, cancel with delete: no failure was reported, the download carried on by itself, and the cancel
   removed the files. A resume starts at 0 %, which is gogdl's own limit (the todo above).
 - One install that was quit late ended as installed 3 seconds after the restart, with no progress line. That fits files that were all
-  written before the quit, but its log is gone and it was not verified: a quit late in the install, then Verify, is still owed.
+  written before the quit, but its log is gone and it was not verified. So the quit was repeated: closed at 71.9 %, the next start kept the
+  finished files (409073323 of 709430235 bytes left to write), ran to 100 % and Verify said "All files look good". Passed.
 
-Still open: a failed Epic update and any Amazon update (no game has one on offer), a full disk with a native Mac Epic game, a cancel for
-Amazon, the GOG quit and Verify above, and all of Windows and Linux.
+**2026-12-31, macOS, Amazon: cancel of an install (Squirrel with a Gun)**
+
+- Cancelled with delete, 19 seconds in: no failure was reported, the game shows as not installed, nile has no record of it and the test disk is empty. Passed.
+
+Still open: a failed Epic update and any Amazon update (no game has one on offer), a full disk with a native Mac Epic game, and all of
+Windows and Linux.
