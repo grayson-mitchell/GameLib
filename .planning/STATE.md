@@ -3021,6 +3021,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
 | 261231-j1q | Stop closes the Paradox Launcher that a game opened | 2026-12-31 | 021b1a3816 | live checks passed | [261231-j1q-stop-closes-the-paradox-launcher-a-game-](./quick/261231-j1q-stop-closes-the-paradox-launcher-a-game-/) |
 | 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it | 2026-12-31 | 36f3963372 | live checks passed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
+| fast | A GOG game changed to an older version is still offered its update: the version's own etag is recorded | 2026-12-31 | ac62e998de | live check owed | — |
 
 ## Deferred Items
 
