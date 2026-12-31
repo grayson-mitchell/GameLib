@@ -8,7 +8,11 @@ ready: blocked
 files:
   - .planning/phases/99-sidecar-deletion/99-UAT.md
   - .planning/phases/98.4-shell-cutover-sign-in-capture-links-quit-and-boot/98.4-UAT.md
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

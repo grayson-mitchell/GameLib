@@ -1,0 +1,240 @@
+# Live checks
+
+The one list of checks that need the running app. Merged on 2026-12-31 (quick 261231-vh8) from 21 todos and the checks that recent task
+summaries still owed. **New live checks become rows here, not new todo files.**
+
+## How to use it
+
+- **Mac, Win, Linux:** `open`, `pass`, `fail`, or `–` (not needed there). Write the result in the cell, and evidence under Results.
+- **Who:** `auto` = a script can do and check it. `click` = you act in GameLib or Steam, a script prepares it and reads the logs and files.
+  `eyes` = only a person can judge it. `auto` assumes that a script can drive the app, which is not proven yet; until then read it as `click`.
+- **From:** the source, listed at the end. Its file holds the full steps and the exact texts and log lines.
+- A failure gets a todo of its own. Fix failures as one batch, then run only their rows again.
+- Run every row of one system on one commit. Use games that can be installed again, and agree on them with the operator first.
+- Restart `pnpm tauri:dev` after each merge. Under it, macOS can hide notifications; read `notify():` in `gamelib.log`.
+
+## A. Start, accounts and windows
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| A1 | Start with Steam games installed | `pics=ok` in `gamelib.log` | open | open | open | auto | c3j |
+| A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | open | open | open | auto | c3i 2 |
+| A3 | Same start, then open a library | No console window appears | – | open | – | eyes | wfx |
+| A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | open | open | eyes | c3e 2 |
+| A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
+| A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | open | open | click | c3e 4 |
+| A7 | Humble with an expired session, dark and light theme | Reconnect and Logout fit in one row; Logout asks first and the log says `Humble disconnect: cleared` | open | – | – | click | c3e 3 |
+| A8 | Move Amazon's `.enc` file away, start, refresh; put it back | Reconnect, then Connected | open | – | – | auto | c3e 5 |
+| A9 | Sign out of Amazon and in again | `nile.log` has no first name, `Atna` or `Atnr`; `legendary.log` has no Epic or Windows name | – | open | – | click | c3i 5 |
+| A10 | Sign in to Steam and press Refresh | The library loads, with one `CM logon mode=authenticated` | open | – | – | click | c3j |
+| A11 | Start with the network off, turn it on after 15 s | The window is usable the whole time; a `CM logon` is followed by a failed step within 12 s | open | – | – | auto | c3j |
+| A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | open | – | eyes | art |
+| A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | open | – | click | fx4 |
+| A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | open | – | eyes | fx4 |
+| A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | open | – | auto | hqf |
+
+## B. Full disk and failed updates
+
+Use a 4 GB test disk and fill it at about a third of the download. One disk serves all of B.
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| B1 | GOG install with a language and a DLC (Windows: one that needs redistributables; Linux: one native and one Windows game) | The message names the disk, not installed, files kept, the row reads "(Failed)" with the arrow and the X | open: only the row and its buttons; the rest passed | open | open | auto | 8i2, c3k |
+| B2 | Free the space and press Retry, then Verify | The same choices, X only while it runs, installed, Verify is clean | open: only the choices; the rest passed | open | open | auto | 8i2, c3k |
+| B3 | B1 and B2 with Epic (Mac: also a game with a Mac build) | As B1 and B2; Windows: no uninstaller or permission prompt after the failure | open: only a native Mac build, the row and the choices; the rest passed | open | – | auto | 8i2, c3k |
+| B4 | B1 and B2 with Amazon; free as much as the whole game needs | As B3; Windows: the setup programs run only after the retry | open: only the row and the choices; the rest passed | open | – | auto | 8i2, c3k |
+| B5 | Look at the arrow and the X in a light and a dark theme | Readable, same size | open | – | – | eyes | c3k |
+| B6 | GOG: finish an update that runs the game's setup, then start the game | The update is no longer on offer and the game starts | pass | – | – | auto | 8i2, `55fb5b7d22` |
+| B7 | Fill the disk during an Epic and an Amazon update | "Update failed: the disk is full", old version kept, still on offer; works once there is space, and the game starts | open: needs an update on offer | – | – | auto | 8i2 |
+| B8 | Epic, after B7: free too little and update again, then Verify | It stops for space; Verify reads all files again and repairs | open: needs an update on offer | – | – | auto | 8i2 |
+| B9 | Update an Amazon game in a folder of your choice, with one settings file changed | Finished, files in that folder, nothing under `~/Games/nile` | open: needs an update on offer | – | – | auto | 8i2 |
+| B10 | Auto-update on: cancel a GOG or Epic update | The badge stays, it does not start again, the log says "already attempted this session"; starting it by hand works | open | – | – | auto | f25 |
+| B11 | Install a Proton version that is cut off, then one on a full disk | The notice names the version and the true reason; the row reads "Installation Failed" | – | – | open | auto | hqh 8 |
+| B12 | Update a native Linux GOG game, once with the network off | It updates; with the network off it fails and its files are still there | – | – | open | auto | fx4 |
+
+## C. Downloads queue
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| C1 | Two GOG or Epic downloads (Linux: a native GOG game): pause the running one, then Resume | The other starts; Resume waits its turn | pass | open | open | auto | hqe 1 |
+| C2 | Remove a paused download, once keeping and once deleting its files | The partial folder is kept or gone, nothing else changes | – | open | – | auto | hqe 2 |
+| C3 | Pause and resume a GOG download to the end | Installed. If it ends within seconds, keep its `install.log` | – | open | open | auto | hqe 3 |
+| C4 | Two GOG games with the same redistributables; then pause the redistributables with an Epic download behind | They run once; the Epic download goes ahead and the GOG game waits for them | – | open | – | auto | hqe 4, 5 |
+| C5 | GOG, Epic, Amazon: cancel; pause and resume; quit in the middle and start again. Also cancel a paused Steam install | A cancel is listed once as "(Canceled)" with one X; pause and quit never read "(Failed)"; the download carries on | open: only the row labels and the Steam install; the rest passed | – | – | auto | 8i2, c3k, ue7 19, 22 |
+| C6 | Quit during a download, start, cancel the one offered | Listed as canceled | open | – | – | auto | ue7 21 |
+| C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
+| C8 | Cancel, start the same one again, remove the old row | The new download goes on | open | – | – | auto | ue7 23 |
+| C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. Mac: only compare the percent with Steam's | open: only the percent | open | open | click | gjo |
+
+## D. Quit, sleep and moves
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| D1 | Move a large game, quit, No; quit again, Yes (Windows: from the tray and with the close button) | One box names the move; No goes on; Yes shows no "move failed" flash, `exit finished` is below 5000 ms; the same move works afterwards | open | open | open | auto | c3g 1 |
+| D2 | Quit during an uninstall (Mac: also a Steam game that GameLib deletes; Windows: Steam closed) | The box names the uninstall | open | open | – | auto | c3g 2 |
+| D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
+| D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
+| D5 | Quit with a bridge game and a download running | One box names both | open | – | – | auto | c3g 5 |
+| D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | open | open | open | auto | c3g 6 |
+| D7 | `kill -9` rsync during a move to another disk, check that a temp file is there, then Finish move. Again with Delete leftover | The temp file is gone and every file is there | open | – | – | auto | scz |
+| D8 | Move an Epic game with an installed DLC | Not refused, starts, old folder gone, game and DLC have the new path in `installed.json` | open: needs such a game | – | – | auto | 99 #12 |
+| D9 | Update an Epic game with an installed DLC | The DLC is updated and no other DLC is downloaded | open: needs such a game | – | – | auto | fx4 |
+
+## E. Uninstall
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| E1 | Steam running: uninstall from the game page, box ticked to erase settings, accept both | Gone from GameLib and Steam, badge gone within seconds, the settings file is gone | – | open | open | click | ue7 1, c3h 3, g7a |
+| E2 | The same from the card's menu | As E1 | – | open | open | click | ue7 2 |
+| E3 | Cancel in Steam's window | Still installed, settings kept; after two minutes "Steam didn't uninstall ..." | – | open | open | click | ue7 3, g7a |
+| E4 | Accept in Steam only after three minutes, then click into GameLib | The badge goes within a minute | – | open | open | click | c3h 4 |
+| E5 | Steam closed: uninstall. Then start Steam | Folder and manifest gone, Steam does not list it. Linux: `compatdata` and `shadercache` stay | – | open | open | auto | ue7 4, 15 |
+| E6 | Uninstall a game that is running | Refused with "... is running"; no Steam window | – | open | open | auto | ue7 5 |
+| E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | open | open | click | ue7 6 |
+| E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
+| E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | open | open | auto | ue7 8 |
+| E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | open | open | click | ue7 9, 10 |
+| E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | open | open | click | ue7 11 |
+| E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | open | open | auto | ue7 12, 13 |
+| E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
+| E14 | Steam from Flatpak or Snap, if in use: E1 | As E1 | – | – | open | click | ue7 14 |
+| E15 | Setting on, then off; page and card menu | On: the box, then GameLib removes it. Off: the box, then Steam's window | open | – | – | click | ue7 16, 17 |
+| E16 | Start two small Mac Steam games, uninstall the one with the higher app id; then quit both and uninstall | Refused, then removed | open | – | – | auto | ue7 18 |
+| E17 | Uninstall a game of several GB in Steam itself, click into GameLib once | The badge goes by itself within 60 s; note whether `focus reconcile` names it after `uninstalling:` | open | – | – | click | c3h 1, 2 |
+| E18 | Open the uninstall box of several bridge games, and "Remove all Steam installs"; answer No | Nothing normal is listed as extra | open | – | – | eyes | cdj 1, 4 |
+| E19 | Throwaway bridge game with an extra folder in `steamapps/common`: uninstall, keep the bottle, reinstall | The folder is still there | open | – | – | auto | cdj 2 |
+| E20 | Add a folder while that box is open, press Yes | A notice, and nothing is deleted | open | – | – | auto | cdj 3 |
+
+## F. Starting Steam games
+
+F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| F1 | A game without DRM (Linux: native), Steam closed: Play, Stop, Play, quit in the game | Starts, Steam stays closed, Playing, both ends are seen | – | open | open | auto | vij 1, 2, 4 |
+| F2 | A game that must run as administrator | Goes through Steam, no "Could not launch" | – | open | – | click | vij 3 |
+| F3 | Proton: a Windows game that has run through Steam; then from a second library with Proton in the first; then once through Steam | Saves are there, no process left, the end is seen; Steam starts it as before | – | – | open | click | vij 5, 6, 7 |
+| F4 | A Windows game never run through Steam, then run it once there | No Steam card, then the toggle | – | – | open | click | vij 8 |
+| F5 | A game with a Linux build, forced to Proton and started once through Steam | The Windows build starts with its saves; note `platform_override_source` in its manifest | – | – | open | click | vij 15 |
+| F6 | A native game started by a script: once online, once offline | Starts both times | – | – | open | auto | vij 16 |
+| F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | open | open | auto | vij 9, 13 |
+| F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
+| F9 | A before and an after script | Each runs once | open: only the before script | open | open | auto | vij 12 |
+| F10 | A Mac game and a bridge game without Steam | Both start as before | open | – | – | auto | vij 14 |
+| F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | open | open | click | vqa 1, 2, 3, 7 |
+| F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | open | – | – | auto | vqa 4, 5, 6 |
+| F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | open | open | click | hqg 1, 2 |
+| F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
+| F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | open | open | click | hqg 3 |
+| F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | open | open | auto | hqg 4 |
+| F17 | Bridge game with `"missingImports": ["SteamAPI_NotInTheShim"]` planted in its scan: Play twice | Warned before the first start only; the game starts; the log has the reason both times | open | – | – | auto | r7h |
+| F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
+| F19 | All Will Fall: subscribed Workshop items | Seen in the game (the log line and the Workshop link passed) | open | – | – | eyes | tdo |
+| F20 | Install a 32-bit Mac game | Its Windows version is offered once | open | – | – | auto | c3h 6 |
+
+## G. GOG
+
+On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| G1 | Install Balrum, decline the prompt, Try again | The banner can be read about 3 s before the prompt; none and no wait on the retry. Note Focus Assist | – | open | – | eyes | uac 1, 2, 3 |
+| G2 | Decline, leave "Setup didn't finish" open for over 8 minutes, then accept | Watchdog paused and re-armed (N above 480), one "Installation Finished", a queued game waits | – | open | – | click | uac 8 |
+| G3 | Play it and open its page; add its shortcuts again | The page stays; the shortcuts show Balrum's icon, Bloody Hell keeps its own | – | open | – | eyes | hqh 1, c3i 1 |
+| G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | open | – | eyes | uac 4 to 7 |
+| G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | open | open | auto | hqf |
+| G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | open | open | auto | hqf |
+| G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | open | – | auto | c3f 1 to 4 |
+| G8 | The version row at the narrowest window | The buttons wrap cleanly | open | open | – | eyes | c3f 5 |
+| G9 | A native Linux game | No Change version… unless pinned; a pinned one can be unpinned | – | – | open | auto | c3f |
+| G10 | Wine prefix field: the help link, and the folder button | Underlined, click and Enter open the page; the button opens the prefix | open: only the link | – | open | click | c3f 6, 100 #16 |
+| G11 | A game on a beta channel: Disabled, Apply | The normal version, also after an update | open | – | – | auto | fx4 |
+
+## H. Verify
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | open | – | auto | hqh 2, c3i 3 |
+| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open | – | auto | hqh 3 |
+| H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | open | – | auto | hqh 4 |
+| H4 | Amazon: Verify a good game, then with one byte changed | "All files verified"; "Repaired 1 damaged file"; the version stays | pass | – | – | auto | 8i2 |
+| H5 | A bottled Steam game with a depot this account cannot read, if there is one | Only part could be checked | – | – | – | auto | 8i2 |
+| H6 | Verify and stay; Verify and switch to another app | In-app message only; notification and message with the same words | pass | open | open | auto | eq7 1, 2, 8 |
+| H7 | A real failure while online; and a result while a store tab is in front | "Verify failed" with Retry in the row, no notification. For the store tab see `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md` first | open | – | – | click | eq7 4, 7 |
+| H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
+| H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
+
+## I. Other stores and the game page
+
+| # | Do | Expect | Mac | Win | Linux | Who | From |
+|---|---|---|---|---|---|---|---|
+| I1 | Sync an Epic game's saves by hand | `--save-path <redacted>` in both logs | – | open | – | auto | c3i 4 |
+| I2 | Launch an Epic game | `args=<redacted N>` and no game output in `legendary.log` | open | – | – | auto | c3i |
+| I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | open | – | auto | 99 A7 |
+| I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | open | – | eyes | 99 #44 |
+| I5 | Install, play and uninstall an Amazon game; can share B4 | Works, output read correctly | – | open | – | click | 99 #48 |
+| I6 | Install PowerShell 7, run the installer signature test | It reads a signed program | – | open | – | auto | 99 #50 |
+| I7 | GameLib in Windows Sandbox, without the Visual C++ runtime | The Visual C++ box appears | – | open | – | eyes | 99 #40 |
+| I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
+| I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
+| I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
+
+I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
+
+## At the next release
+
+| # | Do | Expect | Who | From |
+|---|---|---|---|---|
+| R1 | Look at the draft's files, publish, let `promote-updater-feed` run | Three `checks-passed-<platform>.txt`, no "DO NOT PUBLISH", the feed succeeds | auto | 99 #98 |
+| R2 | Mac: install it, close it, open a `gamelib://` link | The link is followed, no update box, the log says the check was skipped | click | 99 #99 |
+| R3 | Linux: let the AppImage update itself, then read `/proc/<pid>/environ` of a helper right after the relaunch | No `.mount_GameLi` path of the old version | auto | en4 |
+
+R1 and R2 keep their results in `99-UAT.md`.
+
+## Waiting for something not at hand
+
+| Check | Needs | From |
+|---|---|---|
+| A game runs inside gamescope (Linux) | A machine with gamescope | 99 #72 |
+| A start from a Snap shows its warning once | A GameLib Snap package | 99 #90 |
+| An EA or Ubisoft title installs its launcher after the signature check | An owned Epic game that uses one | 99 #51 |
+| One Humble Activate shows the game without a Refresh | An unrevealed key; `2026-12-07-humble-single-activate-needs-manual-refresh-to-show-the-game.md` stays pending | 94-32 |
+
+## If it happens
+
+- A game leaves the Steam account: Refresh drops its tile and details, a chosen route keeps its entry; off a Mac, note "licence packages
+  without contents" (c3h 7).
+- Humble blocks the sign-in: the refused message shows; note the time and rule id (c3e 6).
+- The first Humble refresh fails: "Couldn't refresh — no refresh has succeeded yet" (c3f).
+- A slow but working network logs `causes=timeout` at a Steam connect: the limits are too tight (c3j).
+- An uninstall takes a second longer or fails: look for "files left" in `gamelib.log` (ue7 24).
+
+## Results
+
+None yet since the merge. The Mac cells include the GOG, Epic and Amazon results of 2026-12-31 up to `4f6cf1709b`; their evidence is in the
+8i2 file. H5 is left to the tests, by the same record. Earlier results are in the source files.
+
+## Sources
+
+Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/`.
+
+| Key | Source |
+|---|---|
+| hqe, hqf, hqg, hqh | Summaries 261227-hqe to 261227-hqh; todo `2026-12-27-live-checks-of-batch-261227-hqd.md` |
+| c3e to c3k, fx4 | Summaries 261229-c3e to 261229-c3k and 261229-fx4; todo `2026-12-29-live-checks-of-batch-261229-c3d.md` |
+| 8i2 | `2026-12-28-live-checks-of-failed-installs-and-updates.md` |
+| ue7 | `2026-12-29-live-checks-of-the-steam-uninstall-fixes.md` |
+| vij | `2026-12-29-live-checks-of-launch-without-steam-on-windows-and-linux.md` |
+| vqa | `2026-12-30-live-check-of-launch-arguments-for-steam-games.md` |
+| gjo | `2026-12-31-live-checks-of-steam-update-rows.md` |
+| scz | `2026-12-30-live-check-of-quick-261230-scz.md` |
+| r7h | `2026-12-30-bridge-launches-a-game-whose-scan-found-missing-steam-functions.md` |
+| vmk | `2026-12-30-disable-nvapi64-for-every-godot-opengl-game-under-crossover.md` |
+| tdo | `2026-12-30-live-checks-of-batch-261230-tdo.md` |
+| art | `2026-12-04-offline-cover-art-live-check.md` |
+| uac | `2026-12-05-gog-setup-permission-notice-lead-live-check.md` |
+| wfx | `2026-12-25-store-helpers-flash-console-windows-on-windows.md` |
+| en4 | `2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md` |
+| cdj, eq7, f25, g7a | Summaries 261231-cdj, 261231-eq7, 261231-f25, 261231-g7a; no todo held cdj, eq7 and f25's cancel check |
+| 99 | `99-UAT.md`; todos `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md` (A7) and `-on-linux.md`, `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` and `-linux-`, `2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md`, `2026-12-27-live-checks-of-the-phase-99-update-fixes-before-the-next-release.md` |
+| 100 | `.planning/phases/100-game-page-without-the-menu/100-HUMAN-UAT.md` |
