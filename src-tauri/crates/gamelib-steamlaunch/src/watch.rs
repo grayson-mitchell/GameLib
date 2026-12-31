@@ -53,8 +53,8 @@
 //! recorded process is proven to be the same one. That follow sends `playing` itself, holds the poller's claim, and
 //! counts the game as up while a proven pid lives, the folder or the launcher root shows a process, or Steam's log,
 //! read from the resume on by the watch's rule, has a run open. It brings no offer, notice or after script. Known
-//! limits: Stop on a resumed game reaches what it reached before, the install folder only, so with only a launcher
-//! open it signals nothing; and a game whose every recorded process ended while GameLib was closed is not found,
+//! limits: Stop reaches the install folder and the launcher the game declares, so with only another launcher open it
+//! signals nothing; and a game whose every recorded process ended while GameLib was closed is not found,
 //! even when it runs on in a new one.
 //!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
@@ -150,6 +150,9 @@ pub struct WatchHandle {
     shown: AtomicBool,
     /// GameLib's quit cancelled the watch: its record stays for the next start.
     quit: AtomicBool,
+    /// The earliest start stamp known of this launch's processes. A declared launcher's process that started at or
+    /// after it belongs to the launch, so a Stop closes it (quick 261231-j1q).
+    launch_stamp: Mutex<Option<u64>>,
     state: Mutex<RunState>,
     changed: Condvar,
 }
@@ -227,6 +230,12 @@ impl WatchHandle {
         if st.playing_sent {
             st.reassert = true;
         }
+    }
+
+    /// Notes start stamps of this launch's processes; the earliest stays.
+    fn note_launch_stamps(&self, stamps: impl IntoIterator<Item = u64>) {
+        let mut earliest = locked(&self.launch_stamp);
+        *earliest = stamps.into_iter().chain(*earliest).min();
     }
 
     fn state(&self) -> MutexGuard<'_, RunState> {
@@ -457,6 +466,8 @@ pub struct WatchCancel {
     pub cancelled: bool,
     /// That watch had shown `launching`, so the frontend holds a Playing state only a `done` ends.
     pub shown: bool,
+    /// The earliest start stamp known of the launch's processes, for the stop of its declared launcher.
+    pub launch_stamp: Option<u64>,
 }
 
 /// `cancelSteamLaunchWatch`: cancels `app_id`'s running watch, if any, and drops it from the registry.
@@ -466,7 +477,7 @@ pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
 }
 
 /// [`cancel_watch`] as GameLib's quit does it (quick 261231-fqv): the watch keeps its record, because the quit may leave
-/// the game's launcher open, and a game it did end fails the proof at the next start.
+/// something of the game open, and a game it did end fails the proof at the next start.
 pub(crate) fn cancel_watch_for_quit(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
     cancel(registry, app_id, true)
 }
@@ -478,6 +489,7 @@ fn cancel(registry: &WatchRegistry, app_id: &str, quit: bool) -> WatchCancel {
         return WatchCancel {
             cancelled: false,
             shown: false,
+            launch_stamp: None,
         };
     };
     let shown = handle.shown();
@@ -485,9 +497,11 @@ fn cancel(registry: &WatchRegistry, app_id: &str, quit: bool) -> WatchCancel {
     handle.quit.store(quit, Ordering::SeqCst);
     handle.token.cancel();
     handle.notify();
+    let launch_stamp = *locked(&handle.launch_stamp);
     WatchCancel {
         cancelled: true,
         shown,
+        launch_stamp,
     }
 }
 
@@ -1034,6 +1048,7 @@ pub fn start_follow(
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
     let handle = WatchHandle::playing(now);
+    handle.note_launch_stamps(handoff.after_stamp);
     if let Some(running) = host.stop.watches.insert_new(app_id, handle.clone()) {
         log::info!("SteamGame.follow: a watch already runs for appId {app_id}; not following");
         return WatchStart {
@@ -1366,7 +1381,8 @@ impl Watch {
             // Steam's game log, once per look whatever the scan found, so it is never behind the folder.
             if let Some(log) = log.as_mut() {
                 log.poll(self.ctx.files.as_ref());
-                kept.name(&self.ctx, log.take_new_pids());
+                let named = kept.name(&self.ctx, log.take_new_pids());
+                self.handle.note_launch_stamps(named);
             }
             let in_folder = scanned.as_ref().is_ok_and(|pids| !pids.is_empty());
             // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) counts
@@ -1407,6 +1423,8 @@ impl Watch {
                     .as_ref()
                     .map(|pids| pids.iter().map(recorded_pid).collect())
                     .unwrap_or_default();
+                self.handle
+                    .note_launch_stamps(found.iter().map(|pid| pid.stamp));
                 self.keep_look(&mut kept, &found);
                 continue;
             }
@@ -1600,6 +1618,7 @@ impl Watch {
             self.transition(|st| (!st.done_sent && !self.stopped()).then_some("playing"));
         }
         let on_end = handoff.on_end;
+        let stop_launcher = handoff.launcher.clone().zip(handoff.after_stamp);
         let known = handoff.known;
         let hooks = FollowHooks {
             on_no_successor: handoff.on_no_successor,
@@ -1631,7 +1650,7 @@ impl Watch {
         self.finish(ticket.as_ref());
         if let Some(on_end) = on_end {
             if end == FollowEnd::Cancelled {
-                self.wait_until_stopped(folder);
+                self.wait_until_stopped(folder, stop_launcher.as_ref());
             }
             if !self.ctx.shutting_down() {
                 on_end();
@@ -1640,11 +1659,16 @@ impl Watch {
         drop(registrant);
     }
 
-    /// Waits, at most [`STOPPED_WAIT`], until a Stop has ended every process under `folder`.
-    fn wait_until_stopped(&self, folder: &str) {
+    /// Waits, at most [`STOPPED_WAIT`], until a Stop has ended every process under `folder`
+    /// and every process of the launch under its declared launcher's root.
+    fn wait_until_stopped(&self, folder: &str, launcher: Option<&(LauncherRoot, u64)>) {
         let deadline = self.ctx.clock.now_ms() + STOPPED_WAIT.as_millis() as u64;
         while self.ctx.clock.now_ms() < deadline {
             if self.scan(folder).is_ok_and(|found| found.is_empty())
+                && launcher.is_none_or(|(launcher, after)| {
+                    self.scan(&launcher.root)
+                        .is_ok_and(|found| found.iter().all(|pid| pid.stamp < *after))
+                })
                 || !self.ctx.clock.sleep(CANCEL_SLICE)
             {
                 return;
@@ -2002,7 +2026,8 @@ mod tests {
             cancel_watch(&registry, "1"),
             WatchCancel {
                 cancelled: false,
-                shown: false
+                shown: false,
+                launch_stamp: None
             }
         );
         let handle = WatchHandle::new();
