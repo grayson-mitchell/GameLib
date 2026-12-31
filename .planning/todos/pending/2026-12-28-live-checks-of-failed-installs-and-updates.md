@@ -98,5 +98,12 @@ on offer)
   download carried on by itself after the restart, and the cancel removed the files and legendary's resume file. Each resume started the
   big file in progress again, which is legendary's own limit: `2026-12-31-epic-resume-starts-a-part-downloaded-file-again.md`.
 
-Still open: a failed Epic update (no game has one on offer), a full disk with a native Mac Epic game, Amazon on macOS (install, Verify,
-update), cancel, pause and quit for GOG and Amazon, the Steam bottle game with an unreadable depot, and all of Windows and Linux.
+**2026-12-31, macOS, Amazon (Squirrel with a Gun, 3.6 GB, a 7 GB test disk filled the same way)**
+
+- Install with a full disk: passed. nile printed only "Checksum error", and GameLib still named the full disk; not recorded as
+  installed, the part-downloaded file stayed, nothing started again.
+- Install again with space free: carried on at 20 %. Pause at 40 % and resume: carried on at 41 %. Quit at 58 % and start again: carried
+  on by itself at 59 % and ended as installed. Verify: every file matched.
+
+Still open: a failed Epic update (no game has one on offer), a full disk with a native Mac Epic game, Verify of a damaged Amazon game, an
+Amazon update, a cancel for Amazon, cancel, pause and quit for GOG, the Steam bottle game with an unreadable depot, and all of Windows and Linux.
