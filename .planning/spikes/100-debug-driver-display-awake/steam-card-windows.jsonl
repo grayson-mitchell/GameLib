@@ -1,0 +1,11 @@
+{"s":"2.2","check":"F7 Portal (400)","pass":true,"seen":{"verdict":{"applies":true,"kind":"windows","warning":"steam-api"},"shown":true,"empty":false,"switch":"on offer","info":false,"reason":null}}
+{"s":"4.5","check":"F7 The Wolf Among Us (250320)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"6.8","check":"F7 Wasteland 1 - The Original Classic (259130)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"9.0","check":"F7 No Man's Sky (275850)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"11.3","check":"F7 Raft (648800)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"13.5","check":"F7 Clair Obscur: Expedition 33 (1903340)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"15.8","check":"F7 Avowed (2457220)","pass":true,"seen":{"verdict":{"applies":false,"reason":"steam-drm"},"shown":true,"empty":false,"switch":"off","info":true,"reason":"Not available: this game uses Steam DRM, which needs the Steam app."}}
+{"s":"18.5","check":"F7 ENDLESS Space™ 2 (392110)","pass":true,"seen":{"verdict":{"applies":true,"kind":"windows","warning":"unknown"},"shown":true,"empty":false,"switch":"on offer","info":false,"reason":null}}
+{"s":"20.8","check":"F7 Avernum 6 (206060)","pass":true,"seen":{"verdict":{"applies":true,"kind":"windows","warning":"steam-api"},"shown":true,"empty":false,"switch":"on offer","info":false,"reason":null}}
+{"s":"20.8","check":"a game with DRM and one without were seen","pass":true,"seen":["on offer","drm"]}
+{"s":"20.8","verdict":"pass","checks":10}

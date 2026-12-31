@@ -119,7 +119,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F4 | A Windows game never run through Steam, then run it once there | No Steam card, then the toggle | – | – | open | click | vij 8 |
 | F5 | A game with a Linux build, forced to Proton and started once through Steam | The Windows build starts with its saves; note `platform_override_source` in its manifest | – | – | open | click | vij 15 |
 | F6 | A native game started by a script: once online, once offline | Starts both times | – | – | open | auto | vij 16 |
-| F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | open | open | auto | vij 9, 13 |
+| F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | pass | open | auto | vij 9, 13 |
 | F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
 | F9 | A before and an after script | Each runs once | pass | pass | open | auto | vij 12 |
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
@@ -238,6 +238,8 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   as on the Mac (todo of 2027-01-01).
 - F1: pass (`launch-windows-closed.jsonl`) with Avernum 6. Steam stayed closed and wrote nothing to its log. The setting was turned on by script, and
   the quit in the game was a close request to its window.
+- F7: pass (`steam-card-windows.jsonl`). The switch is off, with "Not available: this game uses Steam DRM ..." behind the (i), for the six installed
+  games GameLib finds DRM in, such as Raft. It is on offer for Portal, Avernum 6 and ENDLESS Space 2. No empty Steam card.
 - F9: pass (`launch-windows-direct.jsonl`, `launch-windows-steam.jsonl`). Each script once for Avernum 6 and Avernum 5 without Steam, none when Steam starts Avernum 6.
 - D6: pass with Avernum 6, then Avernum 5, counted by `powercfg /requests`. In the other order Avernum 5 crashed by itself.
 
