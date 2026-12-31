@@ -450,6 +450,7 @@ async fn a_running_update_is_a_row_at_the_next_check_with_the_monitors_figures()
             bytes_done: 512.0,
             bytes_total: 1024.0,
             speed_bytes_per_sec: None,
+            percent: None,
         }),
     );
     f.check().await;
@@ -686,6 +687,7 @@ async fn the_percent_does_not_go_back_and_stays_below_100() {
             bytes_done: done,
             bytes_total: total,
             speed_bytes_per_sec: None,
+            percent: None,
         })
     };
     f.monitor.inject_reading(APP, reading(600.0, 1000.0));
@@ -701,6 +703,30 @@ async fn the_percent_does_not_go_back_and_stays_below_100() {
     f.monitor.inject_reading(APP, reading(100.0, 2000.0));
     f.check().await;
     assert_eq!(f.row(APP)["percent"], 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_percent_counts_reused_content_with_and_without_a_reading() {
+    let f = fx();
+    f.updating(APP);
+    f.log(&format!(
+        "[2026-12-31 12:57:10] AppID {APP} update started : download 0/1000, store 0/0, reuse 0/700, delta 0/0, stage 0/1000 \r\n"
+    ));
+    f.start().await;
+    f.check().await;
+    assert_eq!(f.row(APP)["percent"], 70);
+    f.monitor.inject_reading(
+        APP,
+        Some(DownloadReading {
+            bytes_done: 500.0,
+            bytes_total: 1000.0,
+            speed_bytes_per_sec: None,
+            percent: Some(85.0),
+        }),
+    );
+    f.check().await;
+    assert_eq!(f.row(APP)["percent"], 85);
+    assert_eq!(f.row(APP)["bytes"], "500 B");
 }
 
 #[tokio::test(start_paused = true)]

@@ -430,7 +430,10 @@ pub fn update_step(
             Some(("managedBySteam", json!(true))),
         ));
         if total > 0.0 {
-            let raw = (done / total) * 100.0;
+            let raw = live
+                .and(obs.monitor.as_ref())
+                .and_then(|m| m.percent)
+                .unwrap_or((done / total) * 100.0);
             if raw.is_finite() {
                 let percent = js_round(raw).clamp(0.0, 99.0) as i64;
                 let mut progress = Map::new();

@@ -368,6 +368,7 @@ fn live_progress_on_mac_native_uses_monitor_reading() {
         bytes_done: 500.0,
         bytes_total: 1000.0,
         speed_bytes_per_sec: None,
+        percent: None,
     });
     let s = update_step(&mut a, 1, AcfSource::Native, APP, &o);
     assert_eq!(
@@ -383,6 +384,25 @@ fn live_progress_on_mac_native_uses_monitor_reading() {
     );
 }
 
+#[test]
+fn a_readings_own_percent_beats_the_share_of_the_download() {
+    let mut a = AwaitingUpdate::new("100", None, 0);
+    let mut f = fields(6, "100", None);
+    f.bytes_to_download = 1000;
+    let mut o = obs(Some(f));
+    o.is_mac = true;
+    o.monitor = Some(DownloadReading {
+        bytes_done: 140.0,
+        bytes_total: 1000.0,
+        speed_bytes_per_sec: None,
+        percent: Some(74.5),
+    });
+    let s = update_step(&mut a, 1, AcfSource::Native, APP, &o);
+    let progress = progress_payload(&s.effects).unwrap()["progress"].clone();
+    assert_eq!(progress["percent"], json!(75));
+    assert_eq!(progress["bytes"], json!("140 B"));
+}
+
 fn windows_obs(live: bool) -> UpdateObservation {
     let mut f = fields(1030, "100", Some("200"));
     f.bytes_to_download = 1000;
@@ -393,6 +413,7 @@ fn windows_obs(live: bool) -> UpdateObservation {
         bytes_done: 700.0,
         bytes_total: 1000.0,
         speed_bytes_per_sec: None,
+        percent: None,
     });
     o
 }

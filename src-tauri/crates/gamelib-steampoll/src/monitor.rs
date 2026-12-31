@@ -139,6 +139,9 @@ pub struct DownloadReading {
     pub bytes_done: f64,
     pub bytes_total: f64,
     pub speed_bytes_per_sec: Option<f64>,
+    /// How far the whole update is when that is not `bytes_done / bytes_total`
+    /// ([`ActiveUpdate::percent`](crate::progress::ActiveUpdate::percent)).
+    pub percent: Option<f64>,
 }
 
 struct Monitor {
@@ -394,6 +397,7 @@ impl DownloadMonitor {
             bytes_done,
             bytes_total: upd.download_total,
             speed_bytes_per_sec: window_rate(&g.samples, self.clock.now_ms() as f64),
+            percent: upd.percent(bytes_done),
         })
     }
 
