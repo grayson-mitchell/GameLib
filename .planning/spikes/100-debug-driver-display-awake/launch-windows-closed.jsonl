@@ -1,0 +1,8 @@
+{"s":"10.0","started":"206060","ms":1728,"button":"PLAYING (STOP)","alive":1}
+{"s":"11.1","check":"F1 before Stop: playing, Steam closed","pass":true,"seen":{"button":"PLAYING (STOP)","notices":""}}
+{"s":"12.8","stopped":"206060","ms":693}
+{"s":"15.3","check":"F1 Stop: the end is seen, Steam closed","pass":true,"seen":{"button":"PLAY NOW (WITH LOGS)","lines":["]:         launch without Steam: appId 206060: the launch process exited 8772 ms after start (ended by GameLib), pid 9696, exit code 1"],"notices":""}}
+{"s":"22.6","started":"206060","ms":1747,"button":"PLAYING (STOP)","alive":1}
+{"s":"23.7","check":"F1 before a quit in the game: playing, Steam closed","pass":true,"seen":{"button":"PLAYING (STOP)","notices":""}}
+{"s":"40.5","check":"F1 a quit in the game: the end is seen, Steam closed","pass":true,"seen":{"button":"PLAY NOW (WITH LOGS)","lines":["]:         launch without Steam: appId 206060: the launch process exited 21316 ms after start (not ended by GameLib), pid 32028, exit code 0"],"notices":""}}
+{"s":"40.8","verdict":"pass","checks":4}

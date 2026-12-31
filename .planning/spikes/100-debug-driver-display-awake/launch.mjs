@@ -1,11 +1,12 @@
 // LIVE-CHECKS F9, F10, F12 on macOS: scripts, Launch without Steam and launch arguments, for a Mac game and a bridge game.
-// On Windows F9 only, with the parts direct (Avernum 5 and 6 without Steam) and steam (Avernum 6 through Steam).
+// On Windows F9 only, with the parts direct (Avernum 5 and 6 without Steam) and steam (Avernum 6 through Steam). F1 there with the
+// part closed, which must be named and needs Steam closed.
 // LIMBO needs Steam (it ends at once without it), so Machinarium is the Mac game without Steam.
 // Usage: node launch.mjs <folder for the script's record> [direct|bridge|steam|crash ...], one part at a time or all
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { page, sleep, until, windows } from './drive.mjs'
+import { page, running, sleep, until, windows } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices, open, press, processes, set, start, stop } from './games.mjs'
 
 const [MAC, DIRECT, BRIDGE] = ['48000', '40700', '206040']
@@ -32,6 +33,34 @@ const delivered = (seconds) =>
   execFileSync('/usr/bin/log', ['show', '--last', `${seconds}s`, '--info', '--predicate', 'process == "NotificationCenter"'], { encoding: 'utf8' })
     .split('\n')
     .filter((l) => /addDelivered for com\.(apple\.Terminal|gamelib)/.test(l))
+/** Play, Stop, Play and a quit in the game, with Steam closed all the time. */
+const withSteamClosed = async (id) => {
+  const steam = () => running('/Steam/steam.exe').length
+  // Steam writes here whenever it starts, so a start between two looks is seen too.
+  const steamLog = 'C:/Program Files (x86)/Steam/logs/console_log.txt'
+  const size = () => statSync(steamLog).size
+  if (steam()) throw new Error('Steam is running')
+  const before = size()
+  const steamStayedClosed = () => !steam() && size() === before
+  await set(id, { ...NONE, launchWithoutSteam: true })
+  for (const end of ['Stop', 'a quit in the game']) {
+    markLog()
+    await start(id)
+    const button = await main()
+    check(`F1 before ${end}: playing, Steam closed`, processes(id).length && /playing/i.test(button) && steamStayedClosed(), { button, notices: await notices() })
+    if (end === 'Stop') await stop(id)
+    else {
+      // GameLib takes a game that ends within 15 s for one that needs Steam.
+      await sleep(13000)
+      // Asks the window to close, as its X does.
+      for (const l of processes(id)) execFileSync('taskkill', ['/PID', l.split(' ')[0]])
+      await until('the end is seen', 45, async () => !processes(id).length && /^play/i.test(await main()))
+    }
+    await sleep(2000)
+    const lines = logLines(/launch process exited|offer/).map((l) => l.slice(30))
+    check(`F1 ${end}: the end is seen, Steam closed`, lines.some((l) => l.includes('launch process exited')) && steamStayedClosed(), { button: await main(), lines, notices: await notices() })
+  }
+}
 const NONE = { beforeLaunchScriptPath: '', afterLaunchScriptPath: '', launcherArgs: '', launchWithoutSteam: false }
 
 const play = async (id, name, values, extra) => {
@@ -61,6 +90,7 @@ try {
   if (windows) {
     if (wanted('direct')) for (const id of WINDOWS) await play(id, `${id} without Steam`, { ...scripts, launchWithoutSteam: true })
     if (wanted('steam')) await play(WINDOWS[0], `${WINDOWS[0]} through Steam`, scripts)
+    if (parts.includes('closed')) await withSteamClosed(WINDOWS[0])
   }
   if (onMac('direct')) await play(DIRECT, 'Mac game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })
   if (onMac('bridge')) await play(BRIDGE, 'bridge game without Steam', { ...scripts, launchWithoutSteam: true, launcherArgs: ARG })

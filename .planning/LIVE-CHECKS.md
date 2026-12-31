@@ -113,7 +113,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| F1 | A game without DRM (Linux: native), Steam closed: Play, Stop, Play, quit in the game | Starts, Steam stays closed, Playing, both ends are seen | – | open | open | auto | vij 1, 2, 4 |
+| F1 | A game without DRM (Linux: native), Steam closed: Play, Stop, Play, quit in the game | Starts, Steam stays closed, Playing, both ends are seen | – | pass | open | auto | vij 1, 2, 4 |
 | F2 | A game that must run as administrator | Goes through Steam, no "Could not launch" | – | open | – | click | vij 3 |
 | F3 | Proton: a Windows game that has run through Steam; then from a second library with Proton in the first; then once through Steam | Saves are there, no process left, the end is seen; Steam starts it as before | – | – | open | click | vij 5, 6, 7 |
 | F4 | A Windows game never run through Steam, then run it once there | No Steam card, then the toggle | – | – | open | click | vij 8 |
@@ -236,7 +236,9 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - E6: pass (`uninstall-windows-running.jsonl`) with Avernum 6, started from Steam. GameLib saw it as playing, so its Uninstall button was off; the
   call behind the button was refused with the notice, and Steam's log has no uninstall request. Afterwards GameLib showed Play while the game ran,
   as on the Mac (todo of 2027-01-01).
-- F9: pass (`launch-windows-*.jsonl`). Each script once for Avernum 6 and Avernum 5 without Steam, none when Steam starts Avernum 6.
+- F1: pass (`launch-windows-closed.jsonl`) with Avernum 6. Steam stayed closed and wrote nothing to its log. The setting was turned on by script, and
+  the quit in the game was a close request to its window.
+- F9: pass (`launch-windows-direct.jsonl`, `launch-windows-steam.jsonl`). Each script once for Avernum 6 and Avernum 5 without Steam, none when Steam starts Avernum 6.
 - D6: pass with Avernum 6, then Avernum 5, counted by `powercfg /requests`. In the other order Avernum 5 crashed by itself.
 
 Windows, 2026-12-31: A3 and A12 passed, evidence in the wfx and art files. I3 was not run: the operator waived it on a stub-game
