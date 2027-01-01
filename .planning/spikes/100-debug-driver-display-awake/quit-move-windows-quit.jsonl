@@ -1,0 +1,7 @@
+{"s":"12.8","game":"1207659037","from":"%USERPROFILE%\\Games\\GameLib\\Alan Wake","to":"D:\\GameLib-D1\\Alan Wake","files":459,"bytes":9671582185,"sum":"15cd274357aac8f4"}
+{"s":"17.7","check":"D1 the box names the move, from the tray and from the X","pass":true,"seen":{"tray":"A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders. Quit anyway?","x":"A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders. Quit anyway?"}}
+{"s":"17.7","check":"D1 No: the move goes on","pass":true,"seen":{"started":1082,"no":{"at":1621,"files":44,"bytes":1893025216},"on":{"at":2130,"robocopy":1,"files":52,"bytes":4960396692}}}
+{"s":"18.0","check":"D1 Yes: GameLib closes in time and the copy with it","pass":true,"seen":{"yes":2538,"gone":3547,"exitMs":512,"lines":["[INFO]:    [Shell]:           quit (tray Quit): started","[INFO]:    [Shell]:           quit (tray Quit): stayed","[INFO]:    [Shell]:           quit (window close): started","[ERROR]:   [Backend]:         Error while moving 1207659037 to D:\\GameLib-D1: gog_move_install:shutdown ","[INFO]:    [Shell]:           exit finished in 512 ms"]}}
+{"s":"18.0","check":"D1 Yes: no \"move failed\" shown or logged","pass":false,"seen":{"shown":""}}
+{"s":"29.3","check":"D1 the game is whole in its old folder","pass":true,"seen":{"after":{"files":459,"bytes":9671582185,"sum":"15cd274357aac8f4"},"leftInTheNewFolder":{"files":52,"bytes":4960396692}}}
+{"s":"29.3","verdict":"fail","checks":5}

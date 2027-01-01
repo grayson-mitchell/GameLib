@@ -58,6 +58,9 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **E5:** `node uninstall.mjs closed <appId>`, with Steam closed, **really deletes the game** and its GameLib settings. Then start Steam and run
   `node uninstall.mjs listed <appId>`. Steam's answer comes from `steam.exe +app_status <appId>`, which writes to `console_log.txt`; the registry's
   `Installed` is not reliable. Avernum 5 was removed this way, so D6 and F9 need it installed again.
+- **D1:** `node quit-move.mjs quit gog <appId> <folder on another drive>` quits twice during a move, through `quit-box.ps1`: the tray's Quit and the
+  window's X are real, and so are the box's buttons. Start GameLib again and run `finish gog <appId>`, then `move gog <appId> <old folder>` to put the
+  game back. It needs a GOG, Epic or Amazon game of several GB: GameLib moves Steam games on macOS only. GOG's setup may ask for permission after a move.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
@@ -72,6 +75,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `uninstall-windows-closed.jsonl`, `uninstall-windows-listed.jsonl` | E5 pass, 8 s and 22 s |
 | `uninstall-windows-locked-1.jsonl`, `uninstall-windows-locked-2.jsonl` | E12 before the fix: the log does not name the locked file (1 did by luck), the rest pass, 15 s each |
 | `uninstall-windows-locked-3-fixed.jsonl` | E12 pass, 15 s |
+| `quit-move-windows-quit.jsonl`, `-finish`, `-back` | D1: an error notification after Yes, the rest passes; 30 s, 54 s and 46 s |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
