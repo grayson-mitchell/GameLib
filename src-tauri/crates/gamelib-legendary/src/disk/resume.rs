@@ -2,7 +2,8 @@
 //!
 //! - `<appName>.resume` records the files of an interrupted download. A cancel that deletes the install folder must
 //!   delete it too, or a later install of the title starts from a resume file whose files are gone (todo
-//!   2026-12-11-legendary-cancel-with-delete-leaves-the-resume-file, quick 261220-gsq).
+//!   2026-12-11-legendary-cancel-with-delete-leaves-the-resume-file, quick 261220-gsq). `<appName>.resume.partial`
+//!   beside it is the patched legendary's (`meta/legendary/`): what is there of the half-written files. It goes with it.
 //! - `<appName>.repair` lists the files a repair (`repair`, and `update --repair-and-update`) found or made right. With
 //!   it there legendary hashes nothing, so a Verify removes it first, and so does a failed run that legendary recorded
 //!   (quick 261228-8i2).
@@ -32,6 +33,11 @@ pub fn resume_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
     tmp_file(paths, app_name, "resume")
 }
 
+/// What is there of the half-written files of `app_name`, which GameLib's patched legendary keeps beside the resume file.
+fn half_written_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
+    tmp_file(paths, app_name, "resume.partial")
+}
+
 /// The list of checked files a repair of `app_name` keeps.
 pub fn repair_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
     tmp_file(paths, app_name, "repair")
@@ -50,9 +56,12 @@ fn remove(file: Option<PathBuf>) -> Result<bool, String> {
     }
 }
 
-/// Deletes the resume file of `app_name`: `Ok(false)` when there is none. See [`remove`] for the error.
+/// Deletes the resume file of `app_name` and the one of its half-written files: `Ok(false)` when there is neither. Both
+/// are tried, and the first error is the answer. See [`remove`] for the error.
 pub fn remove_resume_file(paths: &LegendaryPaths, app_name: &str) -> Result<bool, String> {
-    remove(resume_file(paths, app_name))
+    let list = remove(resume_file(paths, app_name));
+    let half_written = remove(half_written_file(paths, app_name));
+    Ok(list? | half_written?)
 }
 
 /// Deletes the repair file of `app_name`: `Ok(false)` when there is none. See [`remove`] for the error. The caller holds
@@ -104,6 +113,29 @@ mod tests {
         assert_eq!(remove_resume_file(&paths, "app"), Ok(true));
         assert!(!tmp.join("app.resume").exists());
         assert!(tmp.join("other.resume").exists());
+    }
+
+    #[test]
+    fn removing_takes_the_half_written_files_too_with_or_without_a_resume_file() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let tmp = paths.config_dir.join("tmp");
+        std::fs::create_dir_all(&tmp).unwrap();
+        for names in [
+            &["app.resume", "app.resume.partial"][..],
+            &["app.resume.partial"],
+        ] {
+            for name in names {
+                std::fs::write(tmp.join(name), b"x").unwrap();
+            }
+            std::fs::write(tmp.join("other.resume.partial"), b"x").unwrap();
+            assert_eq!(remove_resume_file(&paths, "app"), Ok(true));
+            for name in names {
+                assert!(!tmp.join(name).exists(), "{name}");
+            }
+            assert!(tmp.join("other.resume.partial").exists());
+            assert_eq!(remove_resume_file(&paths, "app"), Ok(false));
+        }
     }
 
     #[test]

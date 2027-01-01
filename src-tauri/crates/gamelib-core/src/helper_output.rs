@@ -2,7 +2,8 @@
 //! run that failed, so the exit code decides nothing on its own.
 //!
 //! Every line is read from the source of the pinned versions: legendary 0.21.0, gogdl 1.4.1 and nile 1.2.0. A version bump in
-//! `meta/releaseTags.ts` must check every line here again.
+//! `meta/releaseTags.ts` must check every line here again. So must a change of `meta/legendary/resume-downloads.patch`:
+//! the patched legendary stops at the first `Writing for ... failed!`, says nothing of an end then, and still exits 0.
 //!
 //! A line counts only from its first character, at the helper's own marker, and only on its own pipe, so a game title or a
 //! file name in the middle of a line says nothing.
