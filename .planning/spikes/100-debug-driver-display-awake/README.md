@@ -65,6 +65,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   permission for GOG's uninstaller. With `steam <appId>`, Steam must be closed, and it quits once; then start Steam and run `uninstall.mjs listed <appId>`. `quit-box.mjs` is the part it shares with `quit-move.mjs`.
 - **D4:** `node quit-game.mjs gog <appId>` starts an installed game by a link, quits GameLib with the X and answers Yes, which ENDS THE GAME at once.
   Start GameLib again and add `after` to read what flashed in its page before the exit.
+- **G6:** `node wrong-folder.mjs away|after|back <appId> ...`, in that order, with GameLib started again before `after`. It moves an installed GOG
+  game's folder and uses GameLib's real folder picker. The full usage is at the top of the script.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
@@ -85,6 +87,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `quit-uninstall-windows.jsonl` | D2 pass for a GOG game, 88 s |
 | `quit-uninstall-windows-steam.jsonl` | D2 pass for a Steam game with Steam closed, 7 s, then Steam's own answer |
 | `quit-game-windows.jsonl` | D4 pass, 18 s; its first line is the `after` of a run just before it |
+| `wrong-folder-windows.jsonl` | G6 pass: 12 s, 16 s and 7 s |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |

@@ -4,6 +4,7 @@
 #   tray          opens the tray icon's menu and chooses Quit
 #   box           waits up to 5 s for GameLib's message box and answers its text and buttons
 #   press <name>  presses that button of the box
+#   folder <path> waits for GameLib's folder picker, types the path and chooses it; an empty path cancels it
 #   last <name>   presses it, then answers every other box GameLib shows until it has ended, for up to 15 s
 param([Parameter(Mandatory)][int]$GameLibPid)
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
@@ -23,6 +24,14 @@ public static class Win {
     IntPtr found = IntPtr.Zero;
     EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p != pid || (visible && !IsWindowVisible(h))) return true;
       var s = new StringBuilder(256); GetClassName(h, s, 256); if (s.ToString() != cls) return true; found = h; return false; }, IntPtr.Zero);
+    return found;
+  }
+  [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  /// The control of that class and id, at any depth.
+  public static IntPtr Control(IntPtr box, string cls, int id) {
+    IntPtr found = IntPtr.Zero;
+    EnumChildWindows(box, (h, l) => { var c = new StringBuilder(64); GetClassName(h, c, 64); if (c.ToString() != cls || GetDlgCtrlID(h) != id || !IsWindowVisible(h)) return true; found = h; return false; }, IntPtr.Zero);
     return found;
   }
   [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, Each f, IntPtr l);
@@ -78,6 +87,18 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $all = [Win]::Buttons((Wait-Window '#32770'))
         if (-not $all.ContainsKey($name)) { throw "no button $name" }
         [void][Win]::PostMessage($all[$name], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
+      }
+      'folder' {
+        $h = Wait-Window '#32770'
+        for ($i = 0; $i -lt 60; $i++) { $edit = [Win]::Control($h, 'Edit', 1152); if ($edit -ne [IntPtr]::Zero) { break }; Start-Sleep -Milliseconds 50 }
+        if ($edit -eq [IntPtr]::Zero) { throw 'the box is no folder picker' }
+        Start-Sleep -Milliseconds 700 # it fills the field itself when it opens
+        if ($name) { [void][Win]::SendMessage($edit, 0x0C, [IntPtr]::Zero, $name) } # WM_SETTEXT
+        $button = [Win]::Control($h, 'Button', $(if ($name) { 1 } else { 2 }))
+        if ($button -eq [IntPtr]::Zero) { throw 'no button in the picker' }
+        [void][Win]::PostMessage($button, 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
+        for ($i = 0; $i -lt 60 -and [Win]::Find($GameLibPid, '#32770', $true) -ne [IntPtr]::Zero; $i++) { Start-Sleep -Milliseconds 50 }
+        $a.closed = [Win]::Find($GameLibPid, '#32770', $true) -eq [IntPtr]::Zero
       }
       'last' {
         $first = Wait-Window '#32770'

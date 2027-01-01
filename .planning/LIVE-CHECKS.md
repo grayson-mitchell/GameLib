@@ -8,8 +8,8 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 - **Mac, Win, Linux:** `open`, `pass`, `fail`, or `–` (not needed there). Write the result in the cell, and evidence under Results.
 - **Who:** `auto` = a script can do and check it. `click` = you act in GameLib or Steam, a script prepares it and reads the logs and files.
   `eyes` = only a person can judge it. A script can drive the
-  app's own page on macOS and Windows (spike 100, `.planning/spikes/100-debug-driver-display-awake/`). Not tried: Linux, system boxes and pickers, and
-  quitting. Read `auto` as `click` where a row needs one of those.
+  app's own page on macOS and Windows (spike 100, `.planning/spikes/100-debug-driver-display-awake/`). On Windows scripts also quit GameLib and operate its
+  boxes and folder picker (`quit-box.ps1`). Not tried: Linux, and those on macOS. Read `auto` as `click` where a row needs one of them.
 - **From:** the source, listed at the end. Its file holds the full steps and the exact texts and log lines.
 - A failure gets a todo of its own. Fix failures as one batch, then run only their rows again.
 - Run every row of one system on one commit. Use games that can be installed again, and agree on them with the operator first.
@@ -145,7 +145,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | G3 | Play it and open its page; add its shortcuts again | The page stays; the shortcuts show Balrum's icon, Bloody Hell keeps its own | – | open | – | eyes | hqh 1, c3i 1 |
 | G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | open | – | eyes | uac 4 to 7 |
 | G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | open | open | auto | hqf |
-| G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | open | open | auto | hqf |
+| G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | pass | open | auto | hqf |
 | G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | open | – | auto | c3f 1 to 4 |
 | G8 | The version row at the narrowest window | The buttons wrap cleanly | open | open | – | eyes | c3f 5 |
 | G9 | A native Linux game | No Change version… unless pinned; a pinned one can be unpinned | – | – | open | auto | c3f |
@@ -250,6 +250,9 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - D4: pass (`quit-game-windows.jsonl`) with Balrum from GOG, run twice. The link started it in 4.5 s. Quit with the X: "Balrum is running. Quitting
   GameLib closes it. Quit anyway?" After Yes GameLib and the game closed in 0.7 s, with no other box and no line of a failed link launch. The link was
   given to the test build as Windows gives it, as the argument of a second start; Windows' own setting opens the installed GameLib.
+- G6 on Windows: pass (`wrong-folder-windows.jsonl`) with Balrum from GOG, moved by hand from `Games\GameLib` to `Games`, through the real folder picker.
+  `Games` itself was refused ("Couldn't set the install folder", `not-the-game-folder` in the log, old path kept). Its own folder was taken, was still
+  there after a restart, and the game started from it. Put back the same way; GameLib's record of it is as before.
 - E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
   never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want
   to uninstall ...?" and does not say that GameLib deletes the files, as planned (row 2 of the table in 261228-ue7-01-PLAN).
