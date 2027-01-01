@@ -58,6 +58,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **E5:** `node uninstall.mjs closed <appId>`, with Steam closed, **really deletes the game** and its GameLib settings. Then start Steam and run
   `node uninstall.mjs listed <appId>`. Steam's answer comes from `steam.exe +app_status <appId>`, which writes to `console_log.txt`; the registry's
   `Installed` is not reliable. Avernum 5 was removed this way, so D6 and F9 need it installed again.
+- **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
 - The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
@@ -71,6 +72,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `uninstall-windows-closed.jsonl`, `uninstall-windows-listed.jsonl` | E5 pass, 8 s and 22 s |
 | `uninstall-windows-locked-1.jsonl`, `uninstall-windows-locked-2.jsonl` | E12 before the fix: the log does not name the locked file (1 did by luck), the rest pass, 15 s each |
 | `uninstall-windows-locked-3-fixed.jsonl` | E12 pass, 15 s |
+| `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
 | `last-played-windows.jsonl` | F16 pass, 84 s |

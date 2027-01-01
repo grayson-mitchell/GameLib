@@ -94,7 +94,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E6 | Uninstall a game that is running | Refused with "... is running"; no Steam window | – | pass | open | auto | ue7 5 |
 | E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | open | open | click | ue7 6 |
 | E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
-| E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | open | open | auto | ue7 8 |
+| E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | pass | open | auto | ue7 8 |
 | E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | open | open | click | ue7 9, 10 |
 | E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | open | open | click | ue7 11 |
 | E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | pass | open | auto | ue7 12, 13 |
@@ -237,6 +237,9 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   has ticked. Folder and manifest were gone 1.5 s after Yes, nothing else in the library changed, `shadercache` stayed and Steam stayed closed. Started
   again, Steam answers "install state: uninstalled" and GameLib offers Install. Steam's registry keeps `Installed` at 1, as it does for nine older
   games. The box's final text with Steam closed is in the E12 files.
+- E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
+  never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want
+  to uninstall ...?" and does not say that GameLib deletes the files, as planned (row 2 of the table in 261228-ue7-01-PLAN).
 - E12: pass, after a fix of the log (`uninstall-windows-locked-1.jsonl`, `-2`, `-3-fixed`), three times with Avernum 5, installed by GameLib just before and not yet picked
   up by Steam. With a file locked it failed 2.5 s after Yes, after two tries, with the notice "Couldn't finish uninstalling ...", and stayed listed. Freed,
   it was removed in 1.5 s. Before the fix the log named the locked file only by luck, among the 20 newest of over

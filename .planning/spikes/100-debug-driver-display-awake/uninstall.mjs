@@ -6,6 +6,8 @@
 // LIVE-CHECKS E5 on Windows: node uninstall.mjs closed <appId>, with Steam closed, REALLY DELETES that game. Then start Steam and run
 // node uninstall.mjs listed <appId>.
 // LIVE-CHECKS E12 on Windows: node uninstall.mjs closed <appId> <file in the game's folder> first tries it with that file locked.
+// LIVE-CHECKS E9 on Windows: node uninstall.mjs unadopted <appId>, with Steam running and the game not installed, installs the game and
+// deletes it before Steam has picked it up.
 import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -132,22 +134,67 @@ const whileClosed = async (id, file) => {
   check(`${row} Steam stayed closed`, !steamRuns() && statSync(steamLog).size === logBefore)
 }
 
+/** Steam's own answer to "is it installed", which it writes to its log. The registry's Installed stays 1 for games that are long gone. */
+const steamState = async (id) => {
+  const steam = steamValue('SteamPath')
+  const steamLog = () => readFileSync(`${steam}/logs/console_log.txt`, 'utf8')
+  const before = steamLog().length
+  execFileSync(`${steam}/steam.exe`, [`+app_status ${id}`])
+  const { got } = await until("Steam's answer", 15, () => steamLog().slice(before).match(/install state: (.*?)\s*$/m)?.[1])
+  return got
+}
+
 /** After `closed`: a signed-in Steam does not have the game, and neither has GameLib. */
 const afterwards = async (id) => {
   const user = () => Number(execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam\\ActiveProcess', '/v', 'ActiveUser'], { encoding: 'utf8' }).match(/REG_DWORD\s+(\S+)/)[1])
   await until('Steam signed in', 60, () => steamRuns() && user())
   // Steam reads its libraries and may start repairs in this time.
   await sleep(20000)
-  // Steam's own answer, which it writes to its log. The registry's Installed stays 1 for games that are long gone.
-  const steam = steamValue('SteamPath')
-  const steamLog = () => readFileSync(`${steam}/logs/console_log.txt`, 'utf8')
-  const before = steamLog().length
-  execFileSync(`${steam}/steam.exe`, [`+app_status ${id}`])
-  const { got: state } = await until("Steam's answer", 15, () => steamLog().slice(before).match(/install state: (.*?)\s*$/m)?.[1])
+  const state = await steamState(id)
   const seen = { manifest: !!manifestOf(id), inLibraryList: libraryList().includes(`"${id}"`), state }
   check('E5 Steam does not list it', !seen.manifest && !seen.inLibraryList && state === 'uninstalled', seen)
   await open(id)
   check('E5 GameLib still offers Install', /^install/i.test(await main()), await main())
+}
+
+const unadopted = async (id) => {
+  const steamPid = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq steam.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).match(/"steam\.exe","(\d+)"/i)?.[1]
+  const pid = steamPid()
+  if (!pid || manifestOf(id)) throw new Error('Steam is closed, or the game is installed')
+  await open(id)
+  if (!/^install/i.test(await main())) throw new Error('GameLib does not offer Install')
+  markLog()
+  await page(() => document.querySelector('button.mainBtn').click())
+  const { ms: installMs } = await until('the install', 90, () => logLines(new RegExp(`Finished Installation of ${id}`)).length && manifestOf(id))
+  await sleep(3000)
+  const manifest = manifestOf(id)
+  const folder = `${dirname(manifest)}/common/${readFileSync(manifest, 'utf8').match(/"installdir"\s+"([^"\\/]+)"/)[1]}`
+  const installed = await steamState(id)
+  const adoption = logLines(/adoption/).map((l) => l.slice(30))
+  check('E9 installed by GameLib, and Steam does not know it', existsSync(folder) && installed === 'uninstalled' && steamPid() === pid, { installMs, steam: installed, button: await main(), notices: await notices(), adoption })
+  log({ route: await page((id) => window.api.getSteamDeleteRoute(id), id) })
+
+  const steamLog = () => readFileSync(`${steamValue('SteamPath')}/logs/console_log.txt`, 'utf8')
+  const before = steamLog().length
+  await open(id)
+  await click('[role=tab]', '^install')
+  await sleep(500)
+  markLog()
+  await openBox()
+  await click('[role=dialog] button, dialog button', '^(yes|uninstall)')
+  const { ms } = await until('the game removed', 45, async () => !existsSync(folder) && !manifestOf(id) && /^install/i.test(await main()))
+  // Long enough for a request to Steam to show up in Steam's log.
+  await sleep(3000)
+  const asked = steamLog().slice(before).split(/\r?\n/).filter((l) => /uninstall/i.test(l))
+  check('E9 GameLib asked and deleted it, and Steam was not asked', !existsSync(folder) && !manifestOf(id) && !asked.length && steamPid() === pid, {
+    ms,
+    asked,
+    button: await main(),
+    notices: await notices(),
+    log: logLines(/uninstall|deleting|removed|adopt/i).map((l) => l.slice(30)),
+  })
+  const after = await steamState(id)
+  check('E9 Steam does not list it afterwards', after === 'uninstalled', after)
 }
 
 const whileRunning = async (id) => {
@@ -195,10 +242,10 @@ const whileRunning = async (id) => {
 }
 
 const part = process.argv[2]
-const onWindows = { running: () => whileRunning('206060'), closed: whileClosed, listed: afterwards }
+const onWindows = { running: () => whileRunning('206060'), closed: whileClosed, listed: afterwards, unadopted }
 if (windows || onWindows[part]) {
   try {
-    if (!windows || !onWindows[part]) throw new Error('running, closed and listed are the parts for Windows, the others are for macOS')
+    if (!windows || !onWindows[part]) throw new Error('running, closed, listed and unadopted are the parts for Windows, the others are for macOS')
     if (part !== 'running' && !/^\d+$/.test(process.argv[3] ?? '')) throw new Error('give the app id')
     await onWindows[part](...process.argv.slice(3))
   } catch (e) {
