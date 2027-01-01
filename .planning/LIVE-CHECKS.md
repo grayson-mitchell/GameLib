@@ -157,7 +157,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
 | H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | pass | – | auto | hqh 2, c3i 3 |
-| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open: only Amazon with too little space; the rest passed | – | auto | hqh 3 |
+| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | pass | – | auto | hqh 3 |
 | H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | pass | – | auto | hqh 4 |
 | H4 | Amazon: Verify a good game, then with one byte changed | "All files verified"; "Repaired 1 damaged file"; the version stays | pass | – | – | auto | 8i2 |
 | H5 | A bottled Steam game with a depot this account cannot read, if there is one | Only part could be checked | – | – | – | auto | 8i2 |
@@ -300,7 +300,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   Modify… showed Language and DLC only and kept the version, unpinning brought 1.0.7 back. A change of language in Modify… was not tried. Each of the two
   changes of version asked Windows' permission once.
 - H2, Amazon: the damaged file passed (`verify-windows-amazon.jsonl`) with Squirrel with a Gun: "Repaired 1 damaged file", 23 MB written, all 200 files as before.
-  The message gives the count, not the "Finished Repairing" of the row. Too little space is left: it needs the game on a small disk.
+  The message gives the count, not the "Finished Repairing" of the row.
+- H2, Amazon with too little space: pass, 2027-01-02 (`verify-windows-amazon-full.jsonl`). Squirrel with a Gun was moved to the 8 GB test disk with GameLib's own Move (6 s, no
+  setup) and the disk was filled up. Verify said "Verify failed. Details are in the log." with Retry beside it, and the log gives "there is not enough free disk space".
+  The game stayed installed. With space again, "Repaired 1 damaged file". Moved back, all 200 files are as before. nile asks for the size of the whole game, not of what is
+  damaged: with 1 GB free it refused a 24 MB file as well. The user is not told that, or that space is the cause, outside the log.
 - H6: pass (`verify-windows-front.jsonl`) with Our Free World Demo. GameLib in front: the message in the app and no notification. Another window in front: one
   notification with the same words.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged

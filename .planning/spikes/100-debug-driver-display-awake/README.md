@@ -81,6 +81,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **G7:** `node version.mjs pin <appId> <older version>`, a restart of GameLib, `kept`, then `unpin`. Someone must answer the permission questions.
 - **H6:** `node verify-front.mjs <runner> <appId>` takes the front of the screen for about half a minute: do not type meanwhile.
 - **H2:** `node verify.mjs gog <appId> <file>` changes one byte of that file and lets the page's Verify repair it; with `intact` nothing is damaged.
+  Too little space: `node move.mjs <runner> <appId> T:\Games`, then `node verify-full.mjs <runner> <appId> <file> T: [MB to leave free]`, which FILLS THE DISK UP, then `move.mjs` back.
   Copy the game's folder first and compare afterwards: Verify can change more than that file.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
@@ -112,6 +113,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
+| `verify-windows-amazon-full.jsonl` | H2 for an Amazon game with too little space, pass: with nothing free, then with 1 GB free |
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |
 | `verify-windows-comet.jsonl` | G5 pass |
