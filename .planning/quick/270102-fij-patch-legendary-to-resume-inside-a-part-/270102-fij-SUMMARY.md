@@ -6,8 +6,8 @@ status: complete
 
 # Patch legendary to resume inside a part-written file: summary
 
-GameLib has a patch for legendary 0.21.0 in `meta/legendary/` (what it does: its README). **It is not shipped yet:** the digests are null, so
-GameLib still downloads upstream's. Publishing and pinning: todo `2027-01-02-publish-and-pin-the-patched-legendary.md`.
+GameLib has a patch for legendary 0.21.0 in `meta/legendary/` (what it does: its README). Published by workflow run 53210690968
+and pinned the same day, so GameLib downloads it.
 
 ## Verified (Windows)
 
@@ -19,7 +19,7 @@ GameLib still downloads upstream's. Publishing and pinning: todo `2027-01-02-pub
 ## Not verified
 
 - A real Epic download with the patched build: live check C10.
-- The Linux, Windows arm64 and macOS builds: only the workflow makes them.
+- Linux, Windows arm64 and macOS in GameLib itself. In the workflow each passed the 12 tests and reports the patch.
 
 ## Found on the way
 

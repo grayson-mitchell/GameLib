@@ -3033,7 +3033,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Quitting during a GOG, Epic or Amazon move no longer shows "Error Moving the Game" | 2027-01-01 | 9e3099e4d2 | D1 passed on Windows | — |
 | fast | gogdl 1.4.1: Verify no longer swaps a GOG game's 64-bit files for 32-bit ones (not yet on macOS) | 2027-01-01 | 9b5c98444e | H2 passed for GOG on Windows | — |
 | 360 | Epic: the signed-program test finds PowerShell 7 itself and fails without it (live check I6) | 2027-01-02 | f1529af20e | — | — |
-| 270102-fij | Patch legendary to resume inside a part-written Epic file and keep the list after a full disk; ships once published and pinned | 2027-01-02 | c30d4c048f | — | [270102-fij-patch-legendary-to-resume-inside-a-part-](./quick/270102-fij-patch-legendary-to-resume-inside-a-part-/) |
+| 270102-fij | Patch legendary to resume inside a part-written Epic file and keep the list after a full disk | 2027-01-02 | c30d4c048f | — | [270102-fij-patch-legendary-to-resume-inside-a-part-](./quick/270102-fij-patch-legendary-to-resume-inside-a-part-/) |
 | 270102-ff3 | In-app notices stay visible beside an open store page, and a store opened behind a dialog stays hidden | 2027-01-02 | 4388f22543 | live checks owed | [270102-ff3-keep-in-app-notices-visible-beside-an-op](./quick/270102-ff3-keep-in-app-notices-visible-beside-an-op/) |
 
 ## Deferred Items

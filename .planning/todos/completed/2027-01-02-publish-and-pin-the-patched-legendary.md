@@ -24,3 +24,7 @@ Steps in `meta/legendary/README.md`, "Publish and switch":
    built there for the first time.
 2. `python3 meta/legendary/build.py pin`, `pnpm download-helper-binaries`, commit `release.json`.
 3. Live check C10 in `.planning/LIVE-CHECKS.md`.
+
+## Done 2027-01-02 (`47ed8921ca`)
+
+Published by run 53210690968, 12 of 12 tests on each of the five platforms, and pinned. Live check C10 is a row in `LIVE-CHECKS.md`.
