@@ -121,7 +121,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F5 | A game with a Linux build, forced to Proton and started once through Steam | The Windows build starts with its saves; note `platform_override_source` in its manifest | – | – | open | click | vij 15 |
 | F6 | A native game started by a script: once online, once offline | Starts both times | – | – | open | auto | vij 16 |
 | F7 | A game with Steam DRM; and the settings page of any game | The toggle is off with its reason behind the (i); never an empty Steam card | – | pass | open | auto | vij 9, 13 |
-| F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
+| F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | pass | open | click | vij 10, 11 |
 | F9 | A before and an after script | Each runs once | pass | pass | open | auto | vij 12 |
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
 | F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | pass | open | click | vqa 1, 2, 3, 7 |
@@ -181,7 +181,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
-| I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | open | – | click | dm2 |
+| I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | pass | – | click | dm2 |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -286,6 +286,14 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- F8: pass, 2027-01-02 (`needs-steam-windows.jsonl`). With Steam closed, WazHack ended 5776 ms after its start, and about 11 s later the offer to play with Steam was there; the operator pressed
+  it, Steam and the game started and the setting went off. With Steam open, Oppidum ended after 2989 ms and Steam started it again: the notice with Undo came 12.6 s
+  after Play and the setting went off. Hoard ran without Steam. Schedule I: Free Sample has the switch, but GameLib found no launch binary for it and played it through
+  Steam, which only the log says; the setting stayed on.
+- I11: pass, 2027-01-02 (`wrong-date-windows.jsonl`), with Hero of the Kingdom: The Lost Tales 3 from GOG. The date was set a year back, not ahead: that refuses the certificate
+  too (`Expired` in GameLib's own check), and browsers keep their cookies. The operator read the sentence about the certificate and the date; the log has the one line. The
+  first Retries, with the date right, gave the general sentence: the network was down by then (operator; GOG presence failed in the same second). With the network back the
+  sizes came. For four minutes of that outage the check every 15 s still said online, by `dns-ok`, probably from the DNS cache (not looked into).
 - I4: pass, 2027-01-02, seen by the operator with Trash Goblin 1.6.5, installed for it: Shift+F3 opened the Epic overlay. The game had loaded `EOSOVH-Win64-Shipping.dll`
   from GameLib's own `tools/eos_overlay` (1.3.8), and no program of Epic's launcher ran. Turning the overlay off was not tried.
 - I5: pass, 2027-01-02 (`amazon-windows.jsonl`), with Squirrel with a Gun: played (seen by the operator) and stopped, uninstalled in 2 s, and installed again, 3.3 GB in

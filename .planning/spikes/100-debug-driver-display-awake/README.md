@@ -74,6 +74,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
   files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
 - **After a store page** has been open inside GameLib, the driver gets no answer from the page any more. Start GameLib again.
+- **F8 on Windows:** `node needs-steam.mjs <appId> ...`, with Steam open or closed.
+- **I11:** `node wrong-date.mjs <runner> <app id> <minutes>`, started before a person changes the date. Claude is cut off while the date is wrong.
 - **I5:** `node amazon.mjs play|stop|uninstall|install <app id> <folder>`. `uninstall` really deletes the game.
 - **C9 on Windows:** `node client-update.mjs <appId> <name> <minutes>`, while a person runs, pauses and resumes an update in Steam.
 - **F11 on Windows:** `node args-watch.mjs set <appId> <arguments>` and `watch <appId> <minutes>`, while a person presses Play and answers Steam.
@@ -124,6 +126,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
+| `needs-steam-windows.jsonl` | F8 pass on Windows |
+| `wrong-date-windows.jsonl` | I11 pass; its script did not catch the sentence yet, the log lines at its end have it |
 | `amazon-windows.jsonl` | I5 pass |
 | `client-update-windows.jsonl` | C9 pass on Windows, but for the percent |
 | `uninstall-windows-setting-off.jsonl` | E10 pass |

@@ -1,0 +1,12 @@
+{"s":"0.0","waitingForTheDate":"2027-01-01T22:59:53.057Z"}
+{"s":"-31621967.8","dateIsNow":"2025-12-31T23:07:05.255Z"}
+{"s":"-31621965.7","dateWrong":true,"sentence":"","sizes":"","retry":""}
+{"s":"-31621964.3","dateWrong":true,"sentence":"","sizes":"","retry":"Retry"}
+{"s":"-31621788.7","dateWrong":true,"sentence":"","sizes":"","retry":""}
+{"s":"-31621788.0","dateWrong":true,"sentence":"","sizes":"","retry":"Retry"}
+{"s":"623.9","dateWrong":false,"sentence":"","sizes":"","retry":"Retry"}
+{"s":"884.3","dateWrong":false,"sentence":"","sizes":"","retry":""}
+{"s":"885.0","dateWrong":false,"sentence":"","sizes":"","retry":"Retry"}
+{"s":"890.7","dateWrong":false,"sentence":"","sizes":"","retry":""}
+{"s":"1318.9","dateWrong":false,"sentence":"","sizes":"225.71 MiB | 426.43 MiB","retry":""}
+{"gamelibLog":["(12:07:08) [ERROR]:   [Gog]:             getInstallInfo: the store's security certificate was rejected (gog_install_info:certificate-rejected). Check that this computer's date and time are right.","(12:07:08) [ERROR]:   [Frontend]:        Couldn't read the install details of Hero of the Kingdom: The Lost Tales 3 (gog): the store's security certificate was rejected","(12:10:15) [ERROR]:   [Frontend]:        Couldn't read the install details of Hero of the Kingdom: The Lost Tales 3 (gog)","(12:10:15) [ERROR]:   [Gog]:             Failed to set gog presence Network Error","(12:21:47) [INFO]:    [Connection]:      Connectivity: online"]}
