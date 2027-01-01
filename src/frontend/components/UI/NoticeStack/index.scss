@@ -11,11 +11,27 @@
   bottom: var(--space-lg);
   right: var(--space-lg);
   z-index: 20;
+  width: min(420px, calc(100vw - 2 * var(--space-lg)));
+  max-height: 50vh;
+  pointer-events: none;
+}
+
+// Set only while the notices are taller than the cap. An always-on overflow
+// would clip the toast shadows and flash a scrollbar while a slot opens.
+.noticeStack--capped {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  // The scrollbar and the gaps between toasts must take the mouse too.
+  pointer-events: auto;
+}
+
+// The flex column sits one level in, so it keeps its natural height inside the
+// capped region and no slot can shrink.
+.noticeStackItems {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  width: min(420px, calc(100vw - 2 * var(--space-lg)));
-  pointer-events: none;
 }
 
 // The slot collapses (1fr -> 0fr) when its toast leaves, so the neighbour
@@ -28,7 +44,7 @@
 
   // Stays correct because SteamEngineLaunchNotice returns a fragment (no DOM
   // node) or null, so its slots and the other notices' slots are all direct
-  // children of .noticeStack: whichever slot is first gets no top margin, every
+  // children of .noticeStackItems: whichever slot is first gets no top margin, every
   // later one gets --space-sm.
   &:not(:first-child) {
     margin-top: var(--space-sm);

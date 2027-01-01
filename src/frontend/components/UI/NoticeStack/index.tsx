@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ReactNode, RefObject } from 'react'
 
 import SteamEngineLaunchNotice from 'frontend/components/UI/SteamEngineLaunchNotice'
 import SteamBottleSetupNotice from 'frontend/components/UI/SteamBottleSetupNotice'
@@ -9,10 +10,66 @@ import HumbleRefreshFailedNotice from 'frontend/components/UI/HumbleRefreshFaile
 import ActionOutcomeNotice from 'frontend/components/UI/ActionOutcomeNotice'
 import './index.scss'
 
+// A store page is a native view above the whole web page, so a notice under it
+// would be lost. The stack therefore publishes the room it takes as
+// --notice-strip-height on the document root, and `.WebView__embedContainer`
+// (screens/WebView/index.css) leaves that much free under the embed slot.
+// Returns whether the stack is capped, i.e. its notices are taller than it.
+function useNoticeStrip(
+  regionRef: RefObject<HTMLDivElement | null>,
+  itemsRef: RefObject<HTMLDivElement | null>
+) {
+  const [capped, setCapped] = useState(false)
+
+  useEffect(() => {
+    const region = regionRef.current
+    const items = itemsRef.current
+    if (!region || !items || typeof ResizeObserver !== 'function') return
+
+    const rootStyle = document.documentElement.style
+    let published = ''
+    // Both boxes are watched: once capped, the region stops changing size and
+    // only the inner element still reports.
+    const observer = new ResizeObserver(() => {
+      const height = region.getBoundingClientRect().height
+      setCapped(items.getBoundingClientRect().height - height > 1)
+      // The region sits --space-lg off the bottom; leave the same gap above it.
+      const strip =
+        height > 0 ? `calc(${Math.ceil(height)}px + 2 * var(--space-lg))` : ''
+      if (strip === published) return
+      published = strip
+      if (strip) rootStyle.setProperty('--notice-strip-height', strip)
+      else rootStyle.removeProperty('--notice-strip-height')
+    })
+    observer.observe(region)
+    observer.observe(items)
+
+    return () => {
+      observer.disconnect()
+      rootStyle.removeProperty('--notice-strip-height')
+    }
+  }, [regionRef, itemsRef])
+
+  return capped
+}
+
 // Sketch 006: every bottom-right notice lives in this ONE region; no notice
 // positions itself.
 export default function NoticeStack({ children }: { children: ReactNode }) {
-  return <div className="noticeStack">{children}</div>
+  const regionRef = useRef<HTMLDivElement>(null)
+  const itemsRef = useRef<HTMLDivElement>(null)
+  const capped = useNoticeStrip(regionRef, itemsRef)
+
+  return (
+    <div
+      ref={regionRef}
+      className={capped ? 'noticeStack noticeStack--capped' : 'noticeStack'}
+    >
+      <div ref={itemsRef} className="noticeStackItems">
+        {children}
+      </div>
+    </div>
+  )
 }
 
 // Steam first: the transient Steam notices appear and collapse above the rest. The bottled-Steam

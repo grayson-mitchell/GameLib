@@ -3,9 +3,10 @@
  */
 import 'frontend/testUtils/jsdomNoticeEnv'
 import type { ReactElement } from 'react'
+import { cleanup, render } from '@testing-library/react'
 
-// The real notice modules are loaded; the test checks element-type identity
-// only, so nothing renders.
+// The real notice modules are loaded; the AppNoticeStack test checks
+// element-type identity only, so no notice renders.
 import SteamEngineLaunchNotice from 'frontend/components/UI/SteamEngineLaunchNotice'
 import SteamBottleSetupNotice from 'frontend/components/UI/SteamBottleSetupNotice'
 import ReadOnlyStoresNotice from 'frontend/components/UI/ReadOnlyStoresNotice'
@@ -31,14 +32,16 @@ describe('NoticeStack', () => {
     expect(at(kids, 6).type).toBe(ActionOutcomeNotice)
   })
 
-  it('NoticeStack renders its children in a single .noticeStack div', () => {
-    const child = <span />
-    const out = NoticeStack({ children: child }) as ReactElement<{
-      className: string
-      children: unknown
-    }>
-    expect(out.type).toBe('div')
-    expect(out.props.className).toBe('noticeStack')
-    expect(out.props.children).toBe(child)
+  it('NoticeStack renders its children inside one .noticeStack region', () => {
+    const { container } = render(
+      <NoticeStack>
+        <span className="probe" />
+      </NoticeStack>
+    )
+    expect(container.querySelectorAll('.noticeStack')).toHaveLength(1)
+    expect(
+      container.querySelector('.noticeStack > .noticeStackItems > .probe')
+    ).not.toBeNull()
+    cleanup()
   })
 })

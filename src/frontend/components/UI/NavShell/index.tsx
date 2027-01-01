@@ -27,10 +27,9 @@ import './index.scss'
  * `StoreEmbedSuppressionProvider` (Phase 40 Plan 06, D-18/D-20) is NOT
  * mounted here despite living in this directory
  * (`./StoreEmbedSuppressionContext.tsx`) -- this component's fragment
- * return doesn't enclose `<Outlet/>`, the app-level dialogs, or
- * `AppNoticeStack`, all of which need to be inside the provider too. It
- * is mounted in `App.tsx`'s `Root()` instead, wrapping this component as a
- * sibling of those other consumers. See that file and
+ * return doesn't enclose `<Outlet/>` or the app-level dialogs, which need
+ * to be inside the provider too. It is mounted in `App.tsx`'s `Root()`
+ * instead, wrapping this component as a sibling of those other consumers. See that file and
  * `StoreEmbedSuppressionContext.tsx`'s doc comment.
  */
 export default function NavShell() {

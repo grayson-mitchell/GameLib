@@ -11,7 +11,6 @@ import {
 import type { SteamBottleFirstRun } from 'common/types/steam'
 import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
 import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -46,9 +45,6 @@ export default function SteamBottleSetupNotice() {
 
   const visible = isOpen && phase !== 'consent'
   const resuming = resumeInstall !== undefined
-
-  // Held while on screen, including the exit (matches ReadOnlyStoresNotice).
-  useSuppressStoreEmbedWhile(slot !== null)
 
   const toCollapsing = () => setSlot('collapsing')
   const remove = () => setSlot(null)

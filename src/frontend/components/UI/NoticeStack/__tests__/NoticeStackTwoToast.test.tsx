@@ -24,7 +24,10 @@ import { initReactI18next } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { AppNoticeStack } from '../index'
-import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
+import {
+  StoreEmbedSuppressionProvider,
+  useStoreEmbedSuppressed
+} from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { resetAllStores } from 'frontend/state/storeKit'
 import {
   handleSteamRequestNoticeSignal,
@@ -80,13 +83,23 @@ const pushReadOnly = (): void => {
 }
 
 const slots = (container: HTMLElement): HTMLElement[] =>
-  Array.from(container.querySelectorAll('.noticeStack > .noticeStackSlot'))
+  Array.from(
+    container.querySelectorAll(
+      '.noticeStack > .noticeStackItems > .noticeStackSlot'
+    )
+  )
+
+// What the store page's host reads, under the same provider as the notices.
+function SuppressedProbe() {
+  return <output>{String(useStoreEmbedSuppressed())}</output>
+}
 
 const mountBoth = () => {
   const { container } = render(
     <MemoryRouter>
       <StoreEmbedSuppressionProvider>
         <AppNoticeStack />
+        <SuppressedProbe />
       </StoreEmbedSuppressionProvider>
     </MemoryRouter>
   )
@@ -108,6 +121,11 @@ const mountBoth = () => {
 }
 
 describe('AppNoticeStack with the Steam notice and the read-only stores notice together', () => {
+  it('does not hide the store page while both are up', () => {
+    const { container } = mountBoth()
+    expect(container.querySelector('output')?.textContent).toBe('false')
+  })
+
   it('renders one region with Steam before read-only stores, both in phase in', () => {
     const { container, steamSlot, readOnlySlot, steamToast, readOnlyToast } =
       mountBoth()

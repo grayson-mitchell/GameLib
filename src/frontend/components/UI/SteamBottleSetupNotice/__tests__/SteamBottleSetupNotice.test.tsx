@@ -8,7 +8,6 @@ import { initReactI18next } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AppNoticeStack } from 'frontend/components/UI/NoticeStack'
-import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
 import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
@@ -40,9 +39,7 @@ afterEach(() => {
 const mountStack = () =>
   render(
     <MemoryRouter>
-      <StoreEmbedSuppressionProvider>
-        <AppNoticeStack />
-      </StoreEmbedSuppressionProvider>
+      <AppNoticeStack />
     </MemoryRouter>
   )
 
@@ -195,7 +192,9 @@ describe('SteamBottleSetupNotice', () => {
       container.querySelector('.noticeStack .steamBottleSetupNotice')
     ).not.toBeNull()
     expect(
-      container.querySelector('.noticeStack > .noticeStackSlot')
+      container.querySelector(
+        '.noticeStack > .noticeStackItems > .noticeStackSlot'
+      )
     ).not.toBeNull()
   })
 

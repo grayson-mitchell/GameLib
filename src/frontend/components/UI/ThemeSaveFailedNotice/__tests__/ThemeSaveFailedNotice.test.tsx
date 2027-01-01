@@ -12,7 +12,6 @@ import {
 } from 'react-router-dom'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { AppNoticeStack } from 'frontend/components/UI/NoticeStack'
-import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import type { CustomTheme } from 'common/types/customTheme'
 import useSettingsState from 'frontend/state/settingsState'
@@ -77,9 +76,7 @@ afterEach(() => {
 const mountStack = () =>
   render(
     <MemoryRouter>
-      <StoreEmbedSuppressionProvider>
-        <AppNoticeStack />
-      </StoreEmbedSuppressionProvider>
+      <AppNoticeStack />
     </MemoryRouter>
   )
 
@@ -92,7 +89,7 @@ describe('ThemeSaveFailedNotice', () => {
     expect(container.querySelector('.themeSaveFailedNotice')).toBeNull()
     act(() => useThemeSaveFailedNotice.getState().show('My theme'))
     const toast = container.querySelector(
-      '.noticeStack > .noticeStackSlot .themeSaveFailedNotice'
+      '.noticeStackItems > .noticeStackSlot .themeSaveFailedNotice'
     )
     expect(toast?.textContent).toBe(NOTICE_TEXT)
     expect(toast?.getAttribute('role')).toBe('status')

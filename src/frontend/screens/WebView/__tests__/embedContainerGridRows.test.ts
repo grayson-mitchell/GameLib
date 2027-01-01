@@ -19,6 +19,10 @@ import { defined } from '../../__tests__/fixtures/indexed'
 
 const css = readFileSync(join(__dirname, '..', 'index.css'), 'utf-8')
 const indexSource = readFileSync(join(__dirname, '..', 'index.tsx'), 'utf-8')
+const noticeStackSource = readFileSync(
+  join(__dirname, '../../../components/UI/NoticeStack/index.tsx'),
+  'utf-8'
+)
 
 function stripCssComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, '')
@@ -124,5 +128,24 @@ describe('WebView embed container grid rows (finding 8, D-07/D-14)', () => {
     const { chromeRows, slotRow } = place(regressed, chrome.length)
     expect(slotRow).toBe(2)
     expect(chromeRows).toEqual([1, 3, 4])
+  })
+})
+
+// The notice stack is a child of the same <main> and is fixed over its bottom
+// edge. The container leaves it a strip, so the native store view (which follows
+// the slot's rect) ends above the notices.
+describe('WebView embed container notice strip', () => {
+  const container = (property: string) =>
+    declaration(css, '.WebView__embedContainer', property)
+
+  it('leaves the published strip free under the slot', () => {
+    expect(container('padding-bottom')).toBe('var(--notice-strip-height, 0px)')
+    // Without these two the padding would grow the container, not shrink the slot.
+    expect(container('box-sizing')).toBe('border-box')
+    expect(container('height')).toBe('100%')
+  })
+
+  it('reads the same property the notice stack publishes', () => {
+    expect(noticeStackSource).toContain("'--notice-strip-height'")
   })
 })

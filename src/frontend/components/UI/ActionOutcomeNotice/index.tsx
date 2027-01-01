@@ -11,7 +11,6 @@ import {
 
 import { useActionOutcomeNotice } from 'frontend/state/ActionOutcomeNotice'
 import type { QueuedActionOutcome } from 'frontend/state/ActionOutcomeNotice'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -150,9 +149,6 @@ function ActionOutcomeToast({ notice }: { notice: QueuedActionOutcome }) {
   const { t } = useTranslation('gamelib')
   const dismiss = useActionOutcomeNotice((s) => s.dismiss)
   const [phase, setPhase] = useState<NoticePhase | null>('in')
-
-  // Held while on screen, including the exit (matches RemovalRefusedNotice).
-  useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
   // The store entry goes only when the exit finishes, so the toast stays mounted through it.
