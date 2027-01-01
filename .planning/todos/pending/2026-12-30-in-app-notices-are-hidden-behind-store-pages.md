@@ -4,12 +4,13 @@ title: In-app notices are hidden behind an open store page
 area: ui
 severity: medium
 platform: any
-ready: code
+ready: live-gate
 files:
   - src/frontend/components/UI/NoticeStack/index.tsx
   - src/frontend/components/UI/NoticeStack/index.scss
+  - src/frontend/screens/WebView/index.css
   - src/frontend/screens/WebView/useStoreEmbedHost.ts
-  - src/frontend/screens/WebView/index.tsx
+  - src/frontend/components/UI/NavShell/StoreEmbedSuppressionContext.tsx
 ---
 
 ## Problem
@@ -18,22 +19,40 @@ Seen live on macOS on 2026-12-30 (check 6 of quick 261227-hqh), with the framele
 could be seen on GameLib's own pages (search, deals, redeem a key), but not on the Steam, Epic, GOG and Amazon store
 pages. On the Epic page it showed only at first, probably until the page had loaded.
 
-A store page is a native browser view laid over the window. The notices are part of GameLib's own page (`.noticeStack`,
-fixed at the bottom right), so the store page covers them whatever their `z-index`. `useStoreEmbedHost` hides the store
-page for dialogs (`useStoreEmbedSuppressed`), but nothing does so, or makes room, for a notice.
-
-- Every notice in `AppNoticeStack` is affected, including the ones that report data that could not be saved.
+- Every notice in `AppNoticeStack` was affected, including the ones that report data that could not be saved.
 - With the frameless window on, the notice was reported as visible over the store page earlier the same day. It is not
   known whether that page had finished loading, so check both settings.
 - Windows and Linux were not checked.
 
+A store page is a native browser view laid over the window. The notices are part of GameLib's own page (`.noticeStack`,
+fixed at the bottom right), so the store page covers them whatever their `z-index`.
+
+Cause, read in the code and not reproduced live: every notice did hide the store page through
+`useStoreEmbedSuppressed`, but the hide was lost when the page opened afterwards.
+
+- `WebView/index.tsx` gets its slot through a callback ref and state, so the suppression effect sent its hide before the
+  slot existed. The slot arrived on the next render and `storeEmbedOpen` followed, and an open always shows
+  (`src-tauri/src/store_embed/open.rs`; Epic's `open()` in `epic_embed_state.rs` clears `user_hidden`).
+- On an Epic <-> other store switch on macOS during a hold, the hide was sent right after the open, but Rust runs each
+  embed call on its own worker thread, so the hide could land before the open's show.
+
 ## Solution
 
-Make the store page leave room while a notice is shown: shrink its slot, so that the notice has a strip of its own at the
-bottom. The slot's size already drives the native view. Hiding the whole page, as for a dialog, would be worse: a notice
-does not block and can stay up until it is dismissed.
+Done on 2027-01-02 (quick 270102-ff3), tested in jsdom only, which has no layout engine and no native view:
 
-Settle this together with `2026-12-30-verify-results-are-announced-in-different-places.md`.
+- `3c619b6167` (test types in `9eef7d3d1e`): the notice stack publishes `--notice-strip-height` and the store page's
+  container leaves that strip free, so the page ends above the notices. The stack is capped at half the window height and
+  scrolls beyond that.
+- `a6f6d47027`: an open that resolves during a hold is followed by a hide, so a page cannot lie over a dialog.
+- `67bed2b8c1`: the notices no longer hide the store page. Dialogs, dropdowns, the tour and the login screens still do.
 
-Re-filed 2026-12-31: not fixed yet, so it is code work. The Verify todo named above is done (quick 261231-eq7). After the fix, look at a
-notice over a store page with the frameless window on and off, and on Windows and Linux; that also covers check 6 of 261227-hqh.
+What remains is looking at it live. Do each item on macOS with the frameless window on and off, on Windows and on Linux:
+
+- Arrive at each store page with a notice up: the page ends above the notice, and the notice can be read and dismissed.
+- A notice appears while a store page is open: the page shrinks, and grows back when the notice leaves. Judge whether the
+  movement is acceptable.
+- Several notices at once, in a small window: the stack scrolls at half the window height, by wheel and by scrollbar.
+- Open a store page while a dialog or the tour is up: the page stays hidden, then shows when it closes.
+
+A dev build can raise notices from the console with `__gamelibNotices.readOnly()` and `__gamelibNotices.all()`. This list
+covers check 6 of 261227-hqh and the store-tab half of row H7 in `.planning/LIVE-CHECKS.md`.
