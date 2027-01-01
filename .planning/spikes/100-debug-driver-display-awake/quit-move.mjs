@@ -4,15 +4,15 @@
 // Usage: node quit-move.mjs quit <runner> <appId> <folder on another drive>    GameLib is closed afterwards: start it again
 //        node quit-move.mjs finish <runner> <appId>                             presses "Finish move" on the game's page
 //        node quit-move.mjs move <runner> <appId> <folder>                      a whole move, to put the game back
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
-import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import { go, page, sleep, until } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices } from './games.mjs'
+import { helper } from './quit-box.mjs'
 
 const [part, runner, id, folder] = process.argv.slice(2)
 const files = (root) =>
@@ -48,20 +48,6 @@ const openPage = async () => {
   await sleep(1000)
 }
 const startMove = (to) => page((appName, path, runner) => void window.api.moveInstall({ appName, path, runner }).catch((e) => localStorage.setItem('__moveError', String(e))), id, to, runner)
-
-/** quit-box.ps1, asked one command at a time. */
-const helper = async (pid) => {
-  const ps = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'quit-box.ps1'), '-GameLibPid', pid], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
-  const lines = createInterface({ input: ps.stdout })[Symbol.asyncIterator]()
-  await lines.next()
-  const ask = async (command) => {
-    ps.stdin.write(`${command}\n`)
-    const a = JSON.parse((await lines.next()).value)
-    if (a.error) throw new Error(`${command}: ${a.error}`)
-    return a
-  }
-  return { ask, end: () => ps.stdin.end() }
-}
 
 /** The texts of the notifications about a move that Windows itself took since `since`, from a copy of its list. */
 const toasts = (since) => {

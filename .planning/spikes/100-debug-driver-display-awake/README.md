@@ -61,6 +61,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **D1:** `node quit-move.mjs quit gog <appId> <folder on another drive>` quits twice during a move, through `quit-box.ps1`: the tray's Quit and the
   window's X are real, and so are the box's buttons. Start GameLib again and run `finish gog <appId>`, then `move gog <appId> <old folder>` to put the
   game back. It needs a GOG, Epic or Amazon game of several GB: GameLib moves Steam games on macOS only. GOG's setup may ask for permission after a move.
+- **D2:** `node quit-uninstall.mjs gog <appId>` REALLY DELETES that game. It quits twice during the uninstall and answers No. Windows may ask for
+  permission for GOG's uninstaller. `quit-box.mjs` is the part it shares with `quit-move.mjs`.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
@@ -78,6 +80,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `quit-move-windows-quit.jsonl`, `-finish`, `-back` | D1 before the fix: an error notification after Yes, the rest passes; 30 s, 54 s and 46 s |
 | `quit-move-windows-fix-1-incomplete.jsonl`, `-finish-fixed` | D1 with a first fix that was not enough; the finish was run with the full one |
 | `quit-move-windows-quit-fixed.jsonl`, `-finish-back` | D1 pass, 33 s and 43 s |
+| `quit-uninstall-windows.jsonl` | D2 pass for a GOG game, 88 s |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
