@@ -1,0 +1,6 @@
+{"s":"2.9","uninstall":"206040","folder":"Avernum 5","button":"PLAY NOW (WITH LOGS)","route":{"bridgeBottle":null,"delegated":false,"gamelibDelete":true}}
+{"s":"3.4","box":"Uninstall\nDo you want to uninstall \"\"?\nErase settings and remove log\nNote: This can't be undone. Any modified settings will be forgotten and log will be deleted.\nYES\nNO"}
+{"s":"8.0","check":"E5 folder and manifest gone, GameLib offers Install","pass":true,"seen":{"ms":1543,"button":"INSTALL","notices":"","log":["]:         SteamGame: Steam helper unavailable for appId 206040 (unsupported-platform); deleting in GameLib","]:         SteamGame: deleting appId 206040 in GameLib (unsupported-platform)","]:         SteamLibraryManager: removeSteamInstallCopy removed appId 206040 source 'native'"]}}
+{"s":"8.0","check":"E5 nothing else in that library changed","pass":true,"seen":{"shadercache":true}}
+{"s":"8.2","check":"E5 Steam stayed closed","pass":true}
+{"s":"8.2","verdict":"pass","checks":3}

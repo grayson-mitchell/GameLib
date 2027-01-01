@@ -1,0 +1,3 @@
+{"s":"20.8","check":"E5 Steam does not list it","pass":true,"seen":{"manifest":false,"inLibraryList":false,"state":"uninstalled"}}
+{"s":"22.0","check":"E5 GameLib still offers Install","pass":true,"seen":"INSTALL"}
+{"s":"22.0","verdict":"pass","checks":2}

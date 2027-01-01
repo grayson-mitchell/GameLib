@@ -90,7 +90,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E2 | The same from the card's menu | As E1 | – | open | open | click | ue7 2 |
 | E3 | Cancel in Steam's window | Still installed, settings kept; after two minutes "Steam didn't uninstall ..." | – | open | open | click | ue7 3, g7a |
 | E4 | Accept in Steam only after three minutes, then click into GameLib | The badge goes within a minute | – | open | open | click | c3h 4 |
-| E5 | Steam closed: uninstall. Then start Steam | Folder and manifest gone, Steam does not list it. Linux: `compatdata` and `shadercache` stay | – | open | open | auto | ue7 4, 15 |
+| E5 | Steam closed: uninstall. Then start Steam | Folder and manifest gone, Steam does not list it. Linux: `compatdata` and `shadercache` stay | – | pass | open | auto | ue7 4, 15 |
 | E6 | Uninstall a game that is running | Refused with "... is running"; no Steam window | – | pass | open | auto | ue7 5 |
 | E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | open | open | click | ue7 6 |
 | E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
@@ -233,6 +233,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A1: pass with Steam closed: the logon, then `apps=44 stale=4 unknown=0 pics=ok`. With Steam running the same `pics=ok` came without a logon,
   so nothing had been read. The Mac record does not say whether Steam was closed.
 - A2: pass, on two starts. Every command has its exit code.
+- E5: pass (`uninstall-windows-closed.jsonl`, `uninstall-windows-listed.jsonl`) with Avernum 5, through the button and the box, settings erased as the box
+  has ticked. Folder and manifest were gone 1.5 s after Yes, nothing else in the library changed, `shadercache` stayed and Steam stayed closed. Started
+  again, Steam answers "install state: uninstalled" and GameLib offers Install. Steam's registry keeps `Installed` at 1, as it does for nine older
+  games. The box's final text with Steam closed was not recorded: the script read it before the name was filled in.
 - E6: pass (`uninstall-windows-running.jsonl`) with Avernum 6, started from Steam. GameLib saw it as playing, so its Uninstall button was off; the
   call behind the button was refused with the notice, and Steam's log has no uninstall request. Afterwards GameLib showed Play while the game ran,
   as on the Mac (todo of 2027-01-01).

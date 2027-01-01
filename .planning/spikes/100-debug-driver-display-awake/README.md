@@ -55,6 +55,9 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **F16:** `node last-played.mjs 206060`, with Steam running. It plays for 70 s, or for the number of seconds given after the app id.
 - **E6:** `node uninstall.mjs running`, with Steam running. Steam starts Avernum 6, so GameLib deletes nothing itself if the refusal fails. The
   parts `refuse`, `remove` and `install` stay Mac only.
+- **E5:** `node uninstall.mjs closed <appId>`, with Steam closed, **really deletes the game** and its GameLib settings. Then start Steam and run
+  `node uninstall.mjs listed <appId>`. Steam's answer comes from `steam.exe +app_status <appId>`, which writes to `console_log.txt`; the registry's
+  `Installed` is not reliable. Avernum 5 was removed this way, so D6 and F9 need it installed again.
 - The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
 
 | Record | Result |
@@ -63,6 +66,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `d6-windows-2.jsonl` | D6 pass, 47 s |
 | `launch-windows-direct.jsonl`, `launch-windows-steam.jsonl` | F9 pass, 27 s and 16 s |
 | `uninstall-windows-running.jsonl` | E6 pass, 14 s |
+| `uninstall-windows-closed.jsonl`, `uninstall-windows-listed.jsonl` | E5 pass, 8 s and 22 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
 | `last-played-windows.jsonl` | F16 pass, 84 s |
