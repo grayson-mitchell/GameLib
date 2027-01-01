@@ -72,7 +72,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| D1 | Move a large game, quit, No; quit again, Yes (Windows: from the tray and with the close button) | One box names the move; No goes on; Yes shows no "move failed" flash, `exit finished` is below 5000 ms; the same move works afterwards | open | open: only an error notification after Yes, a todo; the rest passed | open | auto | c3g 1 |
+| D1 | Move a large game, quit, No; quit again, Yes (Windows: from the tray and with the close button) | One box names the move; No goes on; Yes shows no "move failed" flash, `exit finished` is below 5000 ms; the same move works afterwards | open | pass | open | auto | c3g 1 |
 | D2 | Quit during an uninstall (Mac: also a Steam game that GameLib deletes; Windows: Steam closed) | The box names the uninstall | open | open | – | auto | c3g 2 |
 | D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
 | D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
@@ -237,10 +237,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   has ticked. Folder and manifest were gone 1.5 s after Yes, nothing else in the library changed, `shadercache` stayed and Steam stayed closed. Started
   again, Steam answers "install state: uninstalled" and GameLib offers Install. Steam's registry keeps `Installed` at 1, as it does for nine older
   games. The box's final text with Steam closed is in the E12 files.
-- D1: all but one notification passes (`quit-move-windows-*.jsonl`) with Alan Wake from GOG, 9 GB, from C: to D:. Quit from the tray, No: the copy went on.
-  Quit with the window's X, Yes: closed in 512 ms with the copy, and the game was whole in its old folder. After a new start "Finish move" finished it.
-  But Windows then showed "Error Moving the Game" for the move the user had stopped: a todo of 2027-01-01. No error was seen in GameLib's window.
-  `quit-move-windows-finish.jsonl` says fail only because the script wanted every file the same: after a move GameLib runs GOG's setup again, which writes
+- D1: pass, after a fix (`quit-move-windows-quit-fixed.jsonl`, `-finish-back`) with Alan Wake from GOG, 9 GB, between C: and D:. Quit from the tray, No: the copy went on.
+  Quit with the window's X, Yes: closed in 540 ms with the copy, and the game was whole in its old folder. After a new start "Finish move" finished it.
+  Before the fix Windows also showed "Error Moving the Game" for the move the user had stopped (`-quit`, and `-fix-1-incomplete` after a first try). In
+  that second run "No: the move goes on" failed by the script's own measure. `quit-move-windows-finish.jsonl` says fail only because the script wanted every file the same: after a move GameLib runs GOG's setup again, which writes
   its uninstaller and the shortcut. 455 of the 457 files in GOG's own hash list matched, all but those two. The folder picker was not used.
 - E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
   never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want

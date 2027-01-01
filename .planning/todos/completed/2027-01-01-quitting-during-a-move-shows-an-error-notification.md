@@ -24,3 +24,10 @@ opens the error box. Epic and Amazon answer the same way (`gamelib-legendary`, `
 
 Let a move that ended because the app is exiting be `MoveEnd::Aborted`: no notification and no box, and one info line in the log. Decide it by the
 shutdown token, not by the error's text. A move that failed before the quit must still say so. Then run D1 again.
+
+## Fixed 2027-01-01
+
+A store's move that fails while GameLib is exiting is now `MoveEnd::Aborted`: no notification, no error box, and one info line, "The move was stopped
+because GameLib is closing (...)". `MovePorts::exiting` reads the shutdown token. A first try went by the text `<op>:shutdown` and was not enough: in
+`quit-move-windows-fix-1-incomplete.jsonl` the exit ended robocopy first, and the move answered "robocopy exited with code null". The test covers
+both answers, for GOG, Epic and Amazon. D1 then passed on Windows (`quit-move-windows-quit-fixed.jsonl`), by Windows' own list of notifications.

@@ -196,6 +196,10 @@ impl ProdPorts<'_> {
 }
 
 impl MovePorts for ProdPorts<'_> {
+    fn exiting(&self) -> bool {
+        self.env.shutdown.token().is_cancelled()
+    }
+
     fn flavour(&self) -> Flavour {
         if cfg!(windows) {
             Flavour::Win32
@@ -827,6 +831,8 @@ mod tests {
         shutdown: Shutdown,
         /// Exit begins while the Steam request runs.
         quit_mid_request: Mutex<bool>,
+        /// Exit begins while a store op runs, which then gives this answer.
+        quit_mid_op: Mutex<Option<Result<Value, String>>>,
         cancelled: (mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>),
         held: Mutex<Vec<&'static str>>,
         /// The app ids of the Steam games running.
@@ -919,6 +925,9 @@ mod tests {
             self.under_root(destination);
             *self.held.lock().unwrap() = self.shutdown.drain(Duration::ZERO);
             self.record(op, Value::Array(args.to_vec()));
+            if let Some(answer) = self.quit_mid_op.lock().unwrap().take() {
+                return answer;
+            }
             Ok(json!({ "status": "done" }))
         }
 
@@ -1033,6 +1042,7 @@ mod tests {
                 reconciled: Mutex::new(None),
                 shutdown: Shutdown::new(),
                 quit_mid_request: Mutex::new(false),
+                quit_mid_op: Mutex::new(None),
                 cancelled: (sent, Mutex::new(received)),
                 held: Mutex::new(Vec::new()),
                 running: Mutex::new(Vec::new()),
@@ -1340,6 +1350,31 @@ mod tests {
         assert!(rig.shell.called("helper").is_empty());
         assert_eq!(rig.pushed("showDialog").len(), 1);
         assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    /// The user chose to quit, so the move did not fail: no notification of an error and no error box (live check D1).
+    #[test]
+    fn move_native_a_quit_during_a_store_move_is_not_reported_as_a_failure() {
+        for (runner, app_name, op) in [
+            (Runner::Gog, "g1", "gog_move_install"),
+            (Runner::Legendary, "l1", "legendary_move_install"),
+            (Runner::Nile, "n1", "nile_move_install"),
+        ] {
+            // Both were seen live: the exit ends the op first, or the copy under it first.
+            let copy_ended =
+                json!({ "status": "error", "error": "robocopy exited with code null" });
+            for answer in [Err(format!("{op}:shutdown")), Ok(copy_ended)] {
+                let rig = Rig::new();
+                *rig.shell.quit_mid_op.lock().unwrap() = Some(answer);
+                rig.run(rig.request(runner, app_name, &rig.root().join("moved")))
+                    .unwrap();
+
+                // The one notification is the move's start.
+                assert_eq!(rig.shell.names(), ["notify", op]);
+                assert!(rig.pushed("showDialog").is_empty());
+                assert_eq!(rig.statuses(), ["moving", "done"]);
+            }
+        }
     }
 
     #[test]

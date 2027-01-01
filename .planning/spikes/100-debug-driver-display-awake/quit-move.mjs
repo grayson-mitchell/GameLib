@@ -6,9 +6,11 @@
 //        node quit-move.mjs move <runner> <appId> <folder>                      a whole move, to put the game back
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { DatabaseSync } from 'node:sqlite'
 import { go, page, sleep, until } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices } from './games.mjs'
 
@@ -61,6 +63,17 @@ const helper = async (pid) => {
   return { ask, end: () => ps.stdin.end() }
 }
 
+/** The texts of the notifications about a move that Windows itself took since `since`, from a copy of its list. */
+const toasts = (since) => {
+  const dir = mkdtempSync(join(tmpdir(), 'gamelib-d1-'))
+  for (const end of ['', '-wal']) copyFileSync(`${process.env.LOCALAPPDATA}/Microsoft/Windows/Notifications/wpndatabase.db${end}`, join(dir, `n.db${end}`))
+  const db = new DatabaseSync(join(dir, 'n.db'))
+  // ArrivalTime counts 100 ns from 1601.
+  const rows = db.prepare("select cast(ArrivalTime / 10000 - 11644473600000 as real) at, cast(Payload as text) text from Notification where Type = 'toast'").all()
+  db.close()
+  return rows.filter((r) => r.at >= since && /Moving/.test(r.text)).map((r) => [...r.text.matchAll(/<text[^>]*>([^<]+)</g)].map((m) => m[1]).join(': '))
+}
+
 const quitTwice = async () => {
   const pids = [...execFileSync('tasklist', ['/FI', 'IMAGENAME eq gamelib-shell.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).matchAll(/"gamelib-shell\.exe","(\d+)"/g)].map((m) => m[1])
   if (pids.length !== 1 || copies()) throw new Error('not exactly one GameLib, or a robocopy runs already')
@@ -96,8 +109,13 @@ const quitTwice = async () => {
   const box1 = await ui.ask('box')
   await ui.ask('press no')
   const no = { at: at(), ...size(to) }
-  await sleep(500)
-  const on = { at: at(), robocopy: copies(), ...size(to) }
+  // A large file has its full size from its first byte, so the folder grows only when the next file begins.
+  let on
+  do {
+    await sleep(50)
+    on = { at: at(), ...size(to) }
+  } while (on.files === no.files && on.at < no.at + 2500)
+  on.robocopy = copies()
   await ui.ask('close')
   const box2 = await ui.ask('box')
   const yes = at()
@@ -110,11 +128,13 @@ const quitTwice = async () => {
   await sleep(1000)
   const moving = (b) => /A game is being moved/.test(b.text) && /Quit anyway\?/.test(b.text)
   check('D1 the box names the move, from the tray and from the X', moving(box1) && moving(box2), { tray: box1.text, x: box2.text })
-  check('D1 No: the move goes on', on.robocopy && on.bytes > no.bytes, { started, no, on })
-  const lines = logLines(/quit \(|exit finished|still running at exit|Error while moving|Finished moving/i).map((l) => l.slice(11))
+  check('D1 No: the move goes on', on.robocopy && on.files > no.files, { started, no, on })
+  const lines = logLines(/quit \(|exit finished|move was stopped|still running at exit|Error while moving|Finished moving/i).map((l) => l.slice(11))
   const ms = Number(lines.join('\n').match(/exit finished in (\d+) ms/)?.[1] ?? NaN)
   check('D1 Yes: GameLib closes in time and the copy with it', stillCopying && !alive(pids[0]) && !copies() && ms < 5000, { yes, gone, exitMs: ms, lines })
-  check('D1 Yes: no "move failed" shown or logged', !/fail|error|couldn.t/i.test(shown) && !lines.some((l) => /Error while moving|Finished moving/i.test(l)), { shown })
+  // The start of the move must be in the list, or the list was not read.
+  const told = toasts(t - 2000)
+  check('D1 Yes: no "move failed" shown, logged or notified', !/fail|error|couldn.t/i.test(shown) && !lines.some((l) => /Error while moving|Finished moving/i.test(l)) && told.length && !told.some((x) => /error/i.test(x)), { shown, told })
   const changed = differ(contents, await sums(from))
   check('D1 the game is whole in its old folder', !changed.length, { changed, leftInTheNewFolder: size(to) })
 }

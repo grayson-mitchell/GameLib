@@ -1,0 +1,7 @@
+{"s":"23.2","game":"1207659037","from":"%USERPROFILE%\\Games\\GameLib\\Alan Wake","to":"D:\\GameLib-D1\\Alan Wake","files":459,"bytes":9674234665}
+{"s":"28.7","check":"D1 the box names the move, from the tray and from the X","pass":true,"seen":{"tray":"A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders. Quit anyway?","x":"A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders. Quit anyway?"}}
+{"s":"28.7","check":"D1 No: the move goes on","pass":false,"seen":{"started":1306,"no":{"at":1965,"files":52,"bytes":4963049172},"on":{"at":2477,"robocopy":1,"files":52,"bytes":4963049172}}}
+{"s":"29.0","check":"D1 Yes: GameLib closes in time and the copy with it","pass":true,"seen":{"yes":3005,"gone":3973,"exitMs":426,"lines":["[INFO]:    [Shell]:           quit (tray Quit): started","[INFO]:    [Shell]:           quit (tray Quit): stayed","[INFO]:    [Shell]:           quit (window close): started","[ERROR]:   [Backend]:         Error while moving 1207659037 to D:\\GameLib-D1: robocopy exited with code null ","[INFO]:    [Shell]:           exit finished in 426 ms"]}}
+{"s":"29.0","check":"D1 Yes: no \"move failed\" shown, logged or notified","pass":false,"seen":{"shown":"","told":["Alan Wake: Moving Game","Alan Wake: Error Moving the Game"]}}
+{"s":"40.3","check":"D1 the game is whole in its old folder","pass":true,"seen":{"changed":[],"leftInTheNewFolder":{"files":85,"bytes":4983600852}}}
+{"s":"40.3","verdict":"fail","checks":5}

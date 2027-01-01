@@ -230,6 +230,10 @@ impl Scripted<'_> {
 }
 
 impl MovePorts for Scripted<'_> {
+    fn exiting(&self) -> bool {
+        false
+    }
+
     fn flavour(&self) -> Flavour {
         Flavour::Posix
     }

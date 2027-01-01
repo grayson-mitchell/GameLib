@@ -1,0 +1,4 @@
+{"s":"13.7","check":"D1 no failure text flashed before the exit","pass":true,"seen":["[]",null]}
+{"s":"13.8","interrupted":[{"folder":"%USERPROFILE%\\Games\\GameLib\\Alan Wake","id":"3814319fa457","resumeInto":"%USERPROFILE%\\Games\\GameLib"}]}
+{"s":"43.3","check":"D1 the same move finishes after a new start","pass":true,"seen":{"ms":16284,"from":"D:\\GameLib-D1\\Alan Wake","now":"%USERPROFILE%\\Games\\GameLib\\Alan Wake","before":{"files":459,"bytes":9675559660},"after":{"files":459,"bytes":9676887145},"changed":["Launch Alan Wake.lnk","unins000.dat"],"oldFolderGone":true,"button":"PLAY NOW (WITH LOGS)","notices":"","log":["[INFO]:    [Gog]:             Moving Alan Wake to <path>","[INFO]:    [Backend]:         Finished Moving Alan Wake","[INFO]:    [Backend]:         Finished moving 1207659037 to %USERPROFILE%\\Games\\GameLib."]}}
+{"s":"43.3","verdict":"pass","checks":2}

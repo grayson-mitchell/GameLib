@@ -82,6 +82,8 @@ pub struct MoveLine {
 
 /// Everything a move reads and does outside this module, for the one game being moved.
 pub trait MovePorts: SteamMovePorts {
+    /// Whether GameLib's exit has begun.
+    fn exiting(&self) -> bool;
     /// The path rules of the host.
     fn flavour(&self) -> Flavour;
     /// The game's display title, never empty (`resolveGameTitle`).
@@ -106,7 +108,7 @@ enum MoveEnd {
     Done,
     /// The store's error text, when it gave one.
     Failed(Option<String>),
-    /// A cancelled Steam move: only the terminal status is sent.
+    /// A cancelled Steam move, or a store's move that GameLib's exit ended: only the terminal status is sent.
     Aborted,
 }
 
@@ -213,6 +215,26 @@ fn run_store<P: MovePorts>(request: &MoveRequest, ports: &P) -> MoveEnd {
 /// that is not `error` is done (no store's move answers `abort`). A call that did not answer, or answered something
 /// unreadable, is a failed move and never leaves the game moving (the TypeScript rejected there, `deltas.json`).
 fn run_op<P: MovePorts>(ports: &P, op: &'static str, args: Vec<Value>) -> MoveEnd {
+    match answer_of(ports, op, args) {
+        // The user was asked and chose to quit, so this is no failure to report: the move's record offers to finish it at the
+        // next start. What the store answers then depends on what the exit ended first, the op or its copy, so the
+        // answer's text does not decide.
+        MoveEnd::Failed(error) if ports.exiting() => {
+            ports.log(&MoveLine {
+                level: MoveLevel::Info,
+                message: format!(
+                    "The move was stopped because GameLib is closing ({}).",
+                    error.as_deref().unwrap_or("no answer")
+                ),
+            });
+            MoveEnd::Aborted
+        }
+        end => end,
+    }
+}
+
+/// What the store's move op answered.
+fn answer_of<P: MovePorts>(ports: &P, op: &'static str, args: Vec<Value>) -> MoveEnd {
     let reply = match ports.run_move(op, args) {
         Ok(reply) => reply,
         Err(error) => return MoveEnd::Failed(Some(error)),
