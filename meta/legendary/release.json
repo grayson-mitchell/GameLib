@@ -1,0 +1,17 @@
+{
+  "_comment": "The patched legendary: upstream's commit plus meta/legendary/resume-downloads.patch. While all five digests are null, GameLib ships upstream's legendary. python3 meta/legendary/build.py pin fills them and runId from the published release.",
+  "upstream": {
+    "repo": "legendary-gl/legendary",
+    "tag": "0.21.0",
+    "commit": "1d1826f3c472ff09b0744aaf11a0e5eba16777ce"
+  },
+  "version": "0.21.0-gamelib.1",
+  "runId": null,
+  "digests": {
+    "legendary_linux_x64": null,
+    "legendary_linux_arm64": null,
+    "legendary_windows_x64.exe": null,
+    "legendary_windows_arm64.exe": null,
+    "legendary_macOS_arm64_onedir.tar.gz": null
+  }
+}

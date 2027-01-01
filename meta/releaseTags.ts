@@ -17,6 +17,7 @@
  * change.
  */
 
+import legendaryRelease from './legendary/release.json'
 import nileRelease from './nile/release.json'
 
 // Genuinely used cross-module (meta/downloadHelperBinaries.ts,
@@ -48,53 +49,76 @@ export const RELEASE_TAGS = {
   'epic-integration': 'v0.4'
 } as const satisfies Record<DownloadedBinary, string>
 
-interface PatchedNile {
+interface PatchedRunner {
   version: string
   releaseTag: string
   digests: Record<string, string>
 }
 
+interface PatchedRelease {
+  version: string
+  digests: Record<string, string | null>
+}
+
 /**
- * GameLib's patched nile (meta/nile/): null while the four digests of
- * meta/nile/release.json are null, which means upstream's nile is used. Four
- * pinned digests are the switch. Anything in between throws.
+ * One of GameLib's patched runners (meta/<runner>/): null while the digests of
+ * its release.json are all null, which means upstream's runner is used. All
+ * digests pinned are the switch. Anything in between throws.
  */
-export function resolvePatchedNile(
-  release: {
-    version: string
-    digests: Record<string, string | null>
-  } = nileRelease
-): PatchedNile | null {
+function resolvePatched(
+  runner: 'legendary' | 'nile',
+  release: PatchedRelease,
+  count: number
+): PatchedRunner | null {
   const values = Object.values(release.digests)
-  if (values.length === 4 && values.every((value) => value === null)) {
+  if (values.length === count && values.every((value) => value === null)) {
     return null
   }
   if (
-    values.length !== 4 ||
+    values.length !== count ||
     !values.every((value) => value && /^[0-9a-f]{64}$/.test(value))
   ) {
     throw new Error(
-      'meta/nile/release.json must have four null digests or four sha256 ' +
-        `digests, not ${JSON.stringify(release.digests)}`
+      `meta/${runner}/release.json must have ${count} null digests or ` +
+        `${count} sha256 digests, not ${JSON.stringify(release.digests)}`
     )
   }
   return {
     version: release.version,
-    releaseTag: `nile-${release.version}`,
+    releaseTag: `${runner}-${release.version}`,
     digests: release.digests as Record<string, string>
   }
 }
 
+/** GameLib's patched nile (meta/nile/). */
+export function resolvePatchedNile(
+  release: PatchedRelease = nileRelease
+): PatchedRunner | null {
+  return resolvePatched('nile', release, 4)
+}
+
+/** GameLib's patched legendary (meta/legendary/). */
+export function resolvePatchedLegendary(
+  release: PatchedRelease = legendaryRelease
+): PatchedRunner | null {
+  return resolvePatched('legendary', release, 5)
+}
+
 /**
  * What public/bin/.release_tags holds after a download: RELEASE_TAGS, with
- * nile's replaced by the patched version once that is pinned.
- * RELEASE_TAGS.nile stays upstream's version: buildRunnersOnedir.ts,
+ * nile's and legendary's replaced by the patched version once that is pinned.
+ * RELEASE_TAGS itself stays upstream's versions: buildRunnersOnedir.ts,
  * pinRunnerDigests.ts and runnerBuildInvocations.ts build and check against it.
  */
 export function downloadTags(
-  patched: PatchedNile | null = resolvePatchedNile()
+  nile: PatchedRunner | null = resolvePatchedNile(),
+  legendary: PatchedRunner | null = resolvePatchedLegendary()
 ): Record<DownloadedBinary, string> {
-  return patched ? { ...RELEASE_TAGS, nile: patched.version } : RELEASE_TAGS
+  return {
+    ...RELEASE_TAGS,
+    ...(nile && { nile: nile.version }),
+    ...(legendary && { legendary: legendary.version })
+  }
 }
 
 /**

@@ -204,14 +204,16 @@ describe('downloadNile with digests pinned', () => {
 
 describe('.release_tags with digests pinned', () => {
   it('a tree with upstream nile downloads nile again', async () => {
-    mockedReadFile.mockResolvedValue(JSON.stringify({ ...RELEASE_TAGS }))
+    mockedReadFile.mockResolvedValue(
+      JSON.stringify({ ...downloadTags(), nile: RELEASE_TAGS.nile })
+    )
 
     expect(await compareDownloadedTags()).toEqual(['nile'])
   })
 
   it('a tree with the patched nile downloads nothing', async () => {
     mockedReadFile.mockResolvedValue(
-      JSON.stringify({ ...RELEASE_TAGS, nile: 'v1.2.0-gamelib.9' })
+      JSON.stringify({ ...downloadTags(), nile: 'v1.2.0-gamelib.9' })
     )
 
     expect(await compareDownloadedTags()).toEqual([])
@@ -259,8 +261,8 @@ describe('resolvePatchedNile', () => {
     )
   })
 
-  it('downloadTags(null) is RELEASE_TAGS', () => {
-    expect(downloadTags(null)).toEqual(RELEASE_TAGS)
+  it('downloadTags(null, null) is RELEASE_TAGS', () => {
+    expect(downloadTags(null, null)).toEqual(RELEASE_TAGS)
     expect(Object.keys(downloadTags())).toEqual(Object.keys(RELEASE_TAGS))
   })
 })

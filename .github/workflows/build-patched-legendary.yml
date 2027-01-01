@@ -1,0 +1,115 @@
+name: Build patched legendary
+
+# Builds GameLib's patched legendary (upstream's commit in meta/legendary/release.json
+# plus meta/legendary/resume-downloads.patch) for five platforms and publishes them
+# to one versioned pre-release. See meta/legendary/README.md. Started by hand only.
+#
+# A published release is never replaced: `gh release create` fails when the tag
+# is there, and the fix is a new version. The tag starts with `legendary-`, so it
+# does not start release-tauri.yml (`v*`).
+on:
+  workflow_dispatch:
+
+# The build jobs run packages from PyPI, so they may only read.
+permissions:
+  contents: read
+
+# Queued, never cancelled, so a publish is not killed half-way through.
+concurrency:
+  group: build-patched-legendary
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Linux build is a zipapp, run by the user's own python3. macos-15
+        # is the oldest Apple Silicon image GitHub still has.
+        os:
+          [
+            ubuntu-22.04,
+            ubuntu-22.04-arm,
+            windows-2025,
+            windows-11-arm,
+            macos-15
+          ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Some tracked paths pass 260 characters with the runner's checkout prefix,
+      # and git on Windows then stops the checkout. Same step as rust-test.yml.
+      - name: Allow long paths in git (Windows leg only)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --system core.longpaths true
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Test and build
+        run: python meta/legendary/build.py build
+
+      - name: Upload the asset
+        uses: actions/upload-artifact@v7
+        with:
+          name: legendary-${{ matrix.os }}
+          path: .build-tools/legendary/out/*
+          # .build-tools is a hidden folder
+          include-hidden-files: true
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Download the five assets
+        uses: actions/download-artifact@v8
+        with:
+          path: legendary-assets
+          merge-multiple: true
+
+      - name: Test the manifest and pin steps
+        run: python3 meta/legendary/test_build.py
+
+      - name: Write the digests
+        run: python3 meta/legendary/build.py manifest legendary-assets
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION="$(node -p "require('./meta/legendary/release.json').version")"
+          UPSTREAM="$(node -p "require('./meta/legendary/release.json').upstream.repo")"
+          COMMIT="$(node -p "require('./meta/legendary/release.json').upstream.commit")"
+
+          # A pre-release and not "Latest": it is a build input, not a GameLib
+          # release. --target makes the tag point at the source of the patch.
+          gh release create "legendary-$VERSION" \
+            --title "Patched legendary $VERSION" \
+            --notes "legendary ($UPSTREAM at commit $COMMIT) with GameLib's patch, which lets a stopped download go on. Licence: GPL-3.0. The patch, its tests and how these were built are in meta/legendary/ at this tag. Not a GameLib release." \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --latest=false \
+            legendary-assets/legendary_linux_x64 \
+            legendary-assets/legendary_linux_arm64 \
+            legendary-assets/legendary_windows_x64.exe \
+            legendary-assets/legendary_windows_arm64.exe \
+            legendary-assets/legendary_macOS_arm64_onedir.tar.gz \
+            legendary-assets/SHA256SUMS \
+            legendary-assets/BUILD-MANIFEST.json \
+            meta/legendary/resume-downloads.patch

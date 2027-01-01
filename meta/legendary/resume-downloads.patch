@@ -1,0 +1,559 @@
+diff --git a/legendary/__init__.py b/legendary/__init__.py
+index 33a6880..2510d26 100644
+--- a/legendary/__init__.py
++++ b/legendary/__init__.py
+@@ -1,5 +1,6 @@
+ """Legendary!"""
+-from importlib.metadata import version
++# GameLib changed this file on 2027-01-02: the codename names GameLib's patch. The version stays
++# upstream's three numbers, because the update check reads it as numbers.
+ 
+-__version__ = version('legendary-gl')
+-__codename__ = 'Lowlife'
++__version__ = '0.21.0'
++__codename__ = 'Lowlife, gamelib.1'
+diff --git a/legendary/downloader/mp/manager.py b/legendary/downloader/mp/manager.py
+index c44fb79..b38113b 100644
+--- a/legendary/downloader/mp/manager.py
++++ b/legendary/downloader/mp/manager.py
+@@ -1,5 +1,7 @@
+ 
+ # please don't look at this code too hard, it's a mess.
++# GameLib changed this file on 2027-01-02: a stopped download goes on inside half-written files, and
++# a failed write stops the download and keeps what the next run needs to go on.
+ 
+ import logging
+ import os
+@@ -13,7 +15,9 @@ from queue import Empty
+ from sys import exit
+ from threading import Condition, Thread
+ 
++from legendary.downloader.mp.partial import journal_path, read_journal, verified_size
+ from legendary.downloader.mp.workers import DLWorker, FileWorker
++from legendary.lfs.wine_helpers import case_insensitive_file_search
+ from legendary.models.downloading import (
+     AnalysisResult,
+     ChunkTask,
+@@ -71,10 +75,12 @@ class DLManager(Process):
+ 
+         # Resume file stuff
+         self.resume_file = resume_file
++        self.journal = journal_path(resume_file)
+         self.hash_map = dict()
+ 
+         # cross-thread runtime information
+         self.running = True
++        self.write_failed = False
+         self.active_tasks = 0
+         self.children = []
+         self.threads = []
+@@ -329,6 +335,23 @@ class DLManager(Process):
+                             analysis_res.reuse_size += cp.size
+                             break
+ 
++        # the parts at the start of half-written files that are there already
++        resumed = self.find_half_written(manifest, mc, re_usable) if resume else dict()
++        resumed_size = 0
++        for filename, (num_parts, size) in resumed.items():
++            resumed_size += size
++            for cp in manifest.file_manifest_list.get_file_by_path(filename).chunk_parts[:num_parts]:
++                # those of an old file are not counted any more
++                if (cp.guid_num, cp.offset, cp.size) not in re_usable.get(filename, ()):
++                    references[cp.guid_num] -= 1
++        if resumed:
++            self.log.info(f'Going on inside {len(resumed)} half-written file(s), '
++                          f'{resumed_size / 1024 / 1024:.02f} MiB are there already.')
++            analysis_res.unchanged += resumed_size
++            # With changed files the most space may be needed later than at the half-written one
++            if not mc.changed:
++                analysis_res.disk_space_delta = max(analysis_res.disk_space_delta - resumed_size, 0)
++
+         last_cache_size = current_cache_size = 0
+         # set to determine whether a file is currently cached or not
+         cached = set()
+@@ -351,8 +374,10 @@ class DLManager(Process):
+             existing_chunks = re_usable.get(current_file.filename, None)
+             chunk_tasks = []
+             reused = 0
++            skip_parts, resume_at = resumed.get(current_file.filename, (0, 0))
++            file_hash = self.hash_map[current_file.filename]
+ 
+-            for cp in current_file.chunk_parts:
++            for cp in current_file.chunk_parts[skip_parts:]:
+                 ct = ChunkTask(cp.guid_num, cp.offset, cp.size)
+ 
+                 # re-use the chunk from the existing file if we can
+@@ -386,17 +411,20 @@ class DLManager(Process):
+ 
+                 chunk_tasks.append(ct)
+ 
+-            if reused:
++            # also when the half-written file has all of the old one's chunks that it needs
++            if existing_chunks:
+                 self.log.debug(f' + Reusing {reused} chunks from: {current_file.filename}')
+                 # open temporary file that will contain download + old file contents
+-                self.tasks.append(FileTask(current_file.filename + '.tmp', flags=TaskFlags.OPEN_FILE))
++                self.tasks.append(FileTask(current_file.filename + '.tmp', flags=TaskFlags.OPEN_FILE,
++                                           resume_at=resume_at, file_hash=file_hash))
+                 self.tasks.extend(chunk_tasks)
+                 self.tasks.append(FileTask(current_file.filename + '.tmp', flags=TaskFlags.CLOSE_FILE))
+                 # delete old file and rename temporary
+                 self.tasks.append(FileTask(current_file.filename, old_file=current_file.filename + '.tmp',
+                                            flags=TaskFlags.RENAME_FILE | TaskFlags.DELETE_FILE))
+             else:
+-                self.tasks.append(FileTask(current_file.filename, flags=TaskFlags.OPEN_FILE))
++                self.tasks.append(FileTask(current_file.filename, flags=TaskFlags.OPEN_FILE,
++                                           resume_at=resume_at, file_hash=file_hash))
+                 self.tasks.extend(chunk_tasks)
+                 self.tasks.append(FileTask(current_file.filename, flags=TaskFlags.CLOSE_FILE))
+ 
+@@ -444,6 +472,41 @@ class DLManager(Process):
+ 
+         return analysis_res
+ 
++    def find_half_written(self, manifest, comparison, re_usable):
++        """Returns {filename: (chunk parts to skip, their size)} for the files the last run was stopped in."""
++        found = dict()
++        try:
++            if not self.journal or not os.path.exists(self.journal):
++                return found
++            journal = read_journal(self.journal)
++        except OSError as e:
++            self.log.warning(f'Reading the half-written files failed: {e!r}, starting them again...')
++            return found
++
++        for filename in sorted(comparison.added | comparison.changed):
++            fm = manifest.file_manifest_list.get_file_by_path(filename)
++            # a file with chunks of its old version is written next to it
++            written_as = filename + '.tmp' if re_usable.get(filename) else filename
++            file_hash, stretches = journal.get(written_as, (None, []))
++            if not stretches or file_hash != fm.sha_hash.hex():
++                continue
++
++            # Never the whole file, so that there always is something left to download: with nothing
++            # to do legendary exits before it records the game as installed.
++            ends, offset = dict(), 0
++            for num, cp in enumerate(fm.chunk_parts[:-1], start=1):
++                offset += cp.size
++                ends[offset] = num
++
++            path, name = os.path.split(written_as)
++            path = os.path.join(self.dl_dir, path)
++            if self.case_insensitive:
++                path = case_insensitive_file_search(path)
++            self.log.info(f'Checking the half-written file "{written_as}"...')
++            if size := verified_size(os.path.join(path, name), stretches, ends):
++                found[filename] = (ends[size], size)
++        return found
++
+     def download_job_manager(self, task_cond: Condition, shm_cond: Condition):
+         while self.chunks_to_dl and self.running:
+             while self.active_tasks < self.max_workers * 2 and self.chunks_to_dl:
+@@ -572,18 +635,17 @@ class DLManager(Process):
+ 
+                 self.num_tasks_processed_since_last += 1
+ 
+-                if res.flags & TaskFlags.CLOSE_FILE and self.resume_file and res.success:
+-                    if res.filename.endswith('.tmp'):
+-                        res.filename = res.filename[:-4]
+-
++                # A file written as .tmp is finished once it is renamed
++                if res.flags & (TaskFlags.CLOSE_FILE | TaskFlags.RENAME_FILE) and self.resume_file \
++                        and res.success and res.filename in self.hash_map:
+                     file_hash = self.hash_map[res.filename]
+                     # write last completed file to super simple resume file
+                     with open(self.resume_file, 'a', encoding='utf-8') as rf:
+                         rf.write(f'{file_hash}:{res.filename}\n')
+ 
+                 if not res.success:
+-                    # todo make this kill the installation process or at least skip the file and mark it as failed
+                     self.log.fatal(f'Writing for {res.filename} failed!')
++                    self.write_failed = True
+                 if res.flags & TaskFlags.RELEASE_MEMORY:
+                     self.sms.appendleft(res.shared_memory)
+                     with shm_cond:
+@@ -684,7 +746,7 @@ class DLManager(Process):
+         self.log.info('Starting file writing worker...')
+         writer_p = FileWorker(self.writer_queue, self.writer_result_q, self.dl_dir,
+                               self.shared_memory.name, self.cache_dir, self.logging_queue,
+-                              self.case_insensitive)
++                              self.case_insensitive, self.journal)
+         self.children.append(writer_p)
+         writer_p.start()
+ 
+@@ -717,7 +779,7 @@ class DLManager(Process):
+ 
+         last_update = time.time()
+ 
+-        while processed_tasks < num_tasks:
++        while processed_tasks < num_tasks and not self.write_failed:
+             delta = time.time() - last_update
+             if not delta:
+                 time.sleep(self.update_interval)
+@@ -782,6 +844,9 @@ class DLManager(Process):
+ 
+             time.sleep(self.update_interval)
+ 
++        if self.write_failed:
++            self.stop_after_failure()
++
+         for _ in range(self.max_workers):
+             self.dl_worker_queue.put_nowait(TerminateWorkerTask())
+ 
+@@ -810,6 +875,11 @@ class DLManager(Process):
+                 os.remove(self.resume_file)
+             except OSError as e:
+                 self.log.warning(f'Failed to remove resume file: {e!r}')
++            try:
++                if os.path.exists(self.journal):
++                    os.remove(self.journal)
++            except OSError as e:
++                self.log.warning(f'Failed to remove the list of half-written files: {e!r}')
+ 
+         # close up shared memory
+         self.shared_memory.close()
+@@ -819,3 +889,38 @@ class DLManager(Process):
+         self.log.info('All done! Download manager quitting...')
+         # finally, exit the process.
+         exit(0)
++
++    def stop_after_failure(self):
++        """Ends the process after a failed write, and leaves the files that the next run goes on from."""
++        self.log.warning('Stopping the download. What is finished is kept for the next run.')
++        self.running = False
++        for cond in self.conditions:
++            with cond:
++                cond.notify()
++        for t in self.threads:
++            t.join(timeout=5.0)
++
++        # No new chunks. A worker that is asked to end is not holding the lock of the log queue.
++        try:
++            while True:
++                self.dl_worker_queue.get_nowait()
++        except Empty:
++            pass
++        for _ in range(self.max_workers):
++            self.dl_worker_queue.put_nowait(TerminateWorkerTask())
++        self.writer_queue.put_nowait(TerminateWorkerTask())
++
++        deadline = time.time() + 10.0
++        for child in self.children:
++            child.join(timeout=max(deadline - time.time(), 0.1))
++            if child.exitcode is None:
++                child.terminate()
++
++        # Nobody reads these any more, and this process would wait for that
++        for q in (self.dl_worker_queue, self.writer_queue):
++            q.cancel_join_thread()
++
++        self.shared_memory.close()
++        self.shared_memory.unlink()
++        self.shared_memory = None
++        exit(1)
+diff --git a/legendary/downloader/mp/partial.py b/legendary/downloader/mp/partial.py
+new file mode 100644
+index 0000000..274e8f5
+--- /dev/null
++++ b/legendary/downloader/mp/partial.py
+@@ -0,0 +1,117 @@
++# GameLib added this file on 2027-01-02: what is on disk of files that were not
++# finished, so that a stopped download goes on inside them.
++"""
++The journal of half-written files, next to the resume file (`<resume file>.partial`).
++
++The writer adds a line for each stretch of a file it has handed to the operating system:
++
++    [file as written, SHA-1 of the whole file in the manifest, start, end, SHA-1 of the stretch]
++
++A line that starts at 0 starts its file anew, and one that starts at N replaces what came after N.
++The next run hashes the stretches on disk and goes on after the last one that is right.
++Lines are only ever appended, each after a newline of its own, so one that was cut off spoils no other.
++"""
++
++import hashlib
++import json
++import os
++import time
++
++# A stretch ends with the first write after this many seconds or bytes: what a hard stop can lose
++MAX_SECONDS = 1.0
++MAX_BYTES = 32 * 1024 * 1024
++
++
++def journal_path(resume_file):
++    return f'{resume_file}.partial' if resume_file else None
++
++
++def read_journal(path):
++    """Returns {file as written: (hash of the whole file, [(start, end, hash), ...])}, each without gaps from 0."""
++    files = dict()
++    with open(path, encoding='utf-8', errors='replace') as f:
++        for line in f:
++            try:
++                filename, file_hash, start, end, sha1 = json.loads(line)
++                if not (isinstance(filename, str) and isinstance(start, int) and isinstance(end, int)
++                        and 0 <= start < end):
++                    continue
++            except (ValueError, TypeError):
++                continue  # an empty line, or one that was cut off
++
++            known_hash, stretches = files.get(filename, (None, []))
++            if known_hash != file_hash:
++                stretches = []
++            stretches = [s for s in stretches if s[1] <= start]
++            if start == (stretches[-1][1] if stretches else 0):
++                stretches.append((start, end, sha1))
++            files[filename] = (file_hash, stretches)
++    return files
++
++
++def verified_size(path, stretches, allowed_ends):
++    """
++    Returns how many bytes at the start of the file are as they were written, at most up to the last
++    end of a stretch that is in `allowed_ends`.
++    """
++    verified = 0
++    try:
++        with open(path, 'rb') as f:
++            for start, end, sha1 in stretches:
++                hasher = hashlib.sha1()
++                left = end - start
++                while left:
++                    data = f.read(min(left, 1024 * 1024))
++                    if not data:
++                        return verified
++                    hasher.update(data)
++                    left -= len(data)
++                if hasher.hexdigest() != sha1:
++                    return verified
++                if end in allowed_ends:
++                    verified = end
++    except OSError:
++        pass
++    return verified
++
++
++class PartialWriter:
++    """The journal's side of the file writer: follows the one file that is open."""
++
++    def __init__(self, path):
++        self.path = path
++        self.file = None
++
++    def opened(self, file, filename, file_hash, offset):
++        self.file = file if self.path and file_hash else None
++        self.filename = filename
++        self.file_hash = file_hash
++        self.start = self.end = offset
++        self.hasher = hashlib.sha1()
++        self.since = time.monotonic()
++
++    def wrote(self, data):
++        if not self.file:
++            return
++        self.hasher.update(data)
++        self.end += len(data)
++        if self.end - self.start >= MAX_BYTES or time.monotonic() - self.since >= MAX_SECONDS:
++            self.save()
++
++    def save(self):
++        """Adds the stretch since the last line. Raises OSError only when the game file could not be flushed."""
++        if not self.file or self.end == self.start:
++            return
++        self.file.flush()
++        line = json.dumps([self.filename, self.file_hash, self.start, self.end, self.hasher.hexdigest()])
++        try:
++            with open(self.path, 'a', encoding='utf-8') as f:
++                f.write(f'\n{line}')
++        except OSError:
++            return  # the stretch goes on, and the next line has it
++        self.start = self.end
++        self.hasher = hashlib.sha1()
++        self.since = time.monotonic()
++
++    def closed(self):
++        self.file = None
+diff --git a/legendary/downloader/mp/workers.py b/legendary/downloader/mp/workers.py
+index 1ffb7e4..bf89856 100644
+--- a/legendary/downloader/mp/workers.py
++++ b/legendary/downloader/mp/workers.py
+@@ -1,4 +1,5 @@
+-
++# GameLib changed this file on 2027-01-02: the writer journals half-written files,
++# goes on inside them, and writes nothing more after a failure.
+ import logging
+ import os
+ import time
+@@ -10,6 +11,7 @@ from queue import Empty
+ import requests
+ from requests.adapters import DEFAULT_POOLBLOCK, HTTPAdapter
+ 
++from legendary.downloader.mp.partial import PartialWriter
+ from legendary.lfs.wine_helpers import case_insensitive_file_search
+ from legendary.models.chunk import Chunk
+ from legendary.models.downloading import (
+@@ -153,7 +155,7 @@ class DLWorker(Process):
+ 
+ class FileWorker(Process):
+     def __init__(self, queue, out_queue, base_path, shm, cache_path=None, logging_queue=None,
+-                 case_insensitive: bool = True):
++                 case_insensitive: bool = True, journal=None):
+         super().__init__(name='FileWorker')
+         self.q = queue
+         self.o_q = out_queue
+@@ -163,6 +165,7 @@ class FileWorker(Process):
+         self.log_level = logging.getLogger().level
+         self.logging_queue = logging_queue
+         self.case_insensitive = case_insensitive
++        self.journal = journal
+ 
+     def run(self):
+         # we have to fix up the logger before we can start
+@@ -176,6 +179,8 @@ class FileWorker(Process):
+ 
+         last_filename = ''
+         current_file = None
++        partial = PartialWriter(self.journal)
++        failed = False
+ 
+         while True:
+             try:
+@@ -193,6 +198,10 @@ class FileWorker(Process):
+                     self.o_q.put(TerminateWorkerTask())
+                     break
+ 
++                # The rest of the file would end up in the wrong place, and the manager stops on a failure
++                if failed:
++                    continue
++
+                 # make directories if required
+                 path, filename = os.path.split(j.filename)
+                 file_dir = os.path.join(self.base_path, path)
+@@ -212,12 +221,19 @@ class FileWorker(Process):
+                         logger.warning(f'Opening new file {j.filename} without closing previous! {last_filename}')
+                         current_file.close()
+ 
+-                    current_file = open(full_path, 'wb')
++                    if j.resume_at:
++                        current_file = open(full_path, 'r+b')
++                        current_file.truncate(j.resume_at)
++                        current_file.seek(j.resume_at)
++                    else:
++                        current_file = open(full_path, 'wb')
++                    partial.opened(current_file, j.filename, j.file_hash, j.resume_at)
+                     last_filename = j.filename
+ 
+                     self.o_q.put(WriterTaskResult(success=True, **j.__dict__))
+                     continue
+                 elif j.flags & TaskFlags.CLOSE_FILE:
++                    partial.closed()
+                     if current_file:
+                         current_file.close()
+                         current_file = None
+@@ -236,6 +252,7 @@ class FileWorker(Process):
+                             os.remove(full_path)
+                         except OSError as e:
+                             logger.error(f'Removing file failed: {e!r}')
++                            failed = True
+                             self.o_q.put(WriterTaskResult(success=False, **j.__dict__))
+                             continue
+ 
+@@ -244,6 +261,7 @@ class FileWorker(Process):
+                         os.rename(old_path, full_path)
+                     except OSError as e:
+                         logger.error(f'Renaming file failed: {e!r}')
++                        failed = True
+                         self.o_q.put(WriterTaskResult(success=False, **j.__dict__))
+                         continue
+ 
+@@ -283,34 +301,47 @@ class FileWorker(Process):
+                     if j.shared_memory:
+                         shm_offset = j.shared_memory.offset + j.chunk_offset
+                         shm_end = shm_offset + j.chunk_size
+-                        current_file.write(self.shm.buf[shm_offset:shm_end])
++                        data = self.shm.buf[shm_offset:shm_end]
+                     elif j.cache_file:
+                         with open(os.path.join(self.cache_path, j.cache_file), 'rb') as f:
+                             if j.chunk_offset:
+                                 f.seek(j.chunk_offset)
+-                            current_file.write(f.read(j.chunk_size))
++                            data = f.read(j.chunk_size)
+                     elif j.old_file:
+                         with open(os.path.join(self.base_path, j.old_file), 'rb') as f:
+                             if j.chunk_offset:
+                                 f.seek(j.chunk_offset)
+-                            current_file.write(f.read(j.chunk_size))
++                            data = f.read(j.chunk_size)
++                    else:
++                        data = b''
++                    current_file.write(data)
++                    partial.wrote(data)
++                    data = None  # a view of the shared memory would keep that from closing
+                 except Exception as e:
+                     logger.warning(f'Something in writing a file failed: {e!r}')
++                    failed = True
++                    current_file = self._close_failed(current_file)
++                    data = None
+                     self.o_q.put(WriterTaskResult(success=False, size=j.chunk_size, **j.__dict__))
+                 else:
+                     self.o_q.put(WriterTaskResult(success=True, size=j.chunk_size, **j.__dict__))
+             except Exception as e:
+-                logger.warning(f'Job {j.filename} failed with: {e!r}, fetching next one...')
++                logger.warning(f'Job {j.filename} failed with: {e!r}')
++                failed = True
++                current_file = self._close_failed(current_file)
+                 self.o_q.put(WriterTaskResult(success=False, **j.__dict__))
+-
+-                try:
+-                    if current_file:
+-                        current_file.close()
+-                        current_file = None
+-                except Exception as e:
+-                    logger.error(f'Closing file after error failed: {e!r}')
+             except KeyboardInterrupt:
+                 logger.warning('Immediate exit requested, quitting...')
+                 if current_file:
++                    partial.save()
+                     current_file.close()
+                 return
++
++    @staticmethod
++    def _close_failed(file):
++        try:
++            if file:
++                file.close()
++        except OSError:
++            pass  # what is left in its buffer does not fit on the disk either
++        return None
+diff --git a/legendary/models/downloading.py b/legendary/models/downloading.py
+index 63ac27e..3c6c2c6 100644
+--- a/legendary/models/downloading.py
++++ b/legendary/models/downloading.py
+@@ -1,4 +1,5 @@
+ 
++# GameLib changed this file on 2027-01-02: a file can be opened to go on from `resume_at`.
+ from dataclasses import dataclass
+ from enum import Flag, auto
+ from typing import Optional
+@@ -74,6 +75,9 @@ class FileTask:
+     flags: TaskFlags
+     # If rename is true, this is the name of the file to be renamed
+     old_file: Optional[str] = None
++    # When opening: the size to go on from, and the SHA-1 the whole file will have
++    resume_at: int = 0
++    file_hash: Optional[str] = None
+ 
+ 
+ @dataclass
+@@ -95,6 +99,10 @@ class WriterTask:
+     old_file: Optional[str] = None
+     cache_file: Optional[str] = None
+ 
++    # When opening: the size to go on from, and the SHA-1 the whole file will have
++    resume_at: int = 0
++    file_hash: Optional[str] = None
++
+ 
+ @dataclass
+ class WriterTaskResult(WriterTask):

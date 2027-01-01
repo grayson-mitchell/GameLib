@@ -12,6 +12,7 @@ import { setGlobalDispatcher, ProxyAgent } from 'undici'
 import {
   RELEASE_TAGS,
   downloadTags,
+  resolvePatchedLegendary,
   resolvePatchedNile,
   resolveRunnerTargetPlatform,
   type SupportedPlatform,
@@ -398,11 +399,35 @@ async function downloadGithubAssets(
   return Promise.all(downloadPromises)
 }
 
+type PatchedRunnerName = 'legendary' | 'nile'
+
+/** The single-file assets of GameLib's patched runners. */
+const PATCHED_FLAT_ASSETS: Record<
+  PatchedRunnerName,
+  [arch: string, platform: SupportedPlatform, asset: string][]
+> = {
+  legendary: [
+    ['x64', 'linux', 'legendary_linux_x64'],
+    ['arm64', 'linux', 'legendary_linux_arm64'],
+    ['x64', 'win32', 'legendary_windows_x64.exe'],
+    ['arm64', 'win32', 'legendary_windows_arm64.exe']
+  ],
+  nile: [
+    ['x64', 'linux', 'nile_linux_x86_64'],
+    ['arm64', 'linux', 'nile_linux_arm64'],
+    ['x64', 'win32', 'nile_windows_x86_64.exe']
+  ]
+}
+
 // Exported for test (meta/__tests__/downloadHelperBinaries.test.ts): asserts
 // the darwin onedir call site below is skipped when the resolved target
 // platform is not darwin.
 export async function downloadLegendary() {
   const targetPlatform = resolveRunnerTargetPlatform()
+  const patched = resolvePatchedLegendary()
+  if (patched) {
+    return downloadPatchedRunner('legendary', patched, targetPlatform)
+  }
   const promises: Promise<unknown>[] = [
     downloadGithubAssets(
       'legendary',
@@ -478,8 +503,9 @@ export async function downloadGogdl() {
   return Promise.all(promises)
 }
 
-/** Fetches one asset of GameLib's patched nile and checks its pinned digest. */
-async function fetchPatchedNileAsset(
+/** Fetches one asset of a patched runner and checks its pinned digest. */
+async function fetchPatchedAsset(
+  runner: PatchedRunnerName,
   { releaseTag, digests }: { releaseTag: string; digests: object },
   asset: string
 ): Promise<Buffer> {
@@ -492,29 +518,26 @@ async function fetchPatchedNileAsset(
   if (actual !== expected) {
     throw new Error(
       `sha256 mismatch for "${asset}": expected ${expected}, got ${actual} ` +
-        `-- refusing to write it (meta/nile/release.json)`
+        `-- refusing to write it (meta/${runner}/release.json)`
     )
   }
   return buffer
 }
 
 /**
- * GameLib's patched nile, from this repository's release. Every asset is
- * checked against a digest committed here before anything of it is written.
+ * One of GameLib's patched runners, from this repository's release. Every
+ * asset is checked against a digest committed here before anything of it is
+ * written.
  */
-async function downloadPatchedNile(
+async function downloadPatchedRunner(
+  runner: PatchedRunnerName,
   patched: NonNullable<ReturnType<typeof resolvePatchedNile>>,
   targetPlatform: SupportedPlatform
 ) {
-  const flatAssets = [
-    ['x64', 'linux', 'nile_linux_x86_64'],
-    ['arm64', 'linux', 'nile_linux_arm64'],
-    ['x64', 'win32', 'nile_windows_x86_64.exe']
-  ] as const
-  const promises: Promise<unknown>[] = flatAssets.map(
+  const promises: Promise<unknown>[] = PATCHED_FLAT_ASSETS[runner].map(
     async ([arch, platform, asset]) => {
-      const buffer = await fetchPatchedNileAsset(patched, asset)
-      const exeFilename = platform === 'win32' ? 'nile.exe' : 'nile'
+      const buffer = await fetchPatchedAsset(runner, patched, asset)
+      const exeFilename = platform === 'win32' ? `${runner}.exe` : runner
       const exePath = join('public', 'bin', arch, platform, exeFilename)
       await mkdir(dirname(exePath), { recursive: true })
       await writeFile(exePath, buffer)
@@ -525,15 +548,15 @@ async function downloadPatchedNile(
   )
   // Scoped to darwin-target builds only -- see downloadLegendary()'s comment.
   if (targetPlatform === 'darwin') {
-    const filename = archiveName('nile', 'arm64')
+    const filename = archiveName(runner, 'arm64')
     promises.push(
-      fetchPatchedNileAsset(patched, filename).then(async (buffer) =>
-        extractOnedirArchive('nile', 'arm64', filename, buffer)
+      fetchPatchedAsset(runner, patched, filename).then(async (buffer) =>
+        extractOnedirArchive(runner, 'arm64', filename, buffer)
       )
     )
   } else {
     console.log(
-      'Skipping nile darwin onedir download -- target platform is',
+      `Skipping ${runner} darwin onedir download -- target platform is`,
       targetPlatform
     )
   }
@@ -545,7 +568,7 @@ export async function downloadNile() {
   const targetPlatform = resolveRunnerTargetPlatform()
   const patched = resolvePatchedNile()
   if (patched) {
-    return downloadPatchedNile(patched, targetPlatform)
+    return downloadPatchedRunner('nile', patched, targetPlatform)
   }
   const promises: Promise<unknown>[] = [
     downloadGithubAssets('nile', 'imLinguin/nile', RELEASE_TAGS['nile'], {
