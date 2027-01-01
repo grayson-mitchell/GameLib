@@ -66,7 +66,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | C6 | Quit during a download, start, cancel the one offered | Listed as canceled | open | – | – | auto | ue7 21 |
 | C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
 | C8 | Cancel, start the same one again, remove the old row | The new download goes on | open | – | – | auto | ue7 23 |
-| C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. Mac: only compare the percent with Steam's | open: only the percent | pass: but the percent | open | click | gjo |
+| C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. No percent is shown | pass | pass | open | click | gjo |
 
 ## D. Quit, sleep and moves
 
@@ -290,7 +290,8 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - C9: pass but for the percent, 2027-01-02 (`client-update-windows.jsonl`), with an update of The Ascent that was waiting in Steam, so no beta branch was needed. The row came 2 s
   after `update started`, went 14 s after a pause and 5 s after the pause that quitting Steam brought, came back 2 s after each new start, and went with the end, as did the
   Update button on the game's page. The percent was wrong: ahead of Steam, then behind, at 9 % for over four minutes, and 21 % at the end. Todo
-  `2027-01-02-the-percent-of-a-steam-update-row-is-wrong-show-a-moving-bar.md`.
+  `2027-01-02-the-percent-of-a-steam-update-row-is-wrong-show-a-moving-bar.md`. Since `3be3b1f998` the row has a moving bar and
+  no number, so the comparison that was open on the Mac is gone too.
 - E10: pass, 2027-01-02 (`uninstall-windows-setting-off.jsonl`), with Avernum 6. The (i) reads as planned. With the setting off and Steam closed, Steam started and asked; cancelled
   there, the game stayed, and the notice came 2 min 1 s after Yes.
 - F11: pass, 2027-01-02 (`launch-windows-arguments.jsonl`), with Avernum 6 and `-gamelib-check "two words"`, clicked by the operator. Steam asked at each of five starts. Allowed

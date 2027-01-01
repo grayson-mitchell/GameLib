@@ -36,3 +36,7 @@ The operator's choice: no percent, but a bar that only shows that something happ
 - To decide: the same for the rows GameLib handed to Steam (those with Cancel), which use the same view.
 - What only worked out the numbers for the watched rows can then go from `client_updates.rs`.
 - C9 on the Mac is open for the percent only, so this settles it; change that row of `LIVE-CHECKS.md` too.
+
+## Done 2027-01-02 (quick 270102-fix, `3be3b1f998`)
+
+All rows under "Managed by Steam" have a moving bar, without percent and size. `client_updates.rs` still sends the figures, unread.
