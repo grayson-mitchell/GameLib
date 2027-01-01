@@ -74,7 +74,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
   files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
 - **After a store page** has been open inside GameLib, the driver gets no answer from the page any more. Start GameLib again.
-- **E1 to E4, E7, E11:** `node uninstall-watch.mjs prepare <appId>` and `watch <appId> <minutes>`, while a person uninstalls the game.
+- **F11 on Windows:** `node args-watch.mjs set <appId> <arguments>` and `watch <appId> <minutes>`, while a person presses Play and answers Steam.
+- **E1 to E4, E7, E10, E11:** `node uninstall-watch.mjs prepare <appId>` and `watch <appId> <minutes>`, while a person uninstalls the game.
 - **A9:** `node names.mjs`, after a person has signed out of Amazon and in again, looks for the account names, ids and tokens in the logs, without printing them.
 - **G1, G2:** `node declined.mjs start <gogId> <epicId>`, where a person declines Windows' question, and `again` over 8 minutes later. Uninstall the game well before, and ask for
   the No on its own.
@@ -119,6 +120,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
+| `uninstall-windows-setting-off.jsonl` | E10 pass |
+| `launch-windows-arguments.jsonl` | F11 pass on Windows |
 | `uninstall-windows-clicked.jsonl` | E1, E2, E3, E4, E7, E11 pass |
 | `verify-windows-names.jsonl` | A9 pass |
 | `verify-windows-declined.jsonl` | G1 and G2 pass: declined, the box open for 11 minutes, Try again |

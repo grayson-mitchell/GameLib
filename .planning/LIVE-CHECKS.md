@@ -95,7 +95,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | pass | open | click | ue7 6 |
 | E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
 | E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | pass | open | auto | ue7 8 |
-| E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | open | open | click | ue7 9, 10 |
+| E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | pass | open | click | ue7 9, 10 |
 | E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | pass | open | click | ue7 11 |
 | E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | pass | open | auto | ue7 12, 13 |
 | E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
@@ -123,7 +123,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F8 | A game that closes without Steam, and one that restarts itself through Steam | The offer to play with Steam, note its milliseconds; the notice that Steam started it, and the setting goes off | – | open | open | click | vij 10, 11 |
 | F9 | A before and an after script | Each runs once | pass | pass | open | auto | vij 12 |
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
-| F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | open | open | click | vqa 1, 2, 3, 7 |
+| F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | pass | open | click | vqa 1, 2, 3, 7 |
 | F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | open | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
@@ -285,6 +285,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- E10: pass, 2027-01-02 (`uninstall-windows-setting-off.jsonl`), with Avernum 6. The (i) reads as planned. With the setting off and Steam closed, Steam started and asked; cancelled
+  there, the game stayed, and the notice came 2 min 1 s after Yes.
+- F11: pass, 2027-01-02 (`launch-windows-arguments.jsonl`), with Avernum 6 and `-gamelib-check "two words"`, clicked by the operator. Steam asked at each of five starts. Allowed
+  at once: the game got both arguments, the one with the space whole, and GameLib showed Playing. Left open: after 90 s GameLib went back to Play Now with
+  "... doesn't seem to have started. Check Steam for a message ..."; allowed 103 s after Play, the game got the arguments and GameLib showed Playing. Refused: the same
+  notice after 90 s, and Launching until then.
 - E1, E2, E3, E4, E7, E11: pass, 2027-01-02 (`uninstall-windows-clicked.jsonl`), with Avernum 5, installed by Steam each time; the operator clicked, a script wrote down what changed.
   E1, E2: the badge went 1 to 2 s after the folder and the manifest, and the settings file went too. E3: the notice came 2 min 1 s after Yes; game and settings stayed.
   E4: accepted in Steam 3 min after Yes, the badge went with the click into GameLib. The settings file stayed, though the box had erasing ticked: GameLib had

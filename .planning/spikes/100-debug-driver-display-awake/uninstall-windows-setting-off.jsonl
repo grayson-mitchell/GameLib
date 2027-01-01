@@ -1,0 +1,7 @@
+{"s":"0.1","at":"10:32:50","manifest":true,"state":"4","folder":true,"settings":true,"route":"#/gamepage/steam/206060","installed":true,"button":"PLAY NOW (WITH LOGS)","boxes":[],"notices":""}
+{"s":"50.8","at":"10:33:40","gamelib":["(10:33:40) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"51.3","at":"10:33:41","boxes":["Uninstall | Do you want to uninstall \"Avernum 6\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"54.7","at":"10:33:44","boxes":[],"gamelib":["(10:33:44) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206060 via steam://uninstall/206060"]}
+{"s":"56.8","at":"10:33:46","steam":["[2027-01-02 10:33:46] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" -- steam://uninstall/206060\"","[2027-01-02 10:33:46] ExecuteSteamURL: \"steam://uninstall/206060\""]}
+{"s":"122.0","at":"10:34:51","gamelib":["(10:34:51) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"175.2","at":"10:35:45","button":"PLAY NOW (WITH LOGS)","notices":"Avernum 6 | Steam didn't uninstall Avernum 6. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."}
