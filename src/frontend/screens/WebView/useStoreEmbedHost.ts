@@ -481,6 +481,9 @@ export function useStoreEmbedHost({
   // `store_embed_open` (on a storeKey change); a navigate kept it, so Back on GOG went to Amazon.
   const openedStoreKeyRef = useRef<string | null>(null)
   const reopenRef = useRef<(() => void) | null>(null)
+  // Whether the latest render was under a suppression hold. Written where `suppressed` is read,
+  // below; the open follow-up in `flush()` reads it when the open resolves.
+  const suppressedRef = useRef(false)
   // The open branch in `flush()` reads the CURRENT render's values, not the ones captured when
   // the slot attached: since finding 1 it can also run later, from a store switch, while the
   // effect that created `flush()` (keyed on the slot element only) has not re-run.
@@ -562,6 +565,10 @@ export function useStoreEmbedHost({
             // over whatever page the user moved to. If the route was left while this open was in
             // flight (and no newer instance has taken the embed over), hide again now that the
             // open is known to have finished.
+            //
+            // The same goes for a suppression hold. An open always shows, and after a mount or a
+            // surface switch during a hold nothing else hides the page again: the hold's own hide
+            // was sent before the slot attached, or races the open on its own thread.
             if (
               unmountedRef.current &&
               activeEmbedOwner === null &&
@@ -574,6 +581,20 @@ export function useStoreEmbedHost({
                 )
               })
               return
+            }
+            // No `return`: the bounds send and the auth reload below still apply to a hidden
+            // view. The unmounted check keeps a dead instance off a view a newer mount owns.
+            if (
+              result?.status === 'ok' &&
+              !unmountedRef.current &&
+              suppressedRef.current
+            ) {
+              window.api.storeEmbedHide().catch((error) => {
+                logNavCallFailure(
+                  'storeEmbedHide (open resolved while suppressed)',
+                  error
+                )
+              })
             }
             if (disposed || result?.status !== 'ok') return
             scheduleFlush()
@@ -745,6 +766,7 @@ export function useStoreEmbedHost({
   // whether to restore visibility on a return to an embeddable target (D-19/D-20). Its OWN
   // effect -- the suppression hide/show transition -- still lives further down, unchanged.
   const suppressed = useStoreEmbedSuppressed()
+  suppressedRef.current = suppressed
 
   useEffect(() => {
     if (previousUrlRef.current === null) {

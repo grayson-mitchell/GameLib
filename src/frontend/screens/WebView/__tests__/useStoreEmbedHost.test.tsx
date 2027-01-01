@@ -1981,6 +1981,150 @@ describe('useStoreEmbedHost (Phase 40 Plan 08, D-18/D-19/D-20/D-21)', () => {
     expect(mockApi.storeEmbedHide).not.toHaveBeenCalled()
   })
 
+  // Todo 2026-12-30 (notices hidden behind store pages). An open always shows the native view,
+  // and the slot arrives one render after the suppression effect has sent its hide, so a hold that
+  // was already up lost that hide. The view is modelled as one boolean: a RESOLVED open shows it,
+  // hide hides it and show shows it, which is the order Rust's worker threads can run them in.
+  describe('an open that resolves during a hold', () => {
+    let visible = false
+
+    beforeEach(() => {
+      visible = false
+      mockApi.storeEmbedOpen.mockImplementation(() =>
+        Promise.resolve().then(() => {
+          visible = true
+          return okStatus
+        })
+      )
+      mockApi.storeEmbedHide.mockImplementation(() => {
+        visible = false
+        return Promise.resolve(okStatus)
+      })
+      mockApi.storeEmbedShow.mockImplementation(() => {
+        visible = true
+        return Promise.resolve(okStatus)
+      })
+    })
+
+    function setSuppressed(suppressed: boolean): void {
+      suppressionContextValue = { ...suppressionContextValue, suppressed }
+    }
+
+    // The production order: `index.tsx` gets its slot through a callback ref and state, so the
+    // first render has none and the element arrives on the next one.
+    function mountThenAttach(options: MountOptions): void {
+      mount({
+        ...options,
+        slotRef: { current: null } as unknown as RefObject<HTMLDivElement>
+      })
+      reinvoke(options)
+    }
+
+    async function settle(): Promise<void> {
+      await flushMicrotasks()
+      jest.advanceTimersByTime(40)
+    }
+
+    it('50. a first open while suppressed ends hidden, and releasing the hold shows it', async () => {
+      const options = epicOptions('connected')
+      setSuppressed(true)
+      mountThenAttach(options)
+      await settle()
+      expect(visible).toBe(false)
+
+      setSuppressed(false)
+      reinvoke(options)
+      expect(visible).toBe(true)
+    })
+
+    it('51. a warm remount while suppressed ends hidden', async () => {
+      mountThenAttach(epicOptions('connected'))
+      await settle()
+      expect(visible).toBe(true)
+      harness().__unmount()
+
+      setSuppressed(true)
+      mountThenAttach(epicOptions('connected'))
+      await settle()
+
+      expect(mockApi.storeEmbedOpen).toHaveBeenCalledTimes(2)
+      expect(visible).toBe(false)
+    })
+
+    it.each([
+      ['gog', GOG_URL, 'epic', EPIC_URL],
+      ['epic', EPIC_URL, 'gog', GOG_URL]
+    ])(
+      '52. darwin: a re-open on a switch from %s while suppressed ends hidden',
+      async (fromKey, fromUrl, toKey, toUrl) => {
+        const from: MountOptions = {
+          ...epicOptions('connected'),
+          startUrl: fromUrl,
+          storeKey: fromKey
+        }
+        setSuppressed(true)
+        mountThenAttach(from)
+        await settle()
+
+        reinvoke({ ...from, startUrl: toUrl, storeKey: toKey })
+        await settle()
+
+        expect(mockApi.storeEmbedOpen).toHaveBeenCalledTimes(2)
+        expect(visible).toBe(false)
+      }
+    )
+
+    it('53. a hold that starts while the open is in flight ends hidden', async () => {
+      const options = epicOptions('connected')
+      mountThenAttach(options)
+      setSuppressed(true)
+      reinvoke(options)
+      await settle()
+
+      expect(visible).toBe(false)
+    })
+
+    it('54. a hold released before the open resolves sends no further hide, and the view ends shown', async () => {
+      const options = epicOptions('connected')
+      setSuppressed(true)
+      mountThenAttach(options)
+      setSuppressed(false)
+      reinvoke(options)
+      const hides = mockApi.storeEmbedHide.mock.calls.length
+      await settle()
+
+      expect(mockApi.storeEmbedHide).toHaveBeenCalledTimes(hides)
+      expect(visible).toBe(true)
+    })
+
+    it('55. an open that resolves with status error sends no extra hide', async () => {
+      mockApi.storeEmbedOpen.mockResolvedValue({ status: 'error' })
+      setSuppressed(true)
+      mountThenAttach(epicOptions('connected'))
+      // The suppression effect's own hides: this harness's identity `useCallback` re-runs it
+      // on every render, so the count is taken rather than assumed.
+      const hides = mockApi.storeEmbedHide.mock.calls.length
+      await settle()
+
+      expect(mockApi.storeEmbedHide).toHaveBeenCalledTimes(hides)
+    })
+
+    it('56. the extra hide keeps the follow-up bounds send and the one auth-triggered reload', async () => {
+      mountThenAttach(epicOptions('signed-out'))
+      await settle()
+      harness().__unmount()
+      mockApi.storeEmbedSetBounds.mockClear()
+
+      setSuppressed(true)
+      mountThenAttach(epicOptions('connected'))
+      await settle()
+
+      expect(visible).toBe(false)
+      expect(mockApi.storeEmbedSetBounds).toHaveBeenCalledTimes(1)
+      expect(mockApi.storeEmbedReload).toHaveBeenCalledTimes(1)
+    })
+  })
+
   it('42. a remount with an unchanged sign-in state reloads nothing (instant return kept)', async () => {
     mount(epicOptions('connected'))
     jest.advanceTimersByTime(40)
