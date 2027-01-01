@@ -157,11 +157,11 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
 | H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | pass | – | auto | hqh 2, c3i 3 |
-| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open: GOG passed; Amazon is left | – | auto | hqh 3 |
+| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open: only Amazon with too little space; the rest passed | – | auto | hqh 3 |
 | H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | pass | – | auto | hqh 4 |
 | H4 | Amazon: Verify a good game, then with one byte changed | "All files verified"; "Repaired 1 damaged file"; the version stays | pass | – | – | auto | 8i2 |
 | H5 | A bottled Steam game with a depot this account cannot read, if there is one | Only part could be checked | – | – | – | auto | 8i2 |
-| H6 | Verify and stay; Verify and switch to another app | In-app message only; notification and message with the same words | pass | open | open | auto | eq7 1, 2, 8 |
+| H6 | Verify and stay; Verify and switch to another app | In-app message only; notification and message with the same words | pass | pass | open | auto | eq7 1, 2, 8 |
 | H7 | A real failure while online; and a result while a store tab is in front | "Verify failed" with Retry in the row, no notification. For the store tab see `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md` first | open | – | – | click | eq7 4, 7 |
 | H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
 | H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
@@ -277,6 +277,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- H2, Amazon: the damaged file passed (`verify-windows-amazon.jsonl`) with Squirrel with a Gun: "Repaired 1 damaged file", 23 MB written, all 200 files as before.
+  The message gives the count, not the "Finished Repairing" of the row. Too little space is left: it needs the game on a small disk.
+- H6: pass (`verify-windows-front.jsonl`) with Our Free World Demo. GameLib in front: the message in the app and no notification. Another window in front: one
+  notification with the same words.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
   file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.

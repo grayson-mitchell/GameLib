@@ -24,7 +24,8 @@ try {
   const before = !intact && readFileSync(path)
   await go(`#/gamepage/${runner}/${id}`)
   await until('the page', 15, async () => (await page((id) => location.hash.endsWith(id), id)) && /^play/i.test(await main()))
-  await sleep(1000)
+  // An Amazon game's page first runs nile for its details, and what starts meanwhile is refused.
+  await sleep(runner === 'nile' ? 15000 : 1000)
   await page(() => [...document.querySelectorAll('[role=tab]')].find((x) => /^install/i.test(x.innerText.trim())).click())
   await until('Verify', 10, async () => { const v = await verify(); return v && !v.off })
   if (!intact) {
@@ -41,7 +42,7 @@ try {
   const busy = new Set()
   // H1: with away, the page is left at once, and the outcome is told all the same.
   if (away) { await sleep(1000); await go('#/') }
-  await until('the end of Verify', 150, async () => {
+  await until('the end of Verify', 480, async () => {
     const [n, v] = [await notices(), await verify()]
     if (n.trim()) shown.add(n.trim().replace(/\s*\n\s*/g, ' | '))
     if (v) busy.add(v.text)
