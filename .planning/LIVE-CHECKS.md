@@ -33,7 +33,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | pass | – | eyes | art |
 | A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | open | – | click | fx4 |
 | A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | open | – | eyes | fx4 |
-| A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | open | – | auto | hqf |
+| A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | pass | – | auto | hqf |
 
 ## B. Full disk and failed updates
 
@@ -277,6 +277,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- A15: pass (`verify-windows-signed-in.jsonl`), open and signed in from 20:40 to 22:53 with a presence report every 5 minutes. No block of 401s, but two single ones,
+  at 21:45:25 and 22:50:25, each as the token ended; the report after the first one went through, GameLib was closed before the one after the second. This is the
+  limit that 261227-hqf accepted, but it is not rare: a token is renewed by a report and ends 3600 s later, just as the 12th report after it is sent, so about
+  every 65 minutes one report is refused. The run's own verdict is "fail" because the script then refused any 401; it now refuses two in a row.
 - G7: pass (`verify-windows-version.jsonl`) with Racine: 1.0.7 installed, pinned to 1.0.5, still pinned with no update on offer after a restart and a refresh,
   Modify… showed Language and DLC only and kept the version, unpinning brought 1.0.7 back. A change of language in Modify… was not tried. Each of the two
   changes of version asked Windows' permission once.

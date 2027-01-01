@@ -1,4 +1,5 @@
-// LIVE-CHECKS A15: GameLib stays open and signed in to GOG for over two hours, and GOG never answers 401 (GameLib reports its presence every few minutes).
+// LIVE-CHECKS A15: GameLib stays open and signed in to GOG for over two hours, and gamelib.log has no blocks of 401 (GameLib reports its presence every few minutes).
+// A single 401 as a token ends is the known limit of quick 261227-hqf; two refused reports in a row are a failure.
 // It only reads gamelib.log and when GOG's token was renewed, never the token; it does not touch the page. A PC that sleeps meanwhile spoils the run: it is told as a gap.
 // Usage: node signed-in.mjs [minutes, 130 by default]    started while GameLib is open; it ends early when GameLib closes
 import { execFileSync } from 'node:child_process'
@@ -31,6 +32,8 @@ while (Date.now() - start < minutes * 60000) {
   if (!open()) { closed = true; break }
 }
 const bad = lines(/\b401\b|Failed to set gog presence/i).map((l) => l.slice(0, 200))
-const pass = !closed && !gaps.length && !bad.length && renewals.length >= 2 && minutes > 120
-console.log(JSON.stringify({ check: 'A15 over two hours signed in to GOG, without a 401', pass, seen: { from: clock(start), to: clock(Date.now()), logBegan: clock(began), renewals, gaps, closed, bad, presence: lines(/presence/i).map((l) => l.slice(0, 90)) } }))
+const reports = lines(/GOG presence set|Failed to set gog presence/i).map((l) => /Failed/i.test(l))
+const block = reports.some((failed, i) => failed && reports[i + 1]) || bad.some((l) => !/Failed to set gog presence/i.test(l))
+const pass = !closed && !gaps.length && !block && renewals.length >= 2 && minutes > 120
+console.log(JSON.stringify({ check: 'A15 over two hours signed in to GOG, without a block of 401s', pass, seen: { from: clock(start), to: clock(Date.now()), logBegan: clock(began), renewals, gaps, closed, bad, presence: lines(/presence/i).map((l) => l.slice(0, 90)) } }))
 process.exit(pass ? 0 : 1)

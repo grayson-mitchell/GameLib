@@ -110,6 +110,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `verify-windows-epic-busy.jsonl` | H3 pass |
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |
+| `verify-windows-signed-in.jsonl` | A15 pass; its `pass: false` is the script's first, stricter rule (see LIVE-CHECKS) |
 | `verify-windows-version.jsonl` | G7 pass: pin, kept after a restart, unpin, uninstall |
 | `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
 | `verify-windows-gog-fixed.jsonl` | H2 pass for the same game with gogdl 1.4.1: none damaged, then one, 11 s each |
