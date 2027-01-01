@@ -22,7 +22,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A1 | Start with Steam games installed and the Steam app closed | `CM logon mode=anonymous`, then `pics=ok` in `gamelib.log` | pass | pass | open | auto | c3j |
 | A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | pass | open | auto | c3i 2 |
 | A3 | Same start, then open a library | No console window appears | – | pass | – | eyes | wfx |
-| A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | open | open | eyes | c3e 2 |
+| A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | pass | open | eyes | c3e 2 |
 | A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
 | A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | open | open | click | c3e 4 |
 | A7 | Humble with an expired session, dark and light theme | Reconnect and Logout fit in one row; Logout asks first and the log says `Humble disconnect: cleared` | open | – | – | click | c3e 3 |
@@ -31,7 +31,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A10 | Sign in to Steam and press Refresh | The library loads, with one `CM logon mode=authenticated` | open | – | – | click | c3j |
 | A11 | Start with the network off, turn it on after 15 s | The window is usable the whole time; a `CM logon` is followed by a failed step within 12 s | open | – | – | auto | c3j |
 | A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | pass | – | eyes | art |
-| A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | open | – | click | fx4 |
+| A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | pass | – | click | fx4 |
 | A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | open | – | eyes | fx4 |
 | A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | pass | – | auto | hqf |
 
@@ -147,7 +147,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | pass | open | auto | hqf |
 | G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | pass | open | auto | hqf |
 | G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | pass | – | auto | c3f 1 to 4 |
-| G8 | The version row at the narrowest window | The buttons wrap cleanly | open | open | – | eyes | c3f 5 |
+| G8 | The version row at the narrowest window | The buttons wrap cleanly | open | pass | – | eyes | c3f 5 |
 | G9 | A native Linux game | No Change version… unless pinned; a pinned one can be unpinned | – | – | open | auto | c3f |
 | G10 | Wine prefix field: the help link, and the folder button | Underlined, click and Enter open the page; the button opens the prefix | open: only the link | – | open | click | c3f 6, 100 #16 |
 | G11 | A game on a beta channel: Disabled, Apply | The normal version, also after an update | open | – | – | auto | fx4 |
@@ -281,6 +281,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   icon. Bloody Hell was not installed, so its shortcut is blank and "keeps its own icon" was not seen.
 - G4: pass, 2027-01-02, with Balrum: the operator could read the notification, 3 s before the question (08:58:45 and 08:58:48). Show more details names `powershell.exe`. Both
   shortcuts went, the saves stayed (`/KEEPSAVES`), which the script calls `pass: false` because the folder is still there. Not tried: removing a DLC, the same single step.
+- A4: pass, 2027-01-02, seen by the operator: names only in Settings and on the sign-in screen.
+- A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
+  tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
+  the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- A14: not done. The operator is signed in everywhere, so no sign-in window could be opened. Do it with A5 or A9, which sign out first.
+- G8: pass, 2027-01-02, with Balrum at 900 x 600, the smallest window: Verify and Update, then Change version…, then What's new below each other, none cut off or overlapping.
 - G1: pass, 2027-01-02 (`verify-windows-declined.jsonl`), with Balrum. The operator could read the notification, 3 s before the question (09:01:33 and 09:01:36). Declined, a
   box says so and offers Try again and Cancel. Try again asked in the same second (09:33:21) and Windows got no second notification; the operator was not sure of that one.
   Focus Assist was on when asked about, and read as off before the first question.

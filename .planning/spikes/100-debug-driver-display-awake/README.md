@@ -73,6 +73,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   question each), then `uninstall <id>` for each. GOG games that are not installed.
 - **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
   files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
+- **After a store page** has been open inside GameLib, the driver gets no answer from the page any more. Start GameLib again.
 - **G1, G2:** `node declined.mjs start <gogId> <epicId>`, where a person declines Windows' question, and `again` over 8 minutes later. Uninstall the game well before, and ask for
   the No on its own.
 - **G3:** `node shortcuts.mjs page <appId>`, then `add`; a person looks at the icon. **G4:** `queue.mjs uninstall`. Copy the saves first: Balrum keeps them in its folder.
