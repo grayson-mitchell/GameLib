@@ -71,6 +71,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   then `node verify.mjs <runner> <appId> intact`, then `remove`. Make the disk first (an 8 GB VHDX, one permission question). GOG's setup asks for permission too.
 - **C1 to C3:** `node queue.mjs remove <bigId> <smallId>` (C2, leaves nothing behind), then `resume` with the same two (C1, C3, INSTALLS both; one permission
   question each), then `uninstall <id>` for each. GOG games that are not installed.
+- **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
+  files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
 - **H1:** `node verify.mjs legendary <appId> intact`, then with a file, then with a file and `away`.
 - **H3:** `node verify-busy.mjs <appId to download> <appId to verify>`, both from Epic. The download is cancelled and its files are deleted.
 - **G5:** `node comet.mjs <appId>` plays an installed GOG game for a few seconds and looks for the account in the logs, without printing it.
@@ -113,6 +115,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |
 | `verify-windows-comet.jsonl` | G5 pass |
+| `verify-windows-redist.jsonl` | C4, second half, pass; its `pass: false` is a name the script expected (see LIVE-CHECKS) |
 | `verify-windows-saves.jsonl` | I1 pass; its `pass: false` is a check of the script that was too strict (see LIVE-CHECKS) |
 | `verify-windows-signed-in.jsonl` | A15 pass; its `pass: false` is the script's first, stricter rule (see LIVE-CHECKS) |
 | `verify-windows-version.jsonl` | G7 pass: pin, kept after a restart, unpin, uninstall |

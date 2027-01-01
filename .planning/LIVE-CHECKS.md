@@ -61,7 +61,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | C1 | Two GOG or Epic downloads (Linux: a native GOG game): pause the running one, then Resume | The other starts; Resume waits its turn | pass | pass | open | auto | hqe 1 |
 | C2 | Remove a paused download, once keeping and once deleting its files | The partial folder is kept or gone, nothing else changes | – | pass | – | auto | hqe 2 |
 | C3 | Pause and resume a GOG download to the end | Installed. If it ends within seconds, keep its `install.log` | – | pass | open | auto | hqe 3 |
-| C4 | Two GOG games with the same redistributables; then pause the redistributables with an Epic download behind | They run once; the Epic download goes ahead and the GOG game waits for them | – | open | – | auto | hqe 4, 5 |
+| C4 | Two GOG games with the same redistributables; then pause the redistributables with an Epic download behind | They run once; the Epic download goes ahead and the GOG game waits for them | – | open: only two games with the same redistributables; the rest passed | – | auto | hqe 4, 5 |
 | C5 | GOG, Epic, Amazon: cancel; pause and resume; quit in the middle and start again. Also cancel a paused Steam install | A cancel is listed once as "(Canceled)" with one X; pause and quit never read "(Failed)"; the download carries on | open: only the row labels and the Steam install; the rest passed | – | – | auto | 8i2, c3k, ue7 19, 22 |
 | C6 | Quit during a download, start, cancel the one offered | Listed as canceled | open | – | – | auto | ue7 21 |
 | C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
@@ -277,6 +277,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- C4: the second half passes, 2027-01-02 (`verify-windows-redist.jsonl`), with Empire Earth Gold (GOG, needs DirectX) and Trash Goblin (Epic). "Galaxy Common
+  Redistributables" was queued once, ahead of Empire Earth. Paused, with Trash Goblin paused too, nothing ran; Trash Goblin resumed from behind and ran, and Empire Earth
+  waited. Resumed, the redistributables waited for Trash Goblin, and Empire Earth for them; both were installed. The `pass: false` in the record is the script, which
+  expected a fully paused queue to be called "idle" and not "paused"; it is corrected, not run again. The first half cannot be done with this library: no two of its GOG
+  games need the same redistributables.
 - I6: pass, 2027-01-02, with PowerShell 7.7.1: the production check reads Microsoft Corporation as the signer of `pwsh.exe`, and a copy with one byte changed is `unsigned`.
   winget now installs PowerShell as an MSIX under `C:\Program Files\WindowsApps`, not at the `C:\Program Files\PowerShell\7\pwsh.exe` that the test names, and without that
   file the test passes without checking anything. So it ran in a throwaway checkout whose only change was to take the path from a variable and fail if the file is missing.
