@@ -163,6 +163,8 @@ pub(crate) trait UninstallShell: Send + Sync {
     fn shortcut_op(&self, op: CrateOp, request: Value) -> Result<(), String>;
     /// Whether the uninstall poll of `app_id` runs.
     fn uninstall_poll_active(&self, app_id: &str) -> bool;
+    /// Whether the renderer shows the Steam game `app_id` as playing.
+    fn is_shown_playing(&self, app_id: &str) -> bool;
     /// The next Steam notice sequence number.
     fn next_notice_seq(&self) -> u64;
     /// Shows an OS notification.
@@ -657,6 +659,11 @@ impl UninstallPorts for ProdPorts<'_> {
             .emit("gameStatusUpdate", vec![json!(update)]);
     }
 
+    fn is_playing(&self) -> bool {
+        self.request.runner == Runner::Steam
+            && self.env.shell.is_shown_playing(&self.request.app_name)
+    }
+
     fn push_refusal(&self, refusal: &Refusal) {
         push_removal_refused(self.env.emitter.as_ref(), refusal);
     }
@@ -1119,6 +1126,10 @@ impl UninstallShell for ProdShell {
             .is_some_and(|facade| facade.registry.is_active(PollKind::Uninstall, app_id))
     }
 
+    fn is_shown_playing(&self, app_id: &str) -> bool {
+        crate::steamlaunch_dispatch::is_shown_playing(app_id)
+    }
+
     fn next_notice_seq(&self) -> u64 {
         gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])
             .ok()
@@ -1209,6 +1220,7 @@ pub(crate) mod tests {
         bottle_reply: Mutex<Value>,
         route_reply: Mutex<Value>,
         bridge_reply: Mutex<Result<Value, String>>,
+        playing: Mutex<bool>,
         poll_active: Mutex<bool>,
         shutdown: Shutdown,
         held_during_store_op: Mutex<Vec<&'static str>>,
@@ -1338,6 +1350,10 @@ pub(crate) mod tests {
             *self.poll_active.lock().unwrap()
         }
 
+        fn is_shown_playing(&self, _app_id: &str) -> bool {
+            *self.playing.lock().unwrap()
+        }
+
         fn next_notice_seq(&self) -> u64 {
             41
         }
@@ -1396,6 +1412,7 @@ pub(crate) mod tests {
                 bottle_reply: Mutex::new(json!({ "outcome": "not-bottle-backed" })),
                 route_reply: Mutex::new(json!({ "result": { "stdout": "", "stderr": "" } })),
                 bridge_reply: Mutex::new(Ok(json!({ "outcome": "removed" }))),
+                playing: Mutex::new(false),
                 poll_active: Mutex::new(true),
                 shutdown: Shutdown::new(),
                 held_during_store_op: Mutex::new(Vec::new()),
@@ -1833,6 +1850,27 @@ pub(crate) mod tests {
         );
         assert_eq!(rig.statuses(), ["uninstalling", "done"]);
         assert!(rig.shell.called("remove").is_empty());
+    }
+
+    /// A `done` would end the Playing status of a game that still runs.
+    #[test]
+    fn uninstall_native_a_refusal_of_a_game_shown_playing_sends_no_done() {
+        let refused = json!({ "result": { "stdout": "", "stderr": "running", "refused": true } });
+        let bridge = json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
+        for route in [refused, bridge] {
+            for (playing, statuses) in [
+                (true, vec!["uninstalling"]),
+                (false, vec!["uninstalling", "done"]),
+            ] {
+                let rig = Rig::new();
+                *rig.shell.playing.lock().unwrap() = playing;
+                *rig.shell.route_reply.lock().unwrap() = route.clone();
+                *rig.shell.bridge_reply.lock().unwrap() =
+                    Err("steambridge_uninstall:running".to_string());
+                rig.run(Runner::Steam, "440", false, false);
+                assert_eq!(rig.statuses(), statuses, "{route} {playing}");
+            }
+        }
     }
 
     #[test]

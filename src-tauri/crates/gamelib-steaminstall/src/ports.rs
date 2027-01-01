@@ -146,6 +146,10 @@ pub trait Frontend: Send + Sync + 'static {
     fn emit(&self, channel: &str, payload: Value);
     /// An app-runtime event (the TS `appRuntime.events.emit`).
     fn bus(&self, event: &str, payload: Value);
+    /// Whether the renderer shows the Steam game as playing. `false` for a frontend that does not know.
+    fn is_playing(&self, _app_id: &str) -> bool {
+        false
+    }
 }
 
 /// Opens a URL with the OS handler (`steam://...`).

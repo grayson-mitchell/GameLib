@@ -84,6 +84,13 @@ impl GameEnds {
         }
     }
 
+    /// Whether the game is shown as playing: the last of its `playing` and `done` frames was `playing`.
+    pub fn is_playing(&self, app_id: &str) -> bool {
+        app_id
+            .parse()
+            .is_ok_and(|id: u32| self.seen().playing.contains(&id))
+    }
+
     /// Whether the game has not ended again since `end`.
     pub fn is_latest(&self, end: GameEnd) -> bool {
         self.seen().ends.get(&end.app_id) == Some(&end.nth)
@@ -155,6 +162,21 @@ mod tests {
             ends.note("progressUpdate", &frame("70", "steam", "playing")),
             None
         );
+    }
+
+    #[test]
+    fn a_game_is_playing_until_its_done_whatever_else_is_sent() {
+        let ends = GameEnds::default();
+        let note = |status| {
+            ends.note(GAME_STATUS_UPDATE, &frame("70", "steam", status));
+        };
+        assert!(!ends.is_playing("70"));
+        note("playing");
+        note("uninstalling");
+        assert!(ends.is_playing("70"));
+        assert!(!ends.is_playing("7") && !ends.is_playing("x"));
+        note("done");
+        assert!(!ends.is_playing("70"));
     }
 
     #[test]

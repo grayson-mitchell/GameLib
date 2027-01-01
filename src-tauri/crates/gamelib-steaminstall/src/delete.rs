@@ -127,8 +127,13 @@ pub(crate) fn title_of(ctx: &InstallCtx, app_id: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The `gameStatusUpdate` `done` that settles the tile (uninstaller.ts suppresses its own for Steam).
+/// The `gameStatusUpdate` `done` that settles the tile of an uninstall that did not happen. Nothing is sent for a
+/// game shown as playing: the renderer ignored `uninstalling` for it, and a `done` would end its Playing status, and
+/// Stop with it, while the game runs. Its own `done` comes when it ends.
 pub(crate) fn send_done(ctx: &InstallCtx, app_id: &str) {
+    if ctx.frontend.is_playing(app_id) {
+        return;
+    }
     ctx.frontend.emit(
         "gameStatusUpdate",
         json!([{ "appName": app_id, "runner": "steam", "status": "done" }]),

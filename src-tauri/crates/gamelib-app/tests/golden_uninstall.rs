@@ -285,6 +285,10 @@ impl UninstallPorts for Scripted<'_> {
         self.next(json!({ "frontend": "gameStatusUpdate", "payload": update }));
     }
 
+    fn is_playing(&self) -> bool {
+        false
+    }
+
     fn push_refusal(&self, refusal: &Refusal) {
         self.next(json!({ "frontend": "removalRefusedNotice", "payload": refusal }));
     }

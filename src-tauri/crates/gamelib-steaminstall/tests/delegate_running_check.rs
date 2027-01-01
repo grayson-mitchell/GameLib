@@ -92,6 +92,8 @@ struct World {
     home: tempfile::TempDir,
     read: Read,
     ps: Ps,
+    /// Whether the renderer shows the game as playing.
+    playing: Mutex<bool>,
     /// Every effect, in order, as `(what, argument)`.
     calls: Mutex<Vec<(String, Value)>>,
     /// A title with several installs: the library entry names this folder, not the native one.
@@ -110,6 +112,7 @@ impl World {
             home: tempfile::tempdir().expect("a temp home"),
             read,
             ps,
+            playing: Mutex::new(false),
             calls: Mutex::new(Vec::new()),
             entry_folder: Mutex::new(None),
             native_acf: Mutex::new(None),
@@ -396,6 +399,9 @@ impl Frontend for World {
         self.note(channel, payload);
     }
     fn bus(&self, _event: &str, _payload: Value) {}
+    fn is_playing(&self, _app_id: &str) -> bool {
+        *locked(&self.playing)
+    }
 }
 
 impl Opener for World {
@@ -559,6 +565,26 @@ fn gamelib_refuses_to_delete_a_running_game() {
         let world = World::new(read, ps);
         let answer = world.uninstall(platform, "gamelib");
         world.assert_refused_running(&answer, &at);
+    }
+}
+
+/// A refused game that is shown as playing keeps that status: no `done` is sent for it.
+#[test]
+fn a_refused_game_shown_playing_gets_no_done() {
+    for (mode, read) in [
+        ("gamelib", Read::Id(APP_NUMBER)),
+        ("delegate", Read::Id(APP_NUMBER)),
+        ("gamelib", Read::Fails),
+    ] {
+        let world = World::new(read, Ps::Nothing);
+        *locked(&world.playing) = true;
+        let answer = world.uninstall("win32", mode);
+        assert_eq!(answer["refused"], true, "{mode} {read:?}: {answer}");
+        assert_eq!(world.notices().len(), 1, "{mode} {read:?}");
+        assert!(
+            world.calls_to("gameStatusUpdate").is_empty(),
+            "{mode} {read:?}"
+        );
     }
 }
 

@@ -112,6 +112,10 @@ impl Frontend for ShellFrontend {
     fn bus(&self, event: &str, payload: Value) {
         tap_install_observer(event, &payload);
     }
+
+    fn is_playing(&self, app_id: &str) -> bool {
+        crate::steamlaunch_dispatch::is_shown_playing(app_id)
+    }
 }
 
 /// Opens a `steam://` URL through the vetted opener (`open_external`'s scheme allowlist). The opener's own

@@ -176,7 +176,8 @@ fn start_uninstall_polling_after_handoff(ctx: &InstallCtx, app_id: &str, inputs:
     }
 }
 
-/// The refusal of a game seen running: the notice, `done` and the `refused` answer.
+/// The refusal of a game seen running: the notice, `done` unless GameLib shows it as playing ([`send_done`]), and the
+/// `refused` answer.
 fn refuse_running(ctx: &InstallCtx, app_id: &str) -> Value {
     push_request_notice(ctx, app_id, "uninstall-refused-running", None);
     let reason = format!("Refused to uninstall: {app_id} is running");

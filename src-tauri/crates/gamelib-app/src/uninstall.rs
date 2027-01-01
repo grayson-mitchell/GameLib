@@ -268,6 +268,8 @@ pub trait UninstallPorts {
     fn app_data_present(&self, path: &str) -> bool;
 
     fn send_status(&self, update: &StatusUpdate);
+    /// Whether the renderer shows this game as playing, as far as the shell knows (Steam games only).
+    fn is_playing(&self) -> bool;
     fn push_refusal(&self, refusal: &Refusal);
     fn notify_uninstalled(&self, title: &str);
     fn notify_uninstall_error(&self, title: &str);
@@ -333,12 +335,12 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     match run_store(request, ports) {
         RunEnd::Uninstalled => {}
         RunEnd::Stopped => {
-            send_status(ports, request, DONE);
+            settle_kept(request, ports);
             return;
         }
         RunEnd::Failed => {
             ports.notify_uninstall_error(&title);
-            send_status(ports, request, DONE);
+            settle_kept(request, ports);
             return;
         }
         // The user can still press Cancel in Steam's window, so the game's files stay until the poll sees it gone.
@@ -357,6 +359,14 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     if !request.runner.client_managed() {
         remove_leftovers(request, ports, &title);
         ports.notify_uninstalled(&title);
+        send_status(ports, request, DONE);
+    }
+}
+
+/// The terminal status of an uninstall that did not happen. A game shown as playing gets none: the renderer ignored
+/// `uninstalling` for it, and a `done` would take its Playing status, and Stop with it, while it runs.
+fn settle_kept<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    if !ports.is_playing() {
         send_status(ports, request, DONE);
     }
 }

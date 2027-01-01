@@ -452,11 +452,19 @@ pub(crate) fn settle_left_over_scripts() {
 /// What the registry calls the looks at a game's play time after it ended.
 const PLAY_TIME_OP: &str = "steamlaunch_play_time";
 
+/// The Steam games shown as playing and their ends, by the frames to the renderer.
+static ENDS: std::sync::LazyLock<gamelib_steamlaunch::play_time::GameEnds> =
+    std::sync::LazyLock::new(Default::default);
+
+/// Whether the renderer shows the Steam game `app_id` as playing.
+pub(crate) fn is_shown_playing(app_id: &str) -> bool {
+    ENDS.is_playing(app_id)
+}
+
 /// Hears every frame to the renderer. When it says that a Steam game ended, its play time is read again from the Steam client's
 /// own file and shown (`play_time`). The looks are a thread of their own, tracked as an op is, so an exit ends them at once.
 pub(crate) fn note_game_status(channel: &str, args: &[Value]) {
-    use gamelib_steamlaunch::play_time::{local_config, read_after_end, GameEnds};
-    static ENDS: std::sync::LazyLock<GameEnds> = std::sync::LazyLock::new(GameEnds::default);
+    use gamelib_steamlaunch::play_time::{local_config, read_after_end};
     let Some(end) = ENDS.note(channel, args) else {
         return;
     };
