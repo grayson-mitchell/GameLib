@@ -38,7 +38,7 @@ const openPage = async (want) => {
 /** The game's rows on the Downloads page, with the names of their buttons. */
 const rows = (title) => page((title) => [...document.querySelectorAll('.downloadManagerListItem, .downloadHero')].filter((r) => r.innerText.includes(title)).map((r) => ({ text: r.innerText.replace(/\s*\n\s*/g, ' | '), buttons: [...r.querySelectorAll('button')].map((b) => b.title || b.ariaLabel || b.innerText.trim()) })), title)
 /** Programs that a store starts to set a game up, and Windows' permission window. */
-const setups = () => execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).split('\n').map((l) => l.split('","')[0].slice(1)).filter((n) => /^(consent|unins\d+|dxsetup|vc_?redist.*|msiexec|scriptinterpreter|isi|setup.*)\.exe$/i.test(n) || /\.tmp$/i.test(n))
+const setups = () => execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).split('\n').map((l) => l.split('","')[0].slice(1)).filter((n) => /^(consent|unins\d+|dxsetup|vc_?redist.*|msiexec|scriptinterpreter|isi|setup.*|.*prereq.*)\.exe$/i.test(n) || /\.tmp$/i.test(n))
 const shown = new Set()
 const look = async () => { const n = (await notices().catch(() => '')).trim(); if (n) shown.add(n.replace(/\s*\n\s*/g, ' | ')) }
 const words = () => logLines(/Failed to install|disk|Finished Installation|redist|setup|elevated|uninstall|retry/i).map((l) => l.slice(11, 230))
@@ -81,13 +81,13 @@ const fail = async () => {
     await page(() => window.api.cancelDownload(false))
     throw new Error(`it went to ${sent.params.path}, so it was stopped`)
   }
-  await until('a third of the game', 170, async () => before - free() > need / 3)
+  await until('a third of the game', 1200, async () => before - free() > need / 3)
   // Again and again, as the store closes and opens files while the disk fills.
   const fillAt = Date.now() - t
   const full = setInterval(() => { try { if (free() > 64 * 1024) leave(0) } catch {} }, 100)
   const seen = new Set()
   try {
-    await until('the end of the install', 170, async () => { await look(); setups().forEach((s) => seen.add(s)); const q = await queue(); return q.ended.length && !q.mine.length })
+    await until('the end of the install', 300, async () => { await look(); setups().forEach((s) => seen.add(s)); const q = await queue(); return q.ended.length && !q.mine.length })
   } finally { clearInterval(full) }
   const ms = Date.now() - t
   // Long enough to see a download that starts itself again, or a setup that runs all the same.
@@ -120,7 +120,7 @@ const retry = async () => {
   }, game.title)
   const during = []
   const seen = new Set()
-  await until('the install', 290, async () => {
+  await until('the install', 2400, async () => {
     await look()
     setups().forEach((s) => seen.add(s))
     const now = await rows(game.title)
@@ -130,12 +130,15 @@ const retry = async () => {
     return !q.mine.length && q.ended.some((e) => e.status === 'done' || e.status === 'error') && Date.now() - t > 4000
   })
   const ms = Date.now() - t
-  await sleep(3000)
+  // Epic's list of games is read again first, which took 6 s.
+  await until('the game to show as installed', 20, async () => (await info()).installed).catch(() => {})
+  const shownMs = Date.now() - t - ms
+  await sleep(2000)
   await look()
   const [now, q] = [await info(), await queue()]
   const same = (a, b) => { const all = [...new Set([...Object.keys(a), ...Object.keys(b)])]; return all.filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k])) }
   const after = q.ended.find((e) => e.status === 'done')
-  check('Retry installs it', now.installed && after, { ms, ...now, shown: [...shown], setups: [...seen], log: words().slice(-8), ended: q.ended.map((e) => e.status) })
+  check('Retry installs it', now.installed && after, { ms, shownMs, ...now, shown: [...shown], setups: [...seen], log: words().slice(-8), ended: q.ended.map((e) => e.status) })
   check('with the same choices', after && !same(before.params, after.params).length, { changed: after && same(before.params, after.params), params: after?.params })
   check('while it runs, the failed row has only its X', during.some((d) => d.rows.some((r) => /\(Failed\)/.test(r.text))) ? during.every((d) => d.rows.filter((r) => /\(Failed\)/.test(r.text)).every((r) => !r.buttons.includes('Retry') || d.at < 1500)) : true, during.map(({ key, ...d }) => d))
 }

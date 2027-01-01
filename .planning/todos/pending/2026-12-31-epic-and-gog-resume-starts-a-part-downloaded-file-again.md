@@ -29,6 +29,11 @@ at 0 % with the full 583303796 bytes to download.
 Quit at 71.9 % (510 MB written), the next run kept the finished files and had 409 MB of 709 MB left to write; its percentage counts only
 what is left, so it starts at 0 % again.
 
+After a full disk an Epic download loses the finished files too. Measured 2027-01-01 on Windows with Trash Goblin (legendary 0.21.0, live
+check B3): the disk filled up after a third of the game and 1.9 GB of files were kept, but Retry downloaded all 1801.70 MiB again ("Reusable
+size: 0.00 MiB"). legendary deletes its `.resume` list at the end of every run (`downloader/mp/manager.py`, "clean up resume file"), also
+when writing failed. It also does not stop on a full disk: it downloaded for 3 more minutes, to 100 %, before the failure could be shown.
+
 ## Decision needed
 
 Whether GameLib carries a patch for legendary and gogdl, as it does for nile (`meta/nile/resume-downloads.patch`), or takes this upstream and
