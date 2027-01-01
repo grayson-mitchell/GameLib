@@ -1,0 +1,55 @@
+{"s":"0.1","at":"10:16:03","manifest":true,"state":"4","folder":true,"settings":true,"route":"#/gamepage/steam/206040","installed":false,"button":"INSTALL","boxes":[],"notices":""}
+{"s":"41.8","at":"10:16:44","installed":true,"gamelib":["(10:16:44) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"42.4","at":"10:16:45","route":"#/"}
+{"s":"53.2","at":"10:16:56","route":"#/gamepage/steam/206040","button":"PLAY NOW (WITH LOGS)"}
+{"s":"58.7","at":"10:17:01","boxes":["Uninstall | Do you want to uninstall \"Avernum 5\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"60.4","at":"10:17:03","boxes":[]}
+{"s":"60.9","at":"10:17:03","steam":["[2027-01-02 10:17:03] ExecCommandLine: \"\"C:\\program files (x86)\\steam\\steam.exe\" -- steam://uninstall/206040\"","[2027-01-02 10:17:03] ExecuteSteamURL: \"steam://uninstall/206040\""],"gamelib":["(10:17:03) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206040 via steam://uninstall/206040"]}
+{"s":"181.4","at":"10:19:04","button":"PLAY NOW (WITH LOGS)","notices":"Avernum 5 | Steam didn't uninstall Avernum 5. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."}
+{"s":"342.3","at":"10:21:45","gamelib":["(10:21:45) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"343.2","at":"10:21:46","notices":""}
+{"s":"358.3","at":"10:22:01","boxes":["Uninstall | Do you want to uninstall \"\"? | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"358.7","at":"10:22:01","boxes":["Uninstall | Do you want to uninstall \"Avernum 5\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"360.8","at":"10:22:03","boxes":[],"gamelib":["(10:22:03) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206040 via steam://uninstall/206040"]}
+{"s":"361.2","at":"10:22:04","steam":["[2027-01-02 10:22:03] ExecCommandLine: \"\"C:\\program files (x86)\\steam\\steam.exe\" -- steam://uninstall/206040\"","[2027-01-02 10:22:03] ExecuteSteamURL: \"steam://uninstall/206040\""]}
+{"s":"481.6","at":"10:24:04","button":"PLAY NOW (WITH LOGS)","notices":"Avernum 5 | Steam didn't uninstall Avernum 5. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."}
+{"s":"541.9","at":"10:25:04","manifest":false,"folder":false}
+{"s":"550.4","at":"10:25:13","gamelib":["(10:25:13) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"550.8","at":"10:25:13","installed":false,"button":"INSTALL"}
+{"s":"558.9","at":"10:25:21","notices":""}
+{"s":"563.6","at":"10:25:26","steam":["[2027-01-02 10:25:26] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" steam://install/206040\"","[2027-01-02 10:25:26] ExecuteSteamURL: \"steam://install/206040\""]}
+{"s":"584.8","at":"10:25:47","manifest":true,"state":"2","folder":true}
+{"s":"585.7","at":"10:25:48","state":"1026"}
+{"s":"592.4","at":"10:25:55","state":"4"}
+{"s":"610.6","at":"10:26:13","installed":true,"button":"PLAY NOW (WITH LOGS)","gamelib":["(10:26:13) [INFO]:    [Steam]:           Steam: focus reconcile +60 s: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"628.0","at":"10:26:30","boxes":["Uninstall | Do you want to uninstall \"\"? | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"],"gamelib":["(10:26:30) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"628.4","at":"10:26:31","boxes":["Uninstall | Do you want to uninstall \"Avernum 5\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"630.1","at":"10:26:33","boxes":[]}
+{"s":"630.6","at":"10:26:33","steam":["[2027-01-02 10:26:33] ExecCommandLine: \"\"C:\\program files (x86)\\steam\\steam.exe\" -- steam://uninstall/206040\"","[2027-01-02 10:26:33] ExecuteSteamURL: \"steam://uninstall/206040\""],"gamelib":["(10:26:33) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206040 via steam://uninstall/206040"]}
+{"s":"632.2","at":"10:26:35","manifest":false,"folder":false}
+{"s":"633.1","at":"10:26:36","installed":false,"button":"INSTALL","gamelib":["(10:26:35) [INFO]:    [Steam]:           Steam: focus reconcile +5 s: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"633.5","at":"10:26:36","settings":false}
+{"s":"645.8","at":"10:26:48","settings":true,"steam":["[2027-01-02 10:26:48] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" steam://install/206040\"","[2027-01-02 10:26:48] ExecuteSteamURL: \"steam://install/206040\""]}
+{"s":"659.0","at":"10:27:01","manifest":true,"state":"2","folder":true}
+{"s":"659.8","at":"10:27:02","state":"1026"}
+{"s":"663.7","at":"10:27:06","state":"4"}
+{"s":"683.2","at":"10:27:26","route":"#/","installed":true,"gamelib":["(10:27:24) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"688.7","at":"10:27:31","boxes":["Uninstall | Do you want to uninstall \"\"? | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"689.1","at":"10:27:32","boxes":["Uninstall | Do you want to uninstall \"Avernum 5\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"690.4","at":"10:27:33","boxes":[],"gamelib":["(10:27:33) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206040 via steam://uninstall/206040"]}
+{"s":"690.8","at":"10:27:33","steam":["[2027-01-02 10:27:33] ExecCommandLine: \"\"C:\\program files (x86)\\steam\\steam.exe\" -- steam://uninstall/206040\"","[2027-01-02 10:27:33] ExecuteSteamURL: \"steam://uninstall/206040\""]}
+{"s":"692.1","at":"10:27:35","manifest":false,"folder":false}
+{"s":"694.1","at":"10:27:37","settings":false,"installed":false}
+{"s":"719.1","at":"10:28:02","settings":true,"steam":["[2027-01-02 10:28:01] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" steam://install/206040\"","[2027-01-02 10:28:01] ExecuteSteamURL: \"steam://install/206040\""]}
+{"s":"721.7","at":"10:28:04","manifest":true,"state":"2","folder":true}
+{"s":"722.1","at":"10:28:05","state":"1026"}
+{"s":"727.6","at":"10:28:10","state":"4"}
+{"s":"742.1","at":"10:28:25","installed":true,"gamelib":["(10:28:24) [INFO]:    [Steam]:           Steam: focus reconcile +60 s: 402 titles, 1 changed, uninstalling: none"]}
+{"s":"757.5","at":"10:28:40","route":"#/gamepage/steam/206040","button":"PLAY NOW (WITH LOGS)","gamelib":["(10:28:40) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"774.8","at":"10:28:57","gamelib":["(10:28:57) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"775.3","at":"10:28:58","boxes":["Uninstall | Uninstall \"Avernum 5\"? This deletes its files from your Steam library and frees 88.04 MiB. | Steam Cloud saves are not touched. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"790.1","at":"10:29:13","gamelib":["(10:29:12) [INFO]:    [Steam]:           Steam: focus reconcile +15 s: 402 titles, 14 changed, uninstalling: none"]}
+{"s":"807.0","at":"10:29:30","boxes":[],"gamelib":["(10:29:29) [INFO]:    [Frontend]:        [BLANKPROBE] {\"at\":\"focus\",\"viewport\":\"1280x800 dpr=1.25\",\"doc\":\"complete/visible/focus=true\",\"body\":{\"tag\":\"body\",\"rect\":\"0,0 1280.00x800.00\",\"vis\":\"block/visible/1/auto\",\"cls\":\"","(10:29:29) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"807.4","at":"10:29:30","steam":["[2027-01-02 10:29:30] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" -- steam://uninstall/206040\"","[2027-01-02 10:29:30] ExecuteSteamURL: \"steam://uninstall/206040\""],"gamelib":["(10:29:30) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 206040 via steam://uninstall/206040"]}
+{"s":"809.1","at":"10:29:32","manifest":false,"folder":false}
+{"s":"810.8","at":"10:29:33","settings":false,"installed":false,"button":"INSTALL"}

@@ -86,17 +86,17 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| E1 | Steam running: uninstall from the game page, box ticked to erase settings, accept both | Gone from GameLib and Steam, badge gone within seconds, the settings file is gone | – | open | open | click | ue7 1, c3h 3, g7a |
-| E2 | The same from the card's menu | As E1 | – | open | open | click | ue7 2 |
-| E3 | Cancel in Steam's window | Still installed, settings kept; after two minutes "Steam didn't uninstall ..." | – | open | open | click | ue7 3, g7a |
-| E4 | Accept in Steam only after three minutes, then click into GameLib | The badge goes within a minute | – | open | open | click | c3h 4 |
+| E1 | Steam running: uninstall from the game page, box ticked to erase settings, accept both | Gone from GameLib and Steam, badge gone within seconds, the settings file is gone | – | pass | open | click | ue7 1, c3h 3, g7a |
+| E2 | The same from the card's menu | As E1 | – | pass | open | click | ue7 2 |
+| E3 | Cancel in Steam's window | Still installed, settings kept; after two minutes "Steam didn't uninstall ..." | – | pass | open | click | ue7 3, g7a |
+| E4 | Accept in Steam only after three minutes, then click into GameLib | The badge goes within a minute | – | pass | open | click | c3h 4 |
 | E5 | Steam closed: uninstall. Then start Steam | Folder and manifest gone, Steam does not list it. Linux: `compatdata` and `shadercache` stay | – | pass | open | auto | ue7 4, 15 |
 | E6 | Uninstall a game that is running | Refused with "... is running"; no Steam window | – | pass | open | auto | ue7 5 |
-| E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | open | open | click | ue7 6 |
+| E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | pass | open | click | ue7 6 |
 | E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
 | E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | pass | open | auto | ue7 8 |
 | E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | open | open | click | ue7 9, 10 |
-| E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | open | open | click | ue7 11 |
+| E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | pass | open | click | ue7 11 |
 | E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | pass | open | auto | ue7 12, 13 |
 | E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
 | E14 | Steam from Flatpak or Snap, if in use: E1 | As E1 | – | – | open | click | ue7 14 |
@@ -285,6 +285,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- E1, E2, E3, E4, E7, E11: pass, 2027-01-02 (`uninstall-windows-clicked.jsonl`), with Avernum 5, installed by Steam each time; the operator clicked, a script wrote down what changed.
+  E1, E2: the badge went 1 to 2 s after the folder and the manifest, and the settings file went too. E3: the notice came 2 min 1 s after Yes; game and settings stayed.
+  E4: accepted in Steam 3 min after Yes, the badge went with the click into GameLib. The settings file stayed, though the box had erasing ticked: GameLib had
+  stopped waiting by then. E7: opened with Steam closed, the box said that GameLib deletes the files; accepted with Steam running, Steam asked as well. E11: done in E2,
+  a double-click on Uninstall in the card's menu and on Yes; one box and one request in Steam's log. For a moment after it opens, the box reads `uninstall ""`, without the
+  name, in three of five cases. The saves, outside the game's folder, were the same as their copy.
 - A5: pass, 2027-01-02, seen by the operator: one Epic tile, signed out and in again. The list of installed Epic games is unchanged.
 - A9: pass, 2027-01-02 (`verify-windows-names.jsonl`), after signing out of Amazon and in again, and then of Epic: no name, first name, id or token of either account in
   `nile.log`, `legendary.log` or `gamelib.log`, and no Windows user name in `legendary.log`. Squirrel with a Gun still shows as installed.
