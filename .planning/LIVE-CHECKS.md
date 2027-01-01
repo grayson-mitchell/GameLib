@@ -280,7 +280,7 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - I6: pass, 2027-01-02, with PowerShell 7.7.1: the production check reads Microsoft Corporation as the signer of `pwsh.exe`, and a copy with one byte changed is `unsigned`.
   winget now installs PowerShell as an MSIX under `C:\Program Files\WindowsApps`, not at the `C:\Program Files\PowerShell\7\pwsh.exe` that the test names, and without that
   file the test passes without checking anything. So it ran in a throwaway checkout whose only change was to take the path from a variable and fail if the file is missing.
-  The test in the repository is unchanged and would still pass unchecked on this PC.
+  The test now asks `pwsh` for its own path and fails without it; it passes that way too.
 - G5: pass (`verify-windows-comet.jsonl`) with Balrum: Comet started and ended with the game, `<redacted>` follows all four of its flags, and no token, id or name of the
   account is in `gamelib.log`, `comet.log`, `gog.log` or the game's `launch.log`.
 - I1: pass (`verify-windows-saves.jsonl`) with Trash Goblin and "Download", which uploads nothing. Its cloud held no saves, so no file was brought over. The `pass: false`

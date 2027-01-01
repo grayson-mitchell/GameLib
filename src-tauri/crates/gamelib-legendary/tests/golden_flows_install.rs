@@ -1984,10 +1984,14 @@ fn the_production_signer_check_refuses_an_unsigned_file() {
 #[ignore = "Windows host only: run with --ignored in Phase 99"]
 fn the_production_signer_check_reads_a_signed_program() {
     use gamelib_legendary::ctx::LaunchInstaller;
-    let program = Path::new(r"C:\Program Files\PowerShell\7\pwsh.exe");
-    if !program.exists() {
-        return;
-    }
+    // Asked, because its folder depends on the installer: an MSIX goes under WindowsApps, an MSI under PowerShell\7.
+    let asked = std::process::Command::new("pwsh")
+        .args(["-NoProfile", "-Command", "[Environment]::ProcessPath"])
+        .output()
+        .expect("this test needs PowerShell 7 (pwsh)");
+    let program = String::from_utf8(asked.stdout).unwrap();
+    let program = Path::new(program.trim());
+    assert!(program.is_file(), "no pwsh at {program:?}");
     let golden = golden_of(TRACER).to_value();
     let rig = rig(&golden, false);
     let installer = LaunchInstaller::new(rig.ctx.launch.clone());
