@@ -45,8 +45,12 @@ function mount() {
       <span className="probe" />
     </NoticeStack>
   )
-  const stack = defined(view.container.querySelector('.noticeStack'))
-  const items = defined(stack.querySelector(':scope > .noticeStackItems'))
+  const stack = defined(
+    view.container.querySelector<HTMLElement>('.noticeStack') ?? undefined
+  )
+  const items = defined(
+    stack.querySelector<HTMLElement>(':scope > .noticeStackItems') ?? undefined
+  )
   stubHeight(stack, () => heights.stack)
   stubHeight(items, () => heights.items)
   const observer = defined(StubResizeObserver.instances.at(-1))
