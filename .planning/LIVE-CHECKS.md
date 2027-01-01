@@ -140,10 +140,10 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| G1 | Install Balrum, decline the prompt, Try again | The banner can be read about 3 s before the prompt; none and no wait on the retry. Note Focus Assist | – | open | – | eyes | uac 1, 2, 3 |
+| G1 | Install Balrum, decline the prompt, Try again | The banner can be read about 3 s before the prompt; none and no wait on the retry. Note Focus Assist | – | open: only declining and Try again; the rest passed | – | eyes | uac 1, 2, 3 |
 | G2 | Decline, leave "Setup didn't finish" open for over 8 minutes, then accept | Watchdog paused and re-armed (N above 480), one "Installation Finished", a queued game waits | – | open | – | click | uac 8 |
-| G3 | Play it and open its page; add its shortcuts again | The page stays; the shortcuts show Balrum's icon, Bloody Hell keeps its own | – | open | – | eyes | hqh 1, c3i 1 |
-| G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | open | – | eyes | uac 4 to 7 |
+| G3 | Play it and open its page; add its shortcuts again | The page stays; the shortcuts show Balrum's icon, Bloody Hell keeps its own | – | pass | – | eyes | hqh 1, c3i 1 |
+| G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | pass | – | eyes | uac 4 to 7 |
 | G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | pass | open | auto | hqf |
 | G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | pass | open | auto | hqf |
 | G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | pass | – | auto | c3f 1 to 4 |
@@ -277,6 +277,13 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- G3: pass, 2027-01-02 (`verify-windows-balrum.jsonl`). Opened while Balrum ran, its page stayed for 20 s. Both new shortcuts name `goggame-1769415595.ico` and show Balrum's
+  icon. Bloody Hell was not installed, so its shortcut is blank and "keeps its own icon" was not seen.
+- G4: pass, 2027-01-02, with Balrum: the operator could read the notification, 3 s before the question (08:58:45 and 08:58:48). Show more details names `powershell.exe`. Both
+  shortcuts went, the saves stayed (`/KEEPSAVES`), which the script calls `pass: false` because the folder is still there. Not tried: removing a DLC, the same single step.
+- G1, G2: the notification before an install could be read, 3 s ahead (09:01:33 and 09:01:36). Declining is open: in three tries the question was answered with Yes, each
+  right after the uninstall's, so ask for the install alone. A queued Epic game did wait behind the setup, for 27 s. Focus Assist was on when asked about, and read as
+  off just before the uninstall.
 - C4: the second half passes, 2027-01-02 (`verify-windows-redist.jsonl`), with Empire Earth Gold (GOG, needs DirectX) and Trash Goblin (Epic). "Galaxy Common
   Redistributables" was queued once, ahead of Empire Earth. Paused, with Trash Goblin paused too, nothing ran; Trash Goblin resumed from behind and ran, and Empire Earth
   waited. Resumed, the redistributables waited for Trash Goblin, and Empire Earth for them; both were installed. The `pass: false` in the record is the script, which

@@ -78,7 +78,7 @@ const fail = async () => {
   await page(() => [...document.querySelectorAll('[role=dialog] button, dialog button')].find((b) => /^install$/i.test(b.innerText.trim())).click())
   const sent = (await until('the download in the queue', 15, async () => (await queue()).mine[0])).got
   if (!sent.params.path.toLowerCase().startsWith(root.toLowerCase())) {
-    await page(() => window.api.cancelDownload(false))
+    await page((id, runner) => window.api.cancelDownload(false, id, runner), id, runner)
     throw new Error(`it went to ${sent.params.path}, so it was stopped`)
   }
   await until('a third of the game', 1200, async () => before - free() > need / 3)

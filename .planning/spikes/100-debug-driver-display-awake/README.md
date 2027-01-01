@@ -73,6 +73,9 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   question each), then `uninstall <id>` for each. GOG games that are not installed.
 - **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
   files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
+- **G1, G2:** `node declined.mjs start <gogId> <epicId>`, where a person declines Windows' question, and `again` over 8 minutes later. `start` has run only to an accepted
+  question, `again` not at all.
+- **G3:** `node shortcuts.mjs page <appId>`, then `add`; a person looks at the icon. **G4:** `queue.mjs uninstall`. Copy the saves first: Balrum keeps them in its folder.
 - **H1:** `node verify.mjs legendary <appId> intact`, then with a file, then with a file and `away`.
 - **H3:** `node verify-busy.mjs <appId to download> <appId to verify>`, both from Epic. The download is cancelled and its files are deleted.
 - **G5:** `node comet.mjs <appId>` plays an installed GOG game for a few seconds and looks for the account in the logs, without printing it.
@@ -113,6 +116,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
+| `verify-windows-balrum.jsonl` | G3 and G4 pass; its `pass: false` is the folder with the saves, which stay |
 | `verify-windows-amazon-full.jsonl` | H2 for an Amazon game with too little space, pass: with nothing free, then with 1 GB free |
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |

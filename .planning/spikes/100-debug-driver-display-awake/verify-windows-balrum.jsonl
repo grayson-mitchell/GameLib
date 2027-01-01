@@ -1,0 +1,6 @@
+{"s":"31.4","check":"G3 the page stays while the game runs","pass":true,"seen":{"title":"Balrum","alive":1,"seen":["its page, title shown, button PLAYING (STOP)"],"notices":"","errors":[]}}
+{"s":"31.4","verdict":"pass","checks":1}
+{"s":"4.8","check":"G3 the shortcuts name the game's own icon","pass":true,"seen":{"switch":{"on":false,"text":"Desktop & Start menu shortcuts | Opens the game without opening GameLib first."},"now":{"on":true,"text":"Desktop & Start menu shortcuts | Opens the game without opening GameLib first."},"made":[{"where":"Desktop","icon":"goggame-1769415595.ico,0","name":"Balrum.lnk","there":true},{"where":"Programs","icon":"goggame-1769415595.ico,0","name":"Balrum.lnk","there":true}],"notices":""}}
+{"s":"4.8","verdict":"pass","checks":1}
+{"s":"15.9","check":"uninstalled","pass":false,"seen":{"folderLeft":true}}
+{"s":"15.9","verdict":"fail","checks":1}
