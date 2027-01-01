@@ -36,8 +36,6 @@ const render = (onCancel = jest.fn(), gameInfo?: GameInfo) =>
   SteamManagedItemView({
     appName: '730',
     title: 'CS:GO',
-    percent: 40,
-    bytes: '1 GB',
     t,
     onCancel,
     gameInfo
@@ -78,7 +76,6 @@ describe('SteamManagedItemView', () => {
     const tree = SteamManagedItemView({
       appName: '730',
       title: 'CS:GO',
-      percent: 40,
       t
     }) as El
     expect(buttons(tree)).toHaveLength(0)
@@ -89,6 +86,16 @@ describe('SteamManagedItemView', () => {
     expect(at(notes, 0).props.children).toBe(
       'Managed by Steam. Pause or cancel it in Steam.'
     )
+  })
+
+  test('the bar names the game and gives no number', () => {
+    const bar = at(
+      findAll(render(), (e) => e.props.role === 'progressbar'),
+      0
+    )
+    expect(bar.props['aria-label']).toBe('CS:GO')
+    expect(bar.props).not.toHaveProperty('aria-valuenow')
+    expect(JSON.stringify(render())).not.toMatch(/\d%/)
   })
 
   test('the title link carries the GameInfo in router state', () => {

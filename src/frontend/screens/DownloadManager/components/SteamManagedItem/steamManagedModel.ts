@@ -20,9 +20,7 @@ import type { SteamClientUpdate } from 'common/types/steam'
 import { hasCapability } from 'common/storeCapabilities'
 
 /** A row of the section: from a game status, or an update Steam runs by itself. */
-export type SteamManagedRow =
-  | { appName: string; watched: false }
-  | { appName: string; watched: true; percent: number; bytes?: string }
+export type SteamManagedRow = { appName: string; watched: boolean }
 
 /**
  * The installs and updates handed to Steam, in library-status order, then the
@@ -49,12 +47,6 @@ export function steamManagedRows(
   return handedOver.concat(
     watched
       .filter((update) => !taken.has(update.appName))
-      .map((update) => ({ ...update, watched: true }))
+      .map((update) => ({ appName: update.appName, watched: true }))
   )
-}
-
-/** Percent clamped to a whole 0..100, 0 when no progress has arrived yet. */
-export function steamManagedPercent(percent: number | undefined): number {
-  if (typeof percent !== 'number' || !Number.isFinite(percent)) return 0
-  return Math.min(100, Math.max(0, Math.round(percent)))
 }

@@ -144,13 +144,14 @@ describe('an update handed to the Steam client', () => {
 describe('an update Steam runs by itself', () => {
   const update = { appName: '552620', percent: 50, bytes: '512 MiB' }
 
-  it('is listed with its figures and no button, and sends no game status', async () => {
+  it('is listed without its figures and without a button, and sends no game status', async () => {
     const view = await page()
 
     await view.snapshot([update])
 
     expect(view.section()!.textContent).toContain('Far Game')
-    expect(view.section()!.textContent).toContain('512 MiB · 50%')
+    expect(view.section()!.textContent).not.toMatch(/%|MiB/)
+    expect(view.section()!.querySelector('[role="progressbar"]')).not.toBeNull()
     expect(view.section()!.textContent).toContain(
       'Managed by Steam. Pause or cancel it in Steam.'
     )
@@ -158,7 +159,7 @@ describe('an update Steam runs by itself', () => {
 
     await view.snapshot([{ ...update, percent: 60, bytes: '600 MiB' }])
 
-    expect(view.section()!.textContent).toContain('600 MiB · 60%')
+    expect(view.section()!.textContent).not.toMatch(/%|MiB/)
     expect(useLibraryState.getState().libraryStatus).toEqual([])
 
     await view.snapshot([])

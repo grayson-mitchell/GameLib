@@ -8,19 +8,17 @@ import type { GameInfo } from 'common/types'
 // button, and the note sends the user to Steam.
 // quick 261125-qp9: GamePage reads location.state.gameInfo while it renders, so
 // the title links only when it has a gameInfo to carry; otherwise plain text.
+// The bar only shows that Steam is at work. Steam writes its byte counts to disk only when a
+// download starts, stops or ends, and the percent worked out from them was wrong (live check C9).
 export function SteamManagedItemView({
   appName,
   title,
-  percent,
-  bytes,
   t,
   onCancel,
   gameInfo
 }: {
   appName: string
   title: string
-  percent: number
-  bytes?: string
   t: (key: string, fallback: string) => string
   onCancel?: () => void
   gameInfo?: GameInfo
@@ -53,22 +51,13 @@ export function SteamManagedItemView({
         ) : (
           <span className="steamManagedItem__title">{title}</span>
         )}
-        <span className="steamManagedItem__progress">
-          {bytes ? `${bytes} · ${percent}%` : `${percent}%`}
-        </span>
       </div>
       <div
         className="steamManagedItem__bar"
         role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
         aria-label={title}
       >
-        <div
-          className="steamManagedItem__barFill"
-          style={{ width: `${percent}%` }}
-        />
+        <div className="steamManagedItem__barFill" />
       </div>
       <div className="steamManagedItem__footer">
         <span className="steamManagedItem__note">{note}</span>
