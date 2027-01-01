@@ -95,6 +95,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
+- **Notices beside a store page** (todo `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md`): `node notices.mjs [seconds per step]` raises two
+  test notices, opens each store page and prints what to look at, about a minute in all. A person watches the window. Tried against a stand-in page only.
 - The driver listens before the page has loaded. An error about `window.api` right after a start means: wait some seconds.
 
 | Record | Result |

@@ -54,5 +54,6 @@ What remains is looking at it live. Do each item on macOS with the frameless win
 - Several notices at once, in a small window: the stack scrolls at half the window height, by wheel and by scrollbar.
 - Open a store page while a dialog or the tour is up: the page stays hidden, then shows when it closes.
 
-A dev build can raise notices from the console with `__gamelibNotices.readOnly()` and `__gamelibNotices.all()`. This list
+Quick way: `node notices.mjs` in `.planning/spikes/100-debug-driver-display-awake/` goes through all four in about a minute and
+says what to look at (its README tells how to start GameLib for it). By hand: a dev build can raise notices from the console with `__gamelibNotices.readOnly()` and `__gamelibNotices.all()`. This list
 covers check 6 of 261227-hqh and the store-tab half of row H7 in `.planning/LIVE-CHECKS.md`.
