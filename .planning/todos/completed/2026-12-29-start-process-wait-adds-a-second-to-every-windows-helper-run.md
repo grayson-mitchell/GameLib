@@ -27,3 +27,8 @@ The `-PassThru`, `$p.Handle`, `WaitForExit()` form is **not safe** on Windows Po
 that ends at once leaves no exit code, and a good run read as "Process exited with code 1" on the Windows CI (`6d838dda47`, reverted).
 What is left: `[Diagnostics.Process]::Start`, which holds the handle from the start, or no PowerShell at all. Either needs work on a Windows
 machine. `legendary uninstall` must keep `-Wait`, because it starts the game's own uninstaller.
+
+## Done 2027-01-02 (quick 270102-eqx, `6974137975`)
+
+Store helpers are started without PowerShell when their program is an absolute `.exe`. `legendary uninstall`, games, batch files and bare names
+keep it. With the real CLIs a run is 0.4 to 0.6 s shorter.
