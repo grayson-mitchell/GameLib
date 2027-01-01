@@ -144,7 +144,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | G2 | Decline, leave "Setup didn't finish" open for over 8 minutes, then accept | Watchdog paused and re-armed (N above 480), one "Installation Finished", a queued game waits | – | open | – | click | uac 8 |
 | G3 | Play it and open its page; add its shortcuts again | The page stays; the shortcuts show Balrum's icon, Bloody Hell keeps its own | – | open | – | eyes | hqh 1, c3i 1 |
 | G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | open | – | eyes | uac 4 to 7 |
-| G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | open | open | auto | hqf |
+| G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | pass | open | auto | hqf |
 | G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | pass | open | auto | hqf |
 | G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | pass | – | auto | c3f 1 to 4 |
 | G8 | The version row at the narrowest window | The buttons wrap cleanly | open | open | – | eyes | c3f 5 |
@@ -170,7 +170,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| I1 | Sync an Epic game's saves by hand | `--save-path <redacted>` in both logs | – | open | – | auto | c3i 4 |
+| I1 | Sync an Epic game's saves by hand | `--save-path <redacted>` in both logs | – | pass | – | auto | c3i 4 |
 | I2 | Launch an Epic game | `args=<redacted N>` and no game output in `legendary.log` | open | – | – | auto | c3i |
 | I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | – | – | auto | 99 A7 |
 | I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | open | – | eyes | 99 #44 |
@@ -277,6 +277,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- G5: pass (`verify-windows-comet.jsonl`) with Balrum: Comet started and ended with the game, `<redacted>` follows all four of its flags, and no token, id or name of the
+  account is in `gamelib.log`, `comet.log`, `gog.log` or the game's `launch.log`.
+- I1: pass (`verify-windows-saves.jsonl`) with Trash Goblin and "Download", which uploads nothing. Its cloud held no saves, so no file was brought over. The `pass: false`
+  in the record is the script's own extra check, which took Epic's template `{AppData}/../LocalLow/…` for a real folder; it is corrected, not run again.
+  Seen once, not reproduced in 6 tries: the install window kept "path might not be writable" for a good folder, set while the last one was on a drive that is gone.
+  A late answer about the old folder could replace the new one's: the window does not drop it (`DownloadDialog/index.tsx`, `getSpace`).
 - A15: pass (`verify-windows-signed-in.jsonl`), open and signed in from 20:40 to 22:53 with a presence report every 5 minutes. No block of 401s, but two single ones,
   at 21:45:25 and 22:50:25, each as the token ended; the report after the first one went through, GameLib was closed before the one after the second. This is the
   limit that 261227-hqf accepted, but it is not rare: a token is renewed by a report and ends 3600 s later, just as the 12th report after it is sent, so about

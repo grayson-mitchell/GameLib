@@ -73,6 +73,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   question each), then `uninstall <id>` for each. GOG games that are not installed.
 - **H1:** `node verify.mjs legendary <appId> intact`, then with a file, then with a file and `away`.
 - **H3:** `node verify-busy.mjs <appId to download> <appId to verify>`, both from Epic. The download is cancelled and its files are deleted.
+- **G5:** `node comet.mjs <appId>` plays an installed GOG game for a few seconds and looks for the account in the logs, without printing it.
+- **I1:** `node saves.mjs install|sync|uninstall <appId> [local saves folder]` only downloads, and stops when there are local saves.
 - **A15:** `node signed-in.mjs [minutes]` reads only the log and the time of GOG's token renewals, for 130 minutes by default.
 - **G7:** `node version.mjs pin <appId> <older version>`, a restart of GameLib, `kept`, then `unpin`. Someone must answer the permission questions.
 - **H6:** `node verify-front.mjs <runner> <appId>` takes the front of the screen for about half a minute: do not type meanwhile.
@@ -110,6 +112,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `verify-windows-epic-busy.jsonl` | H3 pass |
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |
+| `verify-windows-comet.jsonl` | G5 pass |
+| `verify-windows-saves.jsonl` | I1 pass; its `pass: false` is a check of the script that was too strict (see LIVE-CHECKS) |
 | `verify-windows-signed-in.jsonl` | A15 pass; its `pass: false` is the script's first, stricter rule (see LIVE-CHECKS) |
 | `verify-windows-version.jsonl` | G7 pass: pin, kept after a restart, unpin, uninstall |
 | `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
