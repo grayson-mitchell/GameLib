@@ -38,3 +38,8 @@ when writing failed. It also does not stop on a full disk: it downloaded for 3 m
 
 Whether GameLib carries a patch for legendary and gogdl, as it does for nile (`meta/nile/resume-downloads.patch`), or takes this upstream and
 waits. Without a patch, Pause and the quit question could at least say that part of an Epic or GOG download starts again.
+
+## Done 2027-01-02 (quick 270102-fij)
+
+The operator's choice: patch legendary only. The patch is in `meta/legendary/`; it ships once it is published and pinned
+(`2027-01-02-publish-and-pin-the-patched-legendary.md`). GOG: `2027-01-02-gog-resume-starts-a-part-downloaded-file-again.md`.

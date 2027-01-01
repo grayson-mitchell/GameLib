@@ -67,6 +67,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
 | C8 | Cancel, start the same one again, remove the old row | The new download goes on | open | – | – | auto | ue7 23 |
 | C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. No percent is shown | pass | pass | open | click | gjo |
+| C10 | After the patched legendary is pinned: pause an Epic game with a big file (SOMA) in the middle of it and resume; then quit in the middle and start again | `install.log` has "Going on inside 1 half-written file(s)" and a smaller "Download size"; the percent goes on near where it was; Verify is clean | open | open | open | auto | fij |
 
 ## D. Quit, sleep and moves
 
@@ -398,5 +399,6 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | en4 | `2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md` |
 | cdj, eq7, f25, g7a | Summaries 261231-cdj, 261231-eq7, 261231-f25, 261231-g7a; no todo held cdj, eq7 and f25's cancel check |
 | dm2 | Summary 261231-dm2 |
+| fij | Summary 270102-fij |
 | 99 | `99-UAT.md`; todos `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md` (A7) and `-on-linux.md`, `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` and `-linux-`, `2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md`, `2026-12-27-live-checks-of-the-phase-99-update-fixes-before-the-next-release.md` |
 | 100 | `.planning/phases/100-game-page-without-the-menu/100-HUMAN-UAT.md` |

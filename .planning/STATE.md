@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2027-01-01T18:38:35.076Z"
+last_updated: "2027-01-01T22:27:21.663Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: f1529af20eb3c24f7b139ff1851b1deb68a6b4ad
+state_head: c30d4c048f9188b6c81aa7be877b341acc922760
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Quick task 261231-dm2: the game page names a refused store certificate
+Last activity: 2027-01-02 — Quick task 270102-fij: patched legendary resumes inside a part-written file (not yet published)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3033,6 +3033,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Quitting during a GOG, Epic or Amazon move no longer shows "Error Moving the Game" | 2027-01-01 | 9e3099e4d2 | D1 passed on Windows | — |
 | fast | gogdl 1.4.1: Verify no longer swaps a GOG game's 64-bit files for 32-bit ones (not yet on macOS) | 2027-01-01 | 9b5c98444e | H2 passed for GOG on Windows | — |
 | 360 | Epic: the signed-program test finds PowerShell 7 itself and fails without it (live check I6) | 2027-01-02 | f1529af20e | — | — |
+| 270102-fij | Patch legendary to resume inside a part-written Epic file and keep the list after a full disk; ships once published and pinned | 2027-01-02 | c30d4c048f | — | [270102-fij-patch-legendary-to-resume-inside-a-part-](./quick/270102-fij-patch-legendary-to-resume-inside-a-part-/) |
 
 ## Deferred Items
 
