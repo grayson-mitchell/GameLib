@@ -1,6 +1,7 @@
 // LIVE-CHECKS H2 on Windows: one byte of a file of an installed GOG game is changed, and the page's Verify repairs it.
 // Keep a copy of the game's folder first. Compare the rest of the folder with it afterwards.
-// Usage: node verify.mjs <runner> <appId> <file in the game's folder>    with intact in place of the file, nothing is damaged
+// Usage: node verify.mjs <runner> <appId> <file in the game's folder>    with intact in place of the file, nothing is damaged.
+// A fourth word, away, leaves the page while it runs.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { go, logFolder, page, sleep, until } from './drive.mjs'
 import { check, finish, logLines, main, markLog, notices } from './games.mjs'
 import { toasts } from './toasts.mjs'
 
-const [runner, id, file] = process.argv.slice(2)
+const [runner, id, file, away] = process.argv.slice(2)
 const sum = (f) => createHash('sha256').update(readFileSync(f)).digest('hex')
 const verify = () => page(() => {
   const b = [...document.querySelectorAll('button, a')].find((x) => x.offsetParent && /^verify/i.test(x.innerText.trim()))
@@ -38,10 +39,14 @@ try {
   await page(() => [...document.querySelectorAll('button, a')].find((x) => x.offsetParent && /^verify/i.test(x.innerText.trim())).click())
   const shown = new Set()
   const busy = new Set()
+  // H1: with away, the page is left at once, and the outcome is told all the same.
+  if (away) { await sleep(1000); await go('#/') }
   await until('the end of Verify', 150, async () => {
     const [n, v] = [await notices(), await verify()]
     if (n.trim()) shown.add(n.trim().replace(/\s*\n\s*/g, ' | '))
     if (v) busy.add(v.text)
+    // The stack can still hold the message of an earlier run, so this run's own end comes first.
+    if (away) return logLines(/Finished repairing|repair.*(failed|error)/i).length > 0 && n.includes(game.title)
     return Date.now() - t > 1500 && v && !v.off && /^verify$/i.test(v.text) && /^play/i.test(await main())
   })
   const ms = Date.now() - t
@@ -50,7 +55,10 @@ try {
   if (last) shown.add(last.replace(/\s*\n\s*/g, ' | '))
   const told = toasts(t - 1000, /./s).filter((x) => x.includes(game.title))
   const log = `${logFolder}/games/${id}_${runner}/repair.log`
-  const seen = { ms, button: [...busy], shown: [...shown], told, log: logLines(/repair|verif/i).map((l) => l.slice(11, 260)).slice(-6), repairLog: existsSync(log) && statSync(log).mtimeMs >= t ? readFileSync(log, 'utf8').trim().split(/\r?\n/).slice(-6).map((l) => l.slice(0, 200)) : null }
+  // The store's own log: the command, without the game's name or id.
+  const own = `${logFolder}/runners/${runner}.log`
+  const ownLog = existsSync(own) && statSync(own).mtimeMs >= t ? readFileSync(own, 'utf8').trim().split(/\r?\n/).slice(-4).map((l) => l.slice(0, 260)) : null
+  const seen = { ms, left: !!away, page: await page(() => location.hash), ownLog, button: [...busy], shown: [...shown], told, log: logLines(/repair|verif/i).map((l) => l.slice(11, 260)).slice(-6), repairLog: existsSync(log) && statSync(log).mtimeMs >= t ? readFileSync(log, 'utf8').trim().split(/\r?\n/).slice(-6).map((l) => l.slice(0, 200)) : null }
   // GOG's own count of what was broken. Where a store gives one, GameLib tells it in place of "Finished Repairing".
   const broken = Number((existsSync(log) ? readFileSync(log, 'utf8') : '').match(/Found (\d+) broken files/)?.[1] ?? 0)
   const texts = [...shown, ...told].join('\n')

@@ -156,9 +156,9 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | open | – | auto | hqh 2, c3i 3 |
+| H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | pass | – | auto | hqh 2, c3i 3 |
 | H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open: GOG passed; Amazon is left | – | auto | hqh 3 |
-| H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | open | – | auto | hqh 4 |
+| H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | pass | – | auto | hqh 4 |
 | H4 | Amazon: Verify a good game, then with one byte changed | "All files verified"; "Repaired 1 damaged file"; the version stays | pass | – | – | auto | 8i2 |
 | H5 | A bottled Steam game with a depot this account cannot read, if there is one | Only part could be checked | – | – | – | auto | 8i2 |
 | H6 | Verify and stay; Verify and switch to another app | In-app message only; notification and message with the same words | pass | open | open | auto | eq7 1, 2, 8 |
@@ -273,6 +273,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   wrote Racine from its start again, the known limit of gogdl.
 - C2: pass (`queue-windows-remove.jsonl`) with the same games: "Stop & Keep Files" kept the 40 MB as they were, "Delete Files" removed the folder; the other
   paused download and the other games' folders did not change.
+- H1: pass (`verify-windows-epic.jsonl`) with Our Free World Demo: intact, "All files verified"; one byte of its one file changed, "Repaired 1 damaged file", also
+  after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
+- H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
+  again when it has finished." The download went on, and the same Verify worked after it was cancelled.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
   file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.
