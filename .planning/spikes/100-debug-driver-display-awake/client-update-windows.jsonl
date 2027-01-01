@@ -1,0 +1,110 @@
+{"s":"0.0","at":"10:52:45","manifest":{"flags":6,"downloaded":0,"toDownload":5327169593,"staged":0,"toStage":0},"route":"#/download-manager","row":null}
+{"s":"50.0","at":"10:53:35","manifest":{"flags":6,"downloaded":0,"toDownload":0,"staged":0,"toStage":0},"steam":["[2027-01-02 10:53:35] AppID 979690 scheduler update : Priority First, not played for 1798840415 seconds, update disabled for 0 seconds","[2027-01-02 10:53:35] AppID 979690 state changed : Update Required,Fully Installed,Update Queued, (Update delayed for 574810 secs)","[2027-01-02 10:53:35] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Running,","[2027-01-02 10:53:35] AppID 979690 App update changed : Running Update,","[2027-01-02 10:53:35] AppID 979690 App update changed : Running Update,Reconfiguring,"]}
+{"s":"72.7","at":"10:53:58","steam":["[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,","[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,Verifying Installed,","[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,"]}
+{"s":"73.2","at":"10:53:59","manifest":{"flags":1030,"downloaded":0,"toDownload":4530004496,"staged":0,"toStage":20984919493},"steam":["[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,Preallocating,","[2027-01-02 10:53:58] AppID 979690 preallocated 18 files (20012 MB, 19688 MB as sparse files) ","[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,","[2027-01-02 10:53:58] AppID 979690 update started : download 0/4530004496, store 0/0, reuse 0/15677038300, delta 0/3826896790, stage 0/20984919493 ","[2027-01-02 10:53:58] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,","[2027-01-02 10:53:58] AppID 979690 App update changed : Running Update,Downloading,Staging,"]}
+{"s":"74.4","at":"10:54:00","row":"The Ascent | 0 B · 0% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"79.5","at":"10:54:05","row":"The Ascent | 447.23 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"84.5","at":"10:54:10","row":"The Ascent | 636.27 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"89.9","at":"10:54:15","row":"The Ascent | 898.63 MiB · 21% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"94.5","at":"10:54:20","row":"The Ascent | 1.15 GiB · 27% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"95.3","at":"10:54:21","steam":["[2027-01-02 10:54:21] AppID 979690 update canceled : Disabled (Suspended)","[2027-01-02 10:54:21] AppID 979690 App update changed : Running Update,Downloading,Staging,Stopping,"]}
+{"s":"95.7","at":"10:54:21","manifest":{"flags":1030,"downloaded":168180992,"toDownload":4530004496,"staged":6395692167,"toStage":20984919493},"steam":["[2027-01-02 10:54:21] AppID 979690 App update changed : Running Update,Stopping,","[2027-01-02 10:54:21] AppID 979690 App update changed : None","[2027-01-02 10:54:21] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Started, (Suspended)","[2027-01-02 10:54:21] AppID 979690 scheduler finished : staying in schedule (result Suspended, state 0x40e) "]}
+{"s":"99.5","at":"10:54:25","row":"The Ascent | 1.22 GiB · 29% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"109.5","at":"10:54:35","row":null}
+{"s":"117.4","at":"10:54:43","manifest":{"flags":1030,"downloaded":0,"toDownload":0,"staged":0,"toStage":0},"steam":["[2027-01-02 10:54:43] AppID 979690 scheduler update : Priority First, not played for 1798840483 seconds, update disabled for 0 seconds","[2027-01-02 10:54:43] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,Reconfiguring,","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,Preallocating,","[2027-01-02 10:54:43] AppID 979690 preallocated 0 files (0 MB) ","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,"]}
+{"s":"117.9","at":"10:54:43","manifest":{"flags":1030,"downloaded":168180992,"toDownload":4530004496,"staged":6395692167,"toStage":20984919493},"steam":["[2027-01-02 10:54:43] AppID 979690 update started : download 168180992/4530004496, store 0/0, reuse 6076842045/15677038300, delta 743471361/3826896790, stage 6395692167/20984919493 ","[2027-01-02 10:54:43] AppID 979690 App update changed : Running Update,Downloading,Staging,"]}
+{"s":"119.5","at":"10:54:45","row":"The Ascent | 160.39 MiB · 4% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"124.5","at":"10:54:50","row":"The Ascent | 421.37 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"129.5","at":"10:54:55","row":"The Ascent | 796.47 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"134.5","at":"10:55:00","row":"The Ascent | 1.11 GiB · 26% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"139.5","at":"10:55:05","row":"The Ascent | 1.43 GiB · 34% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"144.5","at":"10:55:10","row":"The Ascent | 1.76 GiB · 42% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"149.5","at":"10:55:15","manifest":{"flags":1030,"downloaded":391005184,"toDownload":4530004496,"staged":16631718416,"toStage":20984919493},"row":"The Ascent | 1.89 GiB · 45% | Managed by Steam. Pause or cancel it in Steam.","steam":["[2027-01-02 10:55:15] AppID 979690 update canceled : Disabled (Suspended)","[2027-01-02 10:55:15] AppID 979690 App update changed : Running Update,Downloading,Staging,Stopping,"]}
+{"s":"149.9","at":"10:55:15","manifest":{"flags":1030,"downloaded":391005184,"toDownload":4530004496,"staged":16632766992,"toStage":20984919493},"steam":["[2027-01-02 10:55:15] AppID 979690 App update changed : Running Update,Stopping,","[2027-01-02 10:55:15] AppID 979690 App update changed : None","[2027-01-02 10:55:15] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Started, (Suspended)","[2027-01-02 10:55:15] AppID 979690 scheduler finished : staying in schedule (result Suspended, state 0x40e) "]}
+{"s":"154.4","at":"10:55:20","row":null}
+{"s":"176.3","at":"10:55:42","steam":["[2027-01-02 10:55:42] Client version: 1797911173"]}
+{"s":"177.5","at":"10:55:43","steam":["[2027-01-02 10:55:43] AppID 979690 scheduler update : Priority Auto Update, not played for 1798840543 seconds, update disabled for 0 seconds","[2027-01-02 10:55:43] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Started,","[2027-01-02 10:55:43] AppID 979690 state changed : Update Required,Fully Installed,Update Queued,Update Running,Update Started,","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,Reconfiguring,","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,Preallocating,","[2027-01-02 10:55:43] AppID 979690 preallocated 0 files (0 MB) ","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,","[2027-01-02 10:55:43] AppID 979690 update started : download 391005184/4530004496, store 0/0, reuse 15677038300/15677038300, delta 3826896790/3826896790, stage 16632766992/20984919493 ","[2027-01-02 10:55:43] AppID 979690 App update changed : Running Update,Downloading,Staging,"]}
+{"s":"179.6","at":"10:55:45","row":"The Ascent | 372.89 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"434.8","at":"11:00:00","row":"The Ascent | 373.62 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"439.7","at":"11:00:05","row":"The Ascent | 381.14 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"444.7","at":"11:00:10","row":"The Ascent | 387.77 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"449.6","at":"11:00:15","row":"The Ascent | 394.45 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"455.0","at":"11:00:20","row":"The Ascent | 402.97 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"459.9","at":"11:00:25","row":"The Ascent | 410.1 MiB · 9% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"464.9","at":"11:00:30","row":"The Ascent | 416.28 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"469.8","at":"11:00:35","row":"The Ascent | 422.68 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"474.8","at":"11:00:40","row":"The Ascent | 430.67 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"479.7","at":"11:00:45","row":"The Ascent | 437.81 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"485.1","at":"11:00:51","row":"The Ascent | 445.67 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"490.1","at":"11:00:56","row":"The Ascent | 452.11 MiB · 10% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"495.0","at":"11:01:00","row":"The Ascent | 459.91 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"500.0","at":"11:01:05","row":"The Ascent | 465.53 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"504.9","at":"11:01:10","row":"The Ascent | 471.35 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"509.9","at":"11:01:15","row":"The Ascent | 478.23 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"514.8","at":"11:01:20","row":"The Ascent | 485.33 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"519.8","at":"11:01:25","row":"The Ascent | 491.72 MiB · 11% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"524.8","at":"11:01:30","row":"The Ascent | 498.78 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"529.8","at":"11:01:35","row":"The Ascent | 506.6 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"535.1","at":"11:01:41","row":"The Ascent | 514.76 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"540.1","at":"11:01:46","row":"The Ascent | 522.34 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"545.1","at":"11:01:51","row":"The Ascent | 528.67 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"550.0","at":"11:01:55","row":"The Ascent | 534.26 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"555.0","at":"11:02:00","row":"The Ascent | 539.85 MiB · 12% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"559.9","at":"11:02:05","row":"The Ascent | 545.66 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"564.9","at":"11:02:10","row":"The Ascent | 552.08 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"569.8","at":"11:02:15","row":"The Ascent | 555.78 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"575.2","at":"11:02:21","row":"The Ascent | 561.46 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"580.1","at":"11:02:26","row":"The Ascent | 566.79 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"585.1","at":"11:02:31","row":"The Ascent | 572.88 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"590.0","at":"11:02:35","row":"The Ascent | 578.49 MiB · 13% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"594.9","at":"11:02:40","row":"The Ascent | 583.55 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"599.9","at":"11:02:45","row":"The Ascent | 589.83 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"604.9","at":"11:02:50","row":"The Ascent | 594.56 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"610.2","at":"11:02:56","row":"The Ascent | 600.12 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"615.2","at":"11:03:01","row":"The Ascent | 605.83 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"620.1","at":"11:03:06","row":"The Ascent | 612.05 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"625.1","at":"11:03:11","row":"The Ascent | 617.96 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"630.0","at":"11:03:15","row":"The Ascent | 622.72 MiB · 14% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"635.0","at":"11:03:20","row":"The Ascent | 629.6 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"639.9","at":"11:03:25","row":"The Ascent | 636.64 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"645.3","at":"11:03:31","row":"The Ascent | 645.15 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"650.2","at":"11:03:36","row":"The Ascent | 652.66 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"655.2","at":"11:03:41","row":"The Ascent | 660.07 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"660.1","at":"11:03:46","row":"The Ascent | 666.75 MiB · 15% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"665.0","at":"11:03:50","row":"The Ascent | 674.04 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"670.0","at":"11:03:55","row":"The Ascent | 680.7 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"675.0","at":"11:04:00","row":"The Ascent | 688.13 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"680.3","at":"11:04:06","row":"The Ascent | 695.61 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"685.2","at":"11:04:11","row":"The Ascent | 702.33 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"690.2","at":"11:04:16","row":"The Ascent | 709.4 MiB · 16% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"695.1","at":"11:04:21","row":"The Ascent | 717.18 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"700.1","at":"11:04:26","row":"The Ascent | 724.95 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"705.0","at":"11:04:30","row":"The Ascent | 733.01 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"710.0","at":"11:04:35","row":"The Ascent | 740.77 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"715.4","at":"11:04:41","row":"The Ascent | 748.5 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"720.3","at":"11:04:46","row":"The Ascent | 755.33 MiB · 17% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"725.3","at":"11:04:51","row":"The Ascent | 763.3 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"730.2","at":"11:04:56","row":"The Ascent | 770.02 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"735.2","at":"11:05:01","row":"The Ascent | 777.92 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"740.2","at":"11:05:06","row":"The Ascent | 783.52 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"745.1","at":"11:05:11","row":"The Ascent | 790.39 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"750.1","at":"11:05:16","row":"The Ascent | 796.2 MiB · 18% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"755.5","at":"11:05:21","row":"The Ascent | 803.81 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"760.4","at":"11:05:26","row":"The Ascent | 811.1 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"765.4","at":"11:05:31","row":"The Ascent | 819.64 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"770.3","at":"11:05:36","row":"The Ascent | 826.34 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"775.3","at":"11:05:41","row":"The Ascent | 832.41 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"780.3","at":"11:05:46","row":"The Ascent | 841.56 MiB · 19% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"785.2","at":"11:05:51","row":"The Ascent | 849.14 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"790.2","at":"11:05:56","row":"The Ascent | 854.54 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"795.5","at":"11:06:01","row":"The Ascent | 864.43 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"800.5","at":"11:06:06","row":"The Ascent | 871.26 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"805.5","at":"11:06:11","row":"The Ascent | 877.06 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"810.4","at":"11:06:16","row":"The Ascent | 882.43 MiB · 20% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"815.4","at":"11:06:21","row":"The Ascent | 888.24 MiB · 21% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"820.3","at":"11:06:26","row":"The Ascent | 894.61 MiB · 21% | Managed by Steam. Pause or cancel it in Steam."}
+{"s":"821.1","at":"11:06:27","steam":["[2027-01-02 11:06:26] AppID 979690 App update changed : Running Update,","[2027-01-02 11:06:26] AppID 979690 App update changed : Running Update,Verifying Staged,"]}
+{"s":"822.0","at":"11:06:27","manifest":{"flags":1030,"downloaded":4530004496,"toDownload":4530004496,"staged":20984919493,"toStage":20984919493}}
+{"s":"824.9","at":"11:06:30","manifest":{"flags":4,"downloaded":4530004496,"toDownload":4530004496,"staged":20984919493,"toStage":20984919493},"steam":["[2027-01-02 11:06:30] AppID 979690 App update changed : Running Update,","[2027-01-02 11:06:30] AppID 979690 App update changed : Running Update,Committing,","[2027-01-02 11:06:30] AppID 979690 starting commit from \"C:\\Program Files (x86)\\Steam\\steamapps\\downloading\\979690\" to \"C:\\Program Files (x86)\\Steam\\steamapps\\common\\The Ascent\" : 35 updated, 0 moved,","[2027-01-02 11:06:30] AppID 979690 state changed : Fully Installed,Update Queued,Update Running,","[2027-01-02 11:06:30] AppID 979690 finished update, 1 mounted depots (BuildID 27037085) : 979691 (7670777069979732512),"]}
+{"s":"825.3","at":"11:06:31","row":null,"steam":["[2027-01-02 11:06:30] AppID 979690 App update changed : Running Update,","[2027-01-02 11:06:30] AppID 979690 App update changed : None","[2027-01-02 11:06:30] AppID 979690 state changed : Fully Installed,Update Queued,","[2027-01-02 11:06:30] AppID 979690 state changed : Fully Installed,","[2027-01-02 11:06:30] AppID 979690 scheduler finished : removed from schedule (result No Error, state 0xc) "]}
+{"s":"903.8","at":"11:07:49","route":"#/gamepage/steam/979690"}

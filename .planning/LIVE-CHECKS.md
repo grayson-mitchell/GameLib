@@ -24,7 +24,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A3 | Same start, then open a library | No console window appears | – | pass | – | eyes | wfx |
 | A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | pass | open | eyes | c3e 2 |
 | A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | pass | open | click | c3e 1 |
-| A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | open | open | click | c3e 4 |
+| A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | pass | open | click | c3e 4 |
 | A7 | Humble with an expired session, dark and light theme | Reconnect and Logout fit in one row; Logout asks first and the log says `Humble disconnect: cleared` | open | – | – | click | c3e 3 |
 | A8 | Move Amazon's `.enc` file away, start, refresh; put it back | Reconnect, then Connected | open | – | – | auto | c3e 5 |
 | A9 | Sign out of Amazon and in again | `nile.log` has no first name, `Atna` or `Atnr`; `legendary.log` has no Epic or Windows name | – | pass | – | click | c3i 5 |
@@ -66,7 +66,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | C6 | Quit during a download, start, cancel the one offered | Listed as canceled | open | – | – | auto | ue7 21 |
 | C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
 | C8 | Cancel, start the same one again, remove the old row | The new download goes on | open | – | – | auto | ue7 23 |
-| C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. Mac: only compare the percent with Steam's | open: only the percent | open | open | click | gjo |
+| C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. Mac: only compare the percent with Steam's | open: only the percent | pass: but the percent | open | click | gjo |
 
 ## D. Quit, sleep and moves
 
@@ -285,6 +285,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- A6: pass, 2027-01-02, clicked by the operator: signed out of Humble and in again with the second factor, no refused message; `gamelib.log` has `cleared 19 humblebundle.com
+  cookie(s)` and then `humble:healthy`. The load of the library after it timed out at page 4, as in the todo `2026-12-25-humble-sync-times-out-at-page-4-on-windows.md`.
+- C9: pass but for the percent, 2027-01-02 (`client-update-windows.jsonl`), with an update of The Ascent that was waiting in Steam, so no beta branch was needed. The row came 2 s
+  after `update started`, went 14 s after a pause and 5 s after the pause that quitting Steam brought, came back 2 s after each new start, and went with the end, as did the
+  Update button on the game's page. The percent was wrong: ahead of Steam, then behind, at 9 % for over four minutes, and 21 % at the end. Todo
+  `2027-01-02-the-percent-of-a-steam-update-row-is-wrong-show-a-moving-bar.md`.
 - E10: pass, 2027-01-02 (`uninstall-windows-setting-off.jsonl`), with Avernum 6. The (i) reads as planned. With the setting off and Steam closed, Steam started and asked; cancelled
   there, the game stayed, and the notice came 2 min 1 s after Yes.
 - F11: pass, 2027-01-02 (`launch-windows-arguments.jsonl`), with Avernum 6 and `-gamelib-check "two words"`, clicked by the operator. Steam asked at each of five starts. Allowed
