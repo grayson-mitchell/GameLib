@@ -5,7 +5,8 @@
 // run too: GameLib then deletes nothing itself, so a refusal that fails ends in Steam's question and not in a lost game.
 // LIVE-CHECKS E5 on Windows: node uninstall.mjs closed <appId>, with Steam closed, REALLY DELETES that game. Then start Steam and run
 // node uninstall.mjs listed <appId>.
-import { execFileSync } from 'node:child_process'
+// LIVE-CHECKS E12 on Windows: node uninstall.mjs closed <appId> <file in the game's folder> first tries it with that file locked.
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname } from 'node:path'
@@ -63,7 +64,41 @@ const steamapps = () => [...libraryList().matchAll(/"path"\s+"([^"]+)"/g)].map((
 const manifestOf = (id) => steamapps().map((s) => `${s}/appmanifest_${id}.acf`).find((f) => existsSync(f))
 const steamRuns = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq steam.exe', '/NH'], { encoding: 'utf8' }).includes('steam.exe')
 
-const whileClosed = async (id) => {
+/** Another program that has the file open for itself alone. Returns what ends it. */
+const lock = async (file) => {
+  const script = "$f = [IO.File]::Open($env:LOCK_FILE, 'Open', 'Read', 'None'); 'locked'; [void][Console]::In.ReadLine(); $f.Close()"
+  const holder = spawn('powershell.exe', ['-NoProfile', '-Command', script], { env: { ...process.env, LOCK_FILE: file }, windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
+  const ended = new Promise((r) => holder.on('exit', r))
+  let said = ''
+  holder.stdout.on('data', (d) => (said += d))
+  await until('the lock', 20, () => {
+    if (holder.exitCode !== null) throw new Error('the file could not be locked')
+    return said.includes('locked')
+  })
+  return () => (holder.stdin.end('\n'), ended)
+}
+
+const withLock = async ({ folder, manifest, file }) => {
+  const count = () => readdirSync(folder, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length
+  const filesBefore = count()
+  const release = await lock(`${folder}/${file}`)
+  try {
+    markLog()
+    await openBox()
+    await click('[role=dialog] button, dialog button', '^(yes|uninstall)')
+    const { ms } = await until('the failure', 30, () => logLines(/Failed to remove native install/).length)
+    await sleep(2000)
+    const lines = logLines(/remove_copy|Failed to remove/).map((l) => l.slice(30))
+    const button = await main()
+    const seen = { ms, button, notices: await notices(), filesBefore, filesLeft: count(), lines }
+    check('E12 failed after two tries, and the game is still listed', lines.filter((l) => /try [12] failed/.test(l)).length === 2 && existsSync(manifest) && /^play/i.test(button), seen)
+    check('E12 the log names the locked file', lines.some((l) => l.includes(file)), file)
+  } finally {
+    await release()
+  }
+}
+
+const whileClosed = async (id, file) => {
   const manifest = manifestOf(id)
   if (!manifest || steamRuns() || processes(id).length) throw new Error('not installed, Steam runs, or the game runs')
   const [, name] = readFileSync(manifest, 'utf8').match(/"installdir"\s+"([^"\\/]+)"/)
@@ -80,19 +115,21 @@ const whileClosed = async (id) => {
   if (route.gamelibDelete !== true || route.delegated !== false) throw new Error('GameLib would not delete it itself')
   await click('[role=tab]', '^install')
   await sleep(500)
+  const row = file ? 'E12 freed:' : 'E5'
+  if (file) await withLock({ folder, manifest, file })
   markLog()
   await openBox()
   await click('[role=dialog] button, dialog button', '^(yes|uninstall)')
   const { ms } = await until('the game removed', 45, async () => !existsSync(folder) && !existsSync(manifest) && /^install/i.test(await main()))
   await sleep(2000)
-  check('E5 folder and manifest gone, GameLib offers Install', !existsSync(folder) && !existsSync(manifest), {
+  check(`${row} folder and manifest gone, GameLib offers Install`, !existsSync(folder) && !existsSync(manifest), {
     ms,
     button: await main(),
     notices: await notices(),
     log: logLines(/uninstall|deleting|files left|removed/i).map((l) => l.slice(30)),
   })
-  check('E5 nothing else in that library changed', others() === othersBefore && existsSync(cache) === hadCache, { shadercache: existsSync(cache) })
-  check('E5 Steam stayed closed', !steamRuns() && statSync(steamLog).size === logBefore)
+  check(`${row} nothing else in that library changed`, others() === othersBefore && existsSync(cache) === hadCache, { shadercache: existsSync(cache) })
+  check(`${row} Steam stayed closed`, !steamRuns() && statSync(steamLog).size === logBefore)
 }
 
 /** After `closed`: a signed-in Steam does not have the game, and neither has GameLib. */
@@ -163,7 +200,7 @@ if (windows || onWindows[part]) {
   try {
     if (!windows || !onWindows[part]) throw new Error('running, closed and listed are the parts for Windows, the others are for macOS')
     if (part !== 'running' && !/^\d+$/.test(process.argv[3] ?? '')) throw new Error('give the app id')
-    await onWindows[part](process.argv[3])
+    await onWindows[part](...process.argv.slice(3))
   } catch (e) {
     check('the run finished', false, { error: String(e), button: await main().catch(() => null), notices: await notices().catch(() => null) })
   }
