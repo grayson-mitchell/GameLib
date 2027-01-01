@@ -468,7 +468,15 @@ fn powershell_call(
     powershell_dir: &str,
 ) -> (Option<String>, Option<Echo>, String) {
     let sink = Arc::new(Collect(Mutex::new(String::new())));
-    let result = powershell_run(rig, stub, parts, system_root, powershell_dir, sink.clone());
+    let result = powershell_run(
+        rig,
+        "sideload",
+        stub,
+        parts,
+        system_root,
+        powershell_dir,
+        sink.clone(),
+    );
     let text = sink.0.lock().unwrap().clone();
     let echo = text
         .lines()
@@ -481,9 +489,11 @@ fn powershell_call(
     (result.error, echo, result.full_command)
 }
 
-/// One helper run of the program at `stub` through the real powershell.exe.
+/// One helper run of the program at `stub`, as `runner`'s, with the real powershell.exe on `PATH`. A sideload run goes
+/// through it; a store's run of an absolute `.exe` does not.
 fn powershell_run(
     rig: &Rig,
+    runner: &str,
     stub: &Path,
     parts: &[String],
     system_root: &str,
@@ -506,7 +516,7 @@ fn powershell_run(
     let args: RunnerCallArgs = serde_json::from_value(json!({
         "commandParts": parts,
         "runner": {
-            "name": "sideload",
+            "name": runner,
             "bin": stub.file_name().unwrap().to_string_lossy(),
             "dir": stub.parent().unwrap().to_string_lossy(),
             "logPrefix": "Sideload",
@@ -633,7 +643,15 @@ fn the_powershell_form_passes_a_helpers_exit_code_on() {
     let run = |program: &Path, code: &str| {
         let parts = ["exit", "--code", code].map(str::to_string);
         let sink = Arc::new(NullSink);
-        powershell_run(&rig, program, &parts, &system_root, &powershell_dir, sink)
+        powershell_run(
+            &rig,
+            "sideload",
+            program,
+            &parts,
+            &system_root,
+            &powershell_dir,
+            sink,
+        )
     };
     // The last one is 0xC0000005, an access violation: how a crashed program ends.
     for (code, error) in [
@@ -647,4 +665,66 @@ fn the_powershell_form_passes_a_helpers_exit_code_on() {
     }
     let missing = run(&rig.root().join("no-such-helper.exe"), "0");
     assert_eq!(missing.error.as_deref(), Some("Process exited with code 1"));
+}
+
+/// A store helper is started itself although powershell.exe is on `PATH` (todo 2026-12-29: `Start-Process -Wait` added
+/// about a second to every run). Its exit code, its arguments and a failed start are its own. Each code is run several
+/// times: a helper that ends at once is what broke the `WaitForExit()` form (2026-12-30).
+#[test]
+fn a_store_helper_runs_without_powershell() {
+    let Some((system_root, powershell_dir)) = powershell_dir() else {
+        return;
+    };
+    let rig = Rig::new();
+    let run = |runner: &str, program: &Path, parts: &[String], sink: Arc<dyn OutputSink>| {
+        powershell_run(
+            &rig,
+            runner,
+            program,
+            parts,
+            &system_root,
+            &powershell_dir,
+            sink,
+        )
+    };
+    for runner in ["legendary", "gog", "nile"] {
+        for (code, error) in [
+            ("0", None),
+            ("3", Some("Process exited with code 3")),
+            ("3221225477", Some("Process exited with code -1073741819")),
+        ] {
+            let parts = ["exit", "--code", code].map(str::to_string);
+            for _ in 0..5 {
+                let result = run(runner, Path::new(STUB_GAME), &parts, Arc::new(NullSink));
+                assert_eq!(result.error.as_deref(), error, "{runner} {code}");
+                assert!(
+                    !result.full_command.contains("Start-Process"),
+                    "{}",
+                    result.full_command
+                );
+            }
+        }
+    }
+
+    let parts: Vec<String> = [r#"C:\my dir\"#, r#"a"b"#, "$HOME", "it's", "two words"]
+        .map(str::to_string)
+        .to_vec();
+    let sink = Arc::new(Collect(Mutex::new(String::new())));
+    let result = run("gog", Path::new(ECHO), &parts, sink.clone());
+    assert_eq!(result.error, None);
+    let text = sink.0.lock().unwrap().clone();
+    let argv: Vec<String> =
+        serde_json::from_str(text.lines().nth(1).expect("the stub printed its argv")).unwrap();
+    assert_eq!(argv, parts, "the helper's argv");
+
+    let missing = rig.root().join("no-such-helper.exe");
+    let missing = run("nile", &missing, &parts, Arc::new(NullSink));
+    let error = missing.error.expect("a missing program is an error");
+    println!("missing program: {error}");
+    assert!(!error.starts_with("Process exited"), "{error}");
+
+    // `legendary uninstall` runs the game's own uninstaller, which `-Wait` also waits for.
+    let parts = ["uninstall", "App"].map(str::to_string);
+    let uninstall = run("legendary", Path::new(ECHO), &parts, Arc::new(NullSink));
+    assert!(uninstall.full_command.contains("Start-Process"));
 }

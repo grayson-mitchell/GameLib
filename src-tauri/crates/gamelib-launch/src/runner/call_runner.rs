@@ -351,6 +351,43 @@ fn powershell_on_path(path: &str) -> bool {
     })
 }
 
+/// Whether a Windows store helper is started itself, without `powershell Start-Process -Wait`. That form takes about a
+/// second longer than the helper does (measured 2026-12-29: 1.23 s against 0.23 s), and the direct start answers the
+/// helper's own exit code. PowerShell stays where it does something the direct start does not:
+///
+/// - a game run: the store's launcher hands off to the game, and `-Wait` also waits for what the program started;
+/// - `legendary uninstall`: it runs the game's own uninstaller, and one that goes on in a copy of itself outlives the
+///   process legendary waits for. The installs GameLib asks for are `-y`, which starts no prerequisites installer, and
+///   gogdl and nile start programs only for `launch`, a game run;
+/// - a sideloaded program, which can be anything;
+/// - an alternative binary that is not an absolute `.exe` path: `Start-Process` runs a batch file and finds a name.
+fn starts_without_powershell(
+    runner: RunnerName,
+    class: SpawnClassArg,
+    parts: &[String],
+    full_runner_path: &str,
+) -> bool {
+    let store_helper = class == SpawnClassArg::Helper
+        && match runner {
+            RunnerName::Legendary => parts.first().map(String::as_str) != Some("uninstall"),
+            RunnerName::Gog | RunnerName::Nile => true,
+            _ => false,
+        };
+    store_helper && is_absolute_windows_exe(full_runner_path)
+}
+
+/// Whether `path` is a drive path (`C:\..`) or a UNC path (`\\server\..`) that ends in `.exe`. Read from the text, so the
+/// answer is the same on every host.
+fn is_absolute_windows_exe(path: &str) -> bool {
+    let separator = |byte: Option<&u8>| matches!(byte, Some(b'\\' | b'/'));
+    let bytes = path.as_bytes();
+    let drive = bytes.first().is_some_and(u8::is_ascii_alphabetic)
+        && bytes.get(1) == Some(&b':')
+        && separator(bytes.get(2));
+    let unc = separator(bytes.first()) && separator(bytes.get(1));
+    (drive || unc) && path.to_ascii_lowercase().ends_with(".exe")
+}
+
 /// The characters Windows PowerShell 5.1 reads as a single quote inside a single-quoted string: U+0027 and the
 /// four typographic quotes U+2018 to U+201B (measured 2026-11-29: `'a<U+2019>b'` fails with "The string is
 /// missing the terminator"; U+201C is not special). Each is doubled in a literal.
@@ -441,7 +478,7 @@ pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<Strin
 /// piped on, the process object arrives before the program has ended and has no code yet. `Stop` keeps a program that
 /// cannot be started at exit code 1; without it the missing object's code would read as 0.
 ///
-/// Only a helper's spawn gets it. A game's exit code is its own business (many end with another code than 0), and the
+/// Only a helper's spawn gets it, and only one that still goes through PowerShell ([`starts_without_powershell`]). A game's exit code is its own business (many end with another code than 0), and the
 /// logged command line stays the plain form.
 fn passing_the_exit_code(command: Vec<String>) -> Vec<String> {
     let mut out = Vec::with_capacity(command.len() + 5);
@@ -1201,11 +1238,13 @@ async fn run_call(
     }
 
     // On Windows, `Start-Process -Wait` waits for the process and its children, provided PowerShell is
-    // available.
-    let use_powershell = *ctx
-        .runner
-        .powershell
-        .get_or_init(|| windows && powershell_on_path(&host.path));
+    // available. A store helper has no child to wait for and is started itself.
+    let use_powershell = windows
+        && !starts_without_powershell(runner, args.spawn_class, &parts, &full_runner_path)
+        && *ctx
+            .runner
+            .powershell
+            .get_or_init(|| powershell_on_path(&host.path));
     let general_runner_path = full_runner_path.clone();
     let program = program_to_spawn(windows, use_powershell, &bin, &full_runner_path);
     if use_powershell {
@@ -1763,6 +1802,38 @@ mod tests {
             program_to_spawn(false, false, "./legendary", "/t/legendary/legendary"),
             "./legendary"
         );
+    }
+
+    #[test]
+    fn only_a_store_helper_with_an_absolute_exe_starts_without_powershell() {
+        use {RunnerName::*, SpawnClassArg::*};
+        let direct = |runner, class, words: &[&str], path| {
+            starts_without_powershell(runner, class, &parts(words), path)
+        };
+        let exe = "C:\\Game Lib\\legendary.exe";
+        for runner in [Legendary, Gog, Nile] {
+            assert!(direct(runner, Helper, &["list"], exe));
+            assert!(!direct(runner, Game, &["launch", "App"], exe));
+        }
+        assert!(direct(Legendary, Helper, &[], exe));
+        assert!(direct(Legendary, Helper, &["info", "uninstall"], exe));
+        assert!(direct(Nile, Helper, &["uninstall", "App"], exe));
+        assert!(!direct(Legendary, Helper, &["uninstall", "App", "-y"], exe));
+        assert!(!direct(Sideload, Helper, &["x"], exe));
+        for path in ["c:/bin/gogdl.EXE", "\\\\server\\share\\gogdl.exe"] {
+            assert!(direct(Gog, Helper, &["list"], path), "{path}");
+        }
+        for path in [
+            "C:\\bin\\gogdl.bat",
+            "C:\\bin\\gogdl",
+            "C:gogdl.exe",
+            "\\bin\\gogdl.exe",
+            ".\\gogdl.exe",
+            "gogdl.exe",
+            "",
+        ] {
+            assert!(!direct(Gog, Helper, &["list"], path), "{path}");
+        }
     }
 
     #[test]
