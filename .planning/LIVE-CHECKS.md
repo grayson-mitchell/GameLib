@@ -34,6 +34,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | pass | – | click | fx4 |
 | A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | pass | – | eyes | fx4 |
 | A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | pass | – | auto | hqf |
+| A16 | Stay signed in to GOG for over 70 minutes, on a build with `783ab27127` | No 401 at all in `gamelib.log`; a presence report about every 5 minutes, also as the token is renewed | – | open | – | auto | hoe |
 
 ## B. Full disk and failed updates
 
@@ -402,6 +403,7 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | Key | Source |
 |---|---|
 | hqe, hqf, hqg, hqh | Summaries 261227-hqe to 261227-hqh; todo `2026-12-27-live-checks-of-batch-261227-hqd.md` |
+| hoe | Summary 270102-hoe |
 | c3e to c3k, fx4 | Summaries 261229-c3e to 261229-c3k and 261229-fx4; todo `2026-12-29-live-checks-of-batch-261229-c3d.md` |
 | 8i2 | `2026-12-28-live-checks-of-failed-installs-and-updates.md` |
 | ue7 | `2026-12-29-live-checks-of-the-steam-uninstall-fixes.md` |

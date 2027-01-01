@@ -26,3 +26,8 @@ Effect: one error line in `gamelib.log` each time, and that report is lost until
 
 Not decided. Likely: when the token that `gogdl auth` answers ends within a few seconds, wait until it has ended and ask
 once more, within the callers' time limits. Another way: send a presence report again once, with new credentials, after a 401.
+
+## Done 2027-01-02 (`783ab27127`)
+
+Quick 270102-hoe: the first way. The fetch waits for the end of a token that has 5 s or less left and asks gogdl once more.
+Live check A16 in `LIVE-CHECKS.md` is owed.

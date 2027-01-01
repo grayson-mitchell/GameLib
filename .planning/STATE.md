@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-hiz: a refused uninstall keeps a running Steam game shown as playing (live check owed)
+Last activity: 2027-01-02 — Quick task 270102-hoe: GOG tokens are renewed before their last seconds (live check A16 owed)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3233,6 +3233,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 270102-eqx | Store helpers on Windows start without PowerShell, 0.4 to 0.6 s sooner done per run | 2027-01-02 | 6974137975 | not run in the app | [270102-eqx-windows-store-helpers-start-without-powe](./quick/270102-eqx-windows-store-helpers-start-without-powe/) |
 | 270102-fix | Downloads: the rows managed by Steam show a moving bar instead of a wrong percent | 2027-01-02 | 3be3b1f998 | seen in the app on Windows with a stand-in update | [270102-fix-show-a-moving-bar-instead-of-a-percent-o](./quick/270102-fix-show-a-moving-bar-instead-of-a-percent-o/) |
 | 270102-hiz | A refused uninstall keeps a running Steam game shown as playing | 2027-01-02 | b3cd04b007 | live check E16 owed on macOS | [270102-hiz-a-refused-uninstall-keeps-the-game-shown](./quick/270102-hiz-a-refused-uninstall-keeps-the-game-shown/) |
+| 270102-hoe | GOG: a token in its last seconds is renewed before use, so no presence report is refused about every 65 minutes | 2027-01-02 | 783ab27127 | live check A16 owed on Windows | [270102-hoe-fix-todo-gog-refuses-one-presence-report](./quick/270102-hoe-fix-todo-gog-refuses-one-presence-report/) |
 
 ## Session Continuity
 
