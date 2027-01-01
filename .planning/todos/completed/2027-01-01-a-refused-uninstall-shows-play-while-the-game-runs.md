@@ -23,3 +23,8 @@ Not reachable in normal use: the game page's Uninstall button and the library ca
 ## Solution
 
 After a refusal because the game runs, put back the status the game had instead of sending `done`.
+
+## Done 2027-01-02 (`b3cd04b007`)
+
+Quick task 270102-hiz. No status is put back: a refused or failed uninstall of a game shown as playing now sends no `done`, from the install
+crate or from the uninstall flow. Tested with fakes; live check E16 (`node uninstall.mjs refuse`, spike 100) still has to be run again on macOS.

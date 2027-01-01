@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-ff3: in-app notices stay visible beside an open store page (live checks owed)
+Last activity: 2027-01-02 — Quick task 270102-hiz: a refused uninstall keeps a running Steam game shown as playing (live check owed)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3232,6 +3232,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 261120-uzn | Phase 82 UAT follow-ups: G-82-2 closed (RUST_SAFETY_REMOVE_TREE added to the dialogOptionForwarding unbounded-channel pin, CI Test red since c939280e5); GOG Windows uninstall now passes /VERYSILENT /ProductId /galaxyclient /KEEPSAVES /dir= through literal-safe elevated PowerShell (new gog/windowsElevation.ts; fixes the 'keep saved games?' dialog and paths with spaces); GOG setup steps (interpreter + redists) batched under one UAC prompt. | 2026-11-20 | 03533bd97, 6d3710cdf, afacd26ee | targeted jest 61/61 pass on Windows; codecheck, backend-di-ceilings, find-deadcode green; live UAC check OWED (todo 2026-11-20-gog-windows-elevation-live-check) | [261120-uzn-fix-g-82-2-unbounded-channel-pin-and-gog](./quick/261120-uzn-fix-g-82-2-unbounded-channel-pin-and-gog/) |
 | 270102-eqx | Store helpers on Windows start without PowerShell, 0.4 to 0.6 s sooner done per run | 2027-01-02 | 6974137975 | not run in the app | [270102-eqx-windows-store-helpers-start-without-powe](./quick/270102-eqx-windows-store-helpers-start-without-powe/) |
 | 270102-fix | Downloads: the rows managed by Steam show a moving bar instead of a wrong percent | 2027-01-02 | 3be3b1f998 | seen in the app on Windows with a stand-in update | [270102-fix-show-a-moving-bar-instead-of-a-percent-o](./quick/270102-fix-show-a-moving-bar-instead-of-a-percent-o/) |
+| 270102-hiz | A refused uninstall keeps a running Steam game shown as playing | 2027-01-02 | b3cd04b007 | live check E16 owed on macOS | [270102-hiz-a-refused-uninstall-keeps-the-game-shown](./quick/270102-hiz-a-refused-uninstall-keeps-the-game-shown/) |
 
 ## Session Continuity
 
