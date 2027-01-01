@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2027-01-01T22:27:21.663Z"
-last_activity: 2026-12-31
+last_updated: "2027-01-01T22:41:00.119Z"
+last_activity: 2027-01-02
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: c30d4c048f9188b6c81aa7be877b341acc922760
+state_head: 4388f225434de1d5a509025fa38d72ce07277197
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-fij: patched legendary resumes inside a part-written file (not yet published)
+Last activity: 2027-01-02 — Quick task 270102-ff3: in-app notices stay visible beside an open store page (live checks owed)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3034,6 +3034,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | gogdl 1.4.1: Verify no longer swaps a GOG game's 64-bit files for 32-bit ones (not yet on macOS) | 2027-01-01 | 9b5c98444e | H2 passed for GOG on Windows | — |
 | 360 | Epic: the signed-program test finds PowerShell 7 itself and fails without it (live check I6) | 2027-01-02 | f1529af20e | — | — |
 | 270102-fij | Patch legendary to resume inside a part-written Epic file and keep the list after a full disk; ships once published and pinned | 2027-01-02 | c30d4c048f | — | [270102-fij-patch-legendary-to-resume-inside-a-part-](./quick/270102-fij-patch-legendary-to-resume-inside-a-part-/) |
+| 270102-ff3 | In-app notices stay visible beside an open store page, and a store opened behind a dialog stays hidden | 2027-01-02 | 4388f22543 | live checks owed | [270102-ff3-keep-in-app-notices-visible-beside-an-op](./quick/270102-ff3-keep-in-app-notices-visible-beside-an-op/) |
 
 ## Deferred Items
 
