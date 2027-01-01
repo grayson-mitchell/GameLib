@@ -8,7 +8,6 @@ import {
 
 import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
 import useAuthState from 'frontend/state/authState'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -29,9 +28,6 @@ export default function HumbleRefreshFailedNotice() {
   )
   const [phase, setPhase] = useState<NoticePhase | null>(null)
   const showCount = useRef(0)
-
-  // Held while on screen, including the exit (matches ReadOnlyStoresNotice).
-  useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
   const remove = () => setPhase(null)

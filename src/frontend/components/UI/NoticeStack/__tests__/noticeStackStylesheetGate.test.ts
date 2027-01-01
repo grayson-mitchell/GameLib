@@ -551,3 +551,23 @@ describe('NoticeStack stylesheet gate (shared icon, text and action)', () => {
     expect(missingSharedClasses(mutated)).toContain('noticeStackIcon')
   })
 })
+
+// Quick 270102-ff3: a notice does not block the page and can stay up for long,
+// so none of them hides the store page; `.WebView__embedContainer` leaves room
+// for the stack instead. The overlays that do block the page still hide it.
+const importsSuppression = (rel: string) =>
+  strip(read(rel)).includes('StoreEmbedSuppressionContext')
+
+describe('NoticeStack gate (no notice hides the store page)', () => {
+  it.each(SLOTS)('$name does not import the suppression context', (s) => {
+    expect(importsSuppression(s.tsx)).toBe(false)
+  })
+
+  it.each([
+    `${UI}/Dialog/components/Dialog.tsx`,
+    `${UI}/Dropdown/index.tsx`,
+    'src/frontend/state/TourContext.tsx'
+  ])('positive control: %s does', (file) => {
+    expect(importsSuppression(file)).toBe(true)
+  })
+})

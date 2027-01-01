@@ -7,7 +7,6 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 
 import { useReadOnlyStoresNotice } from 'frontend/state/ReadOnlyStoresNotice'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -27,9 +26,6 @@ export default function ReadOnlyStoresNotice() {
   const { entries, visible, dismiss } = useReadOnlyStoresNotice()
   const [phase, setPhase] = useState<NoticePhase | null>(null)
   const showCount = useRef(0)
-
-  // Held while on screen, including the exit (matches SteamEngineLaunchNotice).
-  useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
   const remove = () => setPhase(null)

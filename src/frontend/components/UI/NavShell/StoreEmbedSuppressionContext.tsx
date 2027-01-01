@@ -20,13 +20,21 @@ import React, {
  * embed is to hide() the native subview itself while that UI is open, and
  * show() it again when the UI closes.
  *
- * D-18 chose one rule for every overlay -- "opening hides the embed" -- over
- * reserving a rect overlays must avoid, because a reserved rect makes every
- * present and future overlay's layout depend on the embed's position,
- * failing silently the first time an author forgets. D-20 makes that rule
- * structural rather than a convention an author must remember: an overlay
- * acquires suppression by MOUNTING (`useSuppressStoreEmbed()`), not by
- * calling a `hide()` function it could forget to call.
+ * D-18 chose one rule for every overlay that blocks the page -- "opening
+ * hides the embed" -- over reserving a rect overlays must avoid, because a
+ * reserved rect makes every present and future overlay's layout depend on the
+ * embed's position, failing silently the first time an author forgets. D-20
+ * makes that rule structural rather than a convention an author must
+ * remember: an overlay acquires suppression by MOUNTING
+ * (`useSuppressStoreEmbed()`), not by calling a `hide()` function it could
+ * forget to call.
+ *
+ * The notices are the exception. They do not block the page and can stay up
+ * for long, so none of them hides it: the page leaves room for the one notice
+ * stack instead (`NoticeStack` publishes `--notice-strip-height`). D-18's
+ * objection to a reserved rect does not apply there, because only the embed
+ * slot depends on that stack and no single notice depends on the embed's
+ * position: a new notice in the stack needs nothing.
  *
  * The count is a reference count, not a flag, because overlays compose: a
  * dialog opened from within an open dropdown, or a tour step that spans
@@ -138,13 +146,12 @@ const StoreEmbedSuppressionContext = createContext<StoreEmbedSuppressionValue>(
 
 /**
  * Mounted in `App.tsx`'s `Root()`, wrapping the entire non-console render
- * (NavShell, every dialog, the Humble expiry toast, `TourProvider`, and the
- * routed `<Outlet/>`) -- NOT in `NavShell/index.tsx`, even though this file
- * lives in the `NavShell` directory. `NavShell/index.tsx` renders a
- * FRAGMENT (`<header/><aside/><NavShellTour/>`), not a wrapper element, and
- * does not enclose `<Outlet/>`, the app-level dialogs, or
- * `AppNoticeStack` -- those are `Root()`'s direct children, siblings of
- * `<NavShell/>`, not its descendants. Mounting the provider only inside
+ * (NavShell, every dialog, `TourProvider`, and the routed `<Outlet/>`) --
+ * NOT in `NavShell/index.tsx`, even though this file lives in the `NavShell`
+ * directory. `NavShell/index.tsx` renders a FRAGMENT
+ * (`<header/><aside/><NavShellTour/>`), not a wrapper element, and does not
+ * enclose `<Outlet/>` or the app-level dialogs -- those are `Root()`'s direct
+ * children, siblings of `<NavShell/>`, not its descendants. Mounting the provider only inside
  * `NavShell/index.tsx` would leave those consumers outside it, permanently
  * falling back to `defaultValue` above (see `NavShell/index.tsx`'s pointer
  * comment near its imports for the same note at the consumer end).
@@ -210,9 +217,8 @@ export function useSuppressStoreEmbed(): void {
  * assumes the calling component only EXISTS in the tree while open (true
  * for `Dialog`, per T-40-06-01); this variant is for the opposite shape --
  * a component that is permanently mounted and toggles a boolean it already
- * tracks (the tier-2 portal dropdown's `isExpanded`, the Humble expiry
- * toast's `visible`, the onboarding tour's `activeTour !== null`, per D-36).
- * Same reference-counted context underneath, same symmetric acquire/release
+ * tracks (the tier-2 portal dropdown's `isExpanded`, the onboarding tour's
+ * `activeTour !== null`, per D-36). Same reference-counted context underneath, same symmetric acquire/release
  * discipline -- only the trigger differs.
  */
 export function useSuppressStoreEmbedWhile(active: boolean): void {

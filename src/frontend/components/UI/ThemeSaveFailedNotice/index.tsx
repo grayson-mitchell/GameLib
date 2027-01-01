@@ -7,7 +7,6 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 
 import { useThemeSaveFailedNotice } from 'frontend/state/ThemeSaveFailedNotice'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -26,9 +25,6 @@ export default function ThemeSaveFailedNotice() {
   // The name stays on screen through the exit even though the store has already cleared it.
   const [shownName, setShownName] = useState('')
   const showCount = useRef(0)
-
-  // Held while on screen, including the exit (matches ReadOnlyStoresNotice).
-  useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
   const remove = () => setPhase(null)

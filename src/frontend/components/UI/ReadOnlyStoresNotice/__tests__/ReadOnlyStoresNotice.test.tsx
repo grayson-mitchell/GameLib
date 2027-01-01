@@ -27,13 +27,6 @@ jest.mock('react-i18next', () => ({
   })
 }))
 
-jest.mock(
-  'frontend/components/UI/NavShell/StoreEmbedSuppressionContext',
-  () => ({
-    useSuppressStoreEmbedWhile: jest.fn()
-  })
-)
-
 const mockDismiss = jest.fn()
 let mockState: {
   entries: Array<{ area: string; reason: string }>

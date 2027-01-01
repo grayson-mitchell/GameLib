@@ -6,7 +6,6 @@ import { faCircleExclamation, faXmark } from '@fortawesome/free-solid-svg-icons'
 
 import { useRemovalRefusedNotice } from 'frontend/state/RemovalRefusedNotice'
 import type { QueuedRemovalNotice } from 'frontend/state/RemovalRefusedNotice'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -175,9 +174,6 @@ function RemovalRefusedToast({ notice }: { notice: QueuedRemovalNotice }) {
   const { t } = useTranslation('gamelib')
   const dismiss = useRemovalRefusedNotice((s) => s.dismiss)
   const [phase, setPhase] = useState<NoticePhase | null>('in')
-
-  // Held while on screen, including the exit (matches ThemeSaveFailedNotice).
-  useSuppressStoreEmbedWhile(phase !== null)
 
   const toCollapsing = () => setPhase('collapsing')
   // The store entry goes only when the exit finishes, so the toast stays mounted through it.

@@ -17,7 +17,6 @@ import { useEngineState } from 'frontend/state/EngineState'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
 import { liveLaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
 import { bridgeBottlePath } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
   useNoticePhaseFallback
@@ -222,8 +221,8 @@ const isReason = (r: unknown): r is Reason =>
 // confirm the game started"), which used to raise the main window with a modal
 // over a running game. Same rules: once per seq, frozen until GameLib is in
 // front, catalogue strings only, the title rendered as React text.
-// Sketch 006 variant A. Every exit goes through a leaving phase so the store
-// embed stays suppressed until the notice is actually removed (L3).
+// Sketch 006 variant A. Every exit goes through a leaving phase so the notice
+// leaves with its animation (L3).
 export default function SteamEngineLaunchNotice() {
   const { t } = useTranslation('gamelib')
   const byGame = useEngineState((s) => s.byGame)
@@ -688,15 +687,6 @@ export default function SteamEngineLaunchNotice() {
     () =>
       shownRequest && setShownRequest({ ...shownRequest, phase: 'collapsing' }),
     finishRequest
-  )
-
-  // The native store embed would cover the notice, as for every notice in the stack.
-  useSuppressStoreEmbedWhile(
-    shown !== null ||
-      shownOverlay !== null ||
-      shownExit !== null ||
-      shownDeadline !== null ||
-      shownRequest !== null
   )
 
   if (!shown && !shownOverlay && !shownExit && !shownDeadline && !shownRequest)

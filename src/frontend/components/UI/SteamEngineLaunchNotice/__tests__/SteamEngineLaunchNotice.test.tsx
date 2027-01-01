@@ -18,13 +18,6 @@ jest.mock('react-i18next', () => ({
       defaultValue.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => opts?.[k] ?? '')
   })
 }))
-jest.mock(
-  'frontend/components/UI/NavShell/StoreEmbedSuppressionContext',
-  () => ({
-    useSuppressStoreEmbedWhile: jest.fn()
-  })
-)
-
 let storeState: Record<string, unknown> = {}
 jest.mock('frontend/state/EngineState', () => ({
   useEngineState: (sel: (s: { byGame: unknown }) => unknown) =>
@@ -101,7 +94,6 @@ import {
   faTriangleExclamation,
   faWrench
 } from '@fortawesome/free-solid-svg-icons'
-import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import SteamEngineLaunchNotice, { OVERLAY_STEP_KEYS } from '../index'
 
@@ -333,13 +325,7 @@ describe('SteamEngineLaunchNotice', () => {
     const leaving = dismiss(out)
     expect(toast(leaving)).toBeDefined()
     expect(cls(toast(leaving))).toContain('noticeStackToast--leaving')
-    expect(jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)).toEqual([
-      true
-    ])
     expect(exit(leaving)).toBeNull()
-    expect(jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)).toEqual([
-      false
-    ])
     storeState = {
       '63000': { runner: 'steam', appName: '63000', launchNotice: null }
     }
@@ -373,9 +359,6 @@ describe('SteamEngineLaunchNotice', () => {
     expect(slotOf(render())?.props.className).toContain('--collapsing')
     jest.advanceTimersByTime(PHASE_FALLBACK_MS)
     expect(render()).toBeNull()
-    expect(jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)).toEqual([
-      false
-    ])
   })
 
   it('auto-hides after 8 seconds', () => {
@@ -989,13 +972,7 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     requestState = req()
     const leaving = dismiss(render())
     expect(cls(toast(leaving))).toContain('noticeStackToast--leaving')
-    expect(jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)).toEqual([
-      true
-    ])
     expect(exit(leaving)).toBeNull()
-    expect(jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)).toEqual([
-      false
-    ])
     requestState = req()
     expect(render()).toBeNull()
     requestState = req({ seq: 2 })
@@ -1041,8 +1018,6 @@ describe('SteamEngineLaunchNotice bridge wait notice', () => {
   })
   const barOf = (out: ReactNode) =>
     find(out, (e) => cls(e).includes('steamEngineLaunchNoticeBar'))
-  const embedHeld = () =>
-    jest.mocked(useSuppressStoreEmbedWhile).mock.calls.at(-1)?.[0]
 
   it('shows the signing-in wait with the hourglass, the title and the signing-in body', () => {
     requestState = wait()
@@ -1052,7 +1027,6 @@ describe('SteamEngineLaunchNotice bridge wait notice', () => {
       'Waiting for Steam Waiting for Steam to finish signing in. The game will launch once it has.'
     )
     expect(find(out, (e) => e.props.icon === faHourglassHalf)).toBeDefined()
-    expect(embedHeld()).toBe(true)
   })
 
   it('shows the Steam-not-running wording for the other cause', () => {
@@ -1080,14 +1054,13 @@ describe('SteamEngineLaunchNotice bridge wait notice', () => {
     expect(cls(toast(out))).not.toContain('noticeStackToast--leaving')
   })
 
-  it('bridge-wait-end for the same game starts the leave, then removes it and frees the embed', () => {
+  it('bridge-wait-end for the same game starts the leave, then removes it', () => {
     requestState = wait()
     render()
     requestState = end()
     const leaving = render()
     expect(cls(toast(leaving))).toContain('noticeStackToast--leaving')
     expect(exit(leaving)).toBeNull()
-    expect(embedHeld()).toBe(false)
   })
 
   it('bridge-wait-end for a different game leaves the wait notice up', () => {
