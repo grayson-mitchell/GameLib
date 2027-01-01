@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-31T09:43:57.035Z"
+last_updated: "2027-01-01T18:38:35.076Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 4f6cf1709b5a821280ac29003f824a534bb46fc1
+state_head: f1529af20eb3c24f7b139ff1851b1deb68a6b4ad
 progress:
   total_phases: 48
   completed_phases: 33
@@ -3032,6 +3032,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | A failed Steam uninstall logs the error code and, on Windows, which file kept the game from being deleted | 2027-01-01 | f5a888f299 | E12 passed on Windows | — |
 | fast | Quitting during a GOG, Epic or Amazon move no longer shows "Error Moving the Game" | 2027-01-01 | 9e3099e4d2 | D1 passed on Windows | — |
 | fast | gogdl 1.4.1: Verify no longer swaps a GOG game's 64-bit files for 32-bit ones (not yet on macOS) | 2027-01-01 | 9b5c98444e | H2 passed for GOG on Windows | — |
+| 360 | Epic: the signed-program test finds PowerShell 7 itself and fails without it (live check I6) | 2027-01-02 | f1529af20e | — | — |
 
 ## Deferred Items
 
