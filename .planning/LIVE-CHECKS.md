@@ -73,7 +73,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
 | D1 | Move a large game, quit, No; quit again, Yes (Windows: from the tray and with the close button) | One box names the move; No goes on; Yes shows no "move failed" flash, `exit finished` is below 5000 ms; the same move works afterwards | open | pass | open | auto | c3g 1 |
-| D2 | Quit during an uninstall (Mac: also a Steam game that GameLib deletes; Windows: Steam closed) | The box names the uninstall | open | open: a GOG game passed, a Steam game with Steam closed is left | – | auto | c3g 2 |
+| D2 | Quit during an uninstall (Mac: also a Steam game that GameLib deletes; Windows: Steam closed) | The box names the uninstall | open | pass | – | auto | c3g 2 |
 | D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
 | D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
 | D5 | Quit with a bridge game and a download running | One box names both | open | – | – | auto | c3g 5 |
@@ -242,10 +242,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   Before the fix Windows also showed "Error Moving the Game" for the move the user had stopped (`-quit`, and `-fix-1-incomplete` after a first try). In
   that second run "No: the move goes on" failed by the script's own measure. `quit-move-windows-finish.jsonl` says fail only because the script wanted every file the same: after a move GameLib runs GOG's setup again, which writes
   its uninstaller and the shortcut. 455 of the 457 files in GOG's own hash list matched, all but those two. The folder picker was not used.
-- D2: pass for a GOG game (`quit-uninstall-windows.jsonl`) with Alan Wake. Quit from the tray and with the window's X, 0.9 s and 1.3 s after the Yes to
+- D2: pass (`quit-uninstall-windows.jsonl`, `-steam`), first with Alan Wake from GOG. Quit from the tray and with the window's X, 0.9 s and 1.3 s after the Yes to
   the uninstall: both boxes said "A game is being uninstalled. Quitting GameLib can stop it partway and leave files behind. Quit anyway?" After No twice
   GameLib stayed and the game was gone after 81 s, which includes any wait for Windows' permission question. Both quits came before GOG's uninstaller
-  had started. Not tried: Yes, and a Steam game with Steam closed.
+  had started. Then with Avernum 5 and Steam closed: one quit with the X, 0.3 s after the Yes, got the same box, and after No GameLib deleted the game.
+  Steam, started again, does not list it. Not tried: answering Yes.
 - E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
   never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want
   to uninstall ...?" and does not say that GameLib deletes the files, as planned (row 2 of the table in 261228-ue7-01-PLAN).

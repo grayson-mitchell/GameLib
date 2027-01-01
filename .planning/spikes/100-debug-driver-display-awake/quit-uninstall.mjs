@@ -1,5 +1,6 @@
 // LIVE-CHECKS D2 on Windows: quit GameLib while it uninstalls a game, from the tray and with the window's X, and answer No both times.
 // The uninstall then goes on. IT REALLY DELETES THE GAME. Windows may ask for permission for GOG's uninstaller.
+// A Steam game needs Steam closed, and is gone within seconds: there it quits once, with the X, at once after the Yes.
 // Usage: node quit-uninstall.mjs <runner> <appId>
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -17,6 +18,8 @@ const click = (selector, text) => page((selector, text) => {
   el.click()
 }, selector, text)
 
+const steamRuns = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq steam.exe', '/NH'], { encoding: 'utf8' }).includes('steam.exe')
+
 let ui
 try {
   if (!runner || !/^\w+$/.test(id ?? '')) throw new Error('see the usage at the top')
@@ -29,6 +32,11 @@ try {
   const folder = resolve(game.folder)
   const count = () => existsSync(folder) ? readdirSync(folder, { recursive: true }).length : 0
   const others = () => readdirSync(dirname(folder)).filter((n) => n !== basename(folder)).sort().join('|')
+  if (runner === 'steam') {
+    const route = await page((id) => window.api.getSteamDeleteRoute(id), id)
+    log({ route })
+    if (route.gamelibDelete !== true || route.delegated !== false || steamRuns()) throw new Error('Steam runs, or GameLib would not delete it itself')
+  }
   const [entries, othersBefore] = [count(), others()]
   log({ uninstall: id, ...game, entries })
   ui = await helper(pid)
@@ -46,8 +54,8 @@ try {
   await click('[role=dialog] button, dialog button', '^(yes|uninstall)')
   const t = Date.now()
   const quits = []
-  await until('the uninstall', 10, () => logLines(/Executing uninstall command|Removing <path>/).length)
-  for (const how of ['tray', 'close']) {
+  if (runner !== 'steam') await until('the uninstall', 10, () => logLines(/Executing uninstall command|Removing <path>/).length)
+  for (const how of runner === 'steam' ? ['close'] : ['tray', 'close']) {
     const before = count()
     await ui.ask(how)
     const box = await ui.ask('box')
@@ -55,14 +63,15 @@ try {
     quits.push({ how, at: Date.now() - t, entries: before, text: box.text, buttons: box.buttons })
     await sleep(300)
   }
-  check('D2 the box names the uninstall, from the tray and from the X', quits.every((q) => /A game is being uninstalled/.test(q.text) && /Quit anyway\?/.test(q.text)), quits)
+  check(`D2 the box names the uninstall, from ${quits.length > 1 ? 'the tray and from ' : ''}the X`, quits.every((q) => /A game is being uninstalled/.test(q.text) && /Quit anyway\?/.test(q.text)), quits)
   // Long, as a permission question of Windows waits for a person.
   const { ms } = await until('the game removed', 150, async () => !existsSync(folder) && /^install/i.test(await main()))
   await sleep(2000)
   check('D2 No: GameLib stays and the uninstall finishes', pids().join() === pid && !existsSync(folder) && !(await info()).installed, {
-    ms, button: await main(), notices: await notices(), log: logLines(/quit \(|uninstall|Removing|elevated|permission/i).map((l) => l.slice(11, 220)),
+    ms, button: await main(), notices: await notices(), log: logLines(/quit \(|uninstall|Removing|deleting|removed|elevated|permission/i).map((l) => l.slice(11, 220)),
   })
   check('D2 nothing else in the games folder changed', others() === othersBefore)
+  if (runner === 'steam') check('D2 Steam stayed closed', !steamRuns())
 } catch (e) {
   check('the run finished', false, { error: String(e.stack ?? e), button: await main().catch(() => null), notices: await notices().catch(() => null), log: logLines(/uninstall|Removing|elevated/i).slice(-8) })
 }

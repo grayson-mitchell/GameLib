@@ -1,0 +1,11 @@
+{"s":"1.5","route":{"bridgeBottle":null,"delegated":false,"gamelibDelete":true}}
+{"s":"1.6","uninstall":"206040","title":"Avernum 5","installed":true,"folder":"C:\\Program Files (x86)\\Steam\\steamapps\\common\\Avernum 5","entries":1460}
+{"s":"3.0","box":"Uninstall\nUninstall \"Avernum 5\"? This deletes its files from your Steam library and frees 88.04 MiB.\nSteam Cloud saves are not touched.\nErase settings and remove log\nNote: This can't be undone. Any modified settings will be forgotten and log will be deleted.\nYES\nNO"}
+{"s":"3.6","check":"D2 the box names the uninstall, from the X","pass":true,"seen":[{"how":"close","at":318,"entries":1460,"text":"A game is being uninstalled. Quitting GameLib can stop it partway and leave files behind. Quit anyway?","buttons":["NO","YES"]}]}
+{"s":"6.4","check":"D2 No: GameLib stays and the uninstall finishes","pass":true,"seen":{"ms":516,"button":"INSTALL","notices":"","log":["[INFO]:    [Shell]:           quit (window close): started","[INFO]:    [Shell]:           quit (window close): stayed","[INFO]:    [Backend]:         SteamGame: Steam helper unavailable for appId 206040 (unsupported-platform); deleting in GameLib","[INFO]:    [Backend]:         SteamGame: deleting appId 206040 in GameLib (unsupported-platform)","[INFO]:    [Backend]:         SteamLibraryManager: removeSteamInstallCopy removed appId 206040 source 'native'"]}}
+{"s":"6.4","check":"D2 nothing else in the games folder changed","pass":true}
+{"s":"6.5","check":"D2 Steam stayed closed","pass":true}
+{"s":"6.5","verdict":"pass","checks":4}
+{"s":"20.8","check":"E5 Steam does not list it","pass":true,"seen":{"manifest":false,"inLibraryList":false,"state":"uninstalled"}}
+{"s":"21.8","check":"E5 GameLib still offers Install","pass":true,"seen":"INSTALL"}
+{"s":"21.8","verdict":"pass","checks":2}
