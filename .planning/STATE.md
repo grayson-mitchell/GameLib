@@ -3029,6 +3029,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | The game page tab bar can never show a scroll bar: its own overflow-x is removed, MUI's scrollable Tabs handles wide labels | 2026-12-31 | 98f14220f5 | measured in Edge; look in the app owed | — |
 | 261231-dze | A test shows that a game started through PowerShell stays Playing until a handed-off child ends; real title look waived | 2026-12-31 | 3e1950619a | — | [261231-dze-a7-powershell-handoff-child-keeps-game-r](./quick/261231-dze-a7-powershell-handoff-child-keeps-game-r/) |
 | 261231-dm2 | The game page names a refused store certificate and says to check the date and time when the install details fail to load | 2026-12-31 | ab236506ce | live check owed | [261231-dm2-name-a-clock-or-certificate-cause-when-t](./quick/261231-dm2-name-a-clock-or-certificate-cause-when-t/) |
+| fast | A failed Steam uninstall logs the error code and, on Windows, which file kept the game from being deleted | 2027-01-01 | f5a888f299 | E12 passed on Windows | — |
 
 ## Deferred Items
 
