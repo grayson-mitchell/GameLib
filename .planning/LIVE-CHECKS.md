@@ -58,9 +58,9 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| C1 | Two GOG or Epic downloads (Linux: a native GOG game): pause the running one, then Resume | The other starts; Resume waits its turn | pass | open | open | auto | hqe 1 |
-| C2 | Remove a paused download, once keeping and once deleting its files | The partial folder is kept or gone, nothing else changes | – | open | – | auto | hqe 2 |
-| C3 | Pause and resume a GOG download to the end | Installed. If it ends within seconds, keep its `install.log` | – | open | open | auto | hqe 3 |
+| C1 | Two GOG or Epic downloads (Linux: a native GOG game): pause the running one, then Resume | The other starts; Resume waits its turn | pass | pass | open | auto | hqe 1 |
+| C2 | Remove a paused download, once keeping and once deleting its files | The partial folder is kept or gone, nothing else changes | – | pass | – | auto | hqe 2 |
+| C3 | Pause and resume a GOG download to the end | Installed. If it ends within seconds, keep its `install.log` | – | pass | open | auto | hqe 3 |
 | C4 | Two GOG games with the same redistributables; then pause the redistributables with an Epic download behind | They run once; the Epic download goes ahead and the GOG game waits for them | – | open | – | auto | hqe 4, 5 |
 | C5 | GOG, Epic, Amazon: cancel; pause and resume; quit in the middle and start again. Also cancel a paused Steam install | A cancel is listed once as "(Canceled)" with one X; pause and quit never read "(Failed)"; the download carries on | open: only the row labels and the Steam install; the rest passed | – | – | auto | 8i2, c3k, ue7 19, 22 |
 | C6 | Quit during a download, start, cancel the one offered | Listed as canceled | open | – | – | auto | ue7 21 |
@@ -268,6 +268,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   uninstall did not answer", `uninstall-windows-amazon-early.jsonl`) and worked 15 s later. Most likely nile's read of the game's details, registered under the
   game's own id, makes GameLib refuse the uninstall as already running; the log does not keep the reason.
   Todo `2027-01-01-amazon-uninstall-is-refused-while-its-page-loads.md`.
+- C1 and C3: pass (`queue-windows-resume.jsonl`) with Racine and Warbreeds (GOG). Racine paused at 3 %: Warbreeds started, Racine read "(Paused)" with Resume; Resume
+  waited until Warbreeds had ended, and Racine then ran to the end in 2 minutes, so there is no `install.log` to keep. Verify was clean for both. The resumed run
+  wrote Racine from its start again, the known limit of gogdl.
+- C2: pass (`queue-windows-remove.jsonl`) with the same games: "Stop & Keep Files" kept the 40 MB as they were, "Delete Files" removed the folder; the other
+  paused download and the other games' folders did not change.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
   file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.

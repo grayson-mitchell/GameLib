@@ -69,6 +69,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   game's folder and uses GameLib's real folder picker. The full usage is at the top of the script.
 - **B1 to B4:** `node disk-full.mjs fail <runner> <appId> T:` installs that game on a small test disk and FILLS THE DISK UP; `retry` frees it and presses Retry,
   then `node verify.mjs <runner> <appId> intact`, then `remove`. Make the disk first (an 8 GB VHDX, one permission question). GOG's setup asks for permission too.
+- **C1 to C3:** `node queue.mjs remove <bigId> <smallId>` (C2, leaves nothing behind), then `resume` with the same two (C1, C3, INSTALLS both; one permission
+  question each), then `uninstall <id>` for each. GOG games that are not installed.
 - **H2:** `node verify.mjs gog <appId> <file>` changes one byte of that file and lets the page's Verify repair it; with `intact` nothing is damaged.
   Copy the game's folder first and compare afterwards: Verify can change more than that file.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
@@ -97,6 +99,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `disk-full-windows-epic.jsonl` | B3 pass for an Epic game. The `retry` run looked too early and reads as a fail; the note and the Verify after it show the game installed and intact |
 | `disk-full-windows-amazon.jsonl` | B4 pass for an Amazon game, with notes on two runs that failed by the script's mistakes |
 | `uninstall-windows-amazon-early.jsonl` | An Amazon game's uninstall that failed 3 s after its page was opened |
+| `queue-windows-remove.jsonl` | C2 pass: a paused download removed, its files kept and then deleted, in two runs |
+| `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
 | `verify-windows-gog-fixed.jsonl` | H2 pass for the same game with gogdl 1.4.1: none damaged, then one, 11 s each |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
