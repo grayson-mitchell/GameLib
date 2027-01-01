@@ -175,7 +175,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | – | – | auto | 99 A7 |
 | I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | open | – | eyes | 99 #44 |
 | I5 | Install, play and uninstall an Amazon game; can share B4 | Works, output read correctly | – | open | – | click | 99 #48 |
-| I6 | Install PowerShell 7, run the installer signature test | It reads a signed program | – | open | – | auto | 99 #50 |
+| I6 | Install PowerShell 7, run the installer signature test | It reads a signed program | – | pass | – | auto | 99 #50 |
 | I7 | GameLib in Windows Sandbox, without the Visual C++ runtime | The Visual C++ box appears | – | open | – | eyes | 99 #40 |
 | I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
@@ -277,6 +277,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- I6: pass, 2027-01-02, with PowerShell 7.7.1: the production check reads Microsoft Corporation as the signer of `pwsh.exe`, and a copy with one byte changed is `unsigned`.
+  winget now installs PowerShell as an MSIX under `C:\Program Files\WindowsApps`, not at the `C:\Program Files\PowerShell\7\pwsh.exe` that the test names, and without that
+  file the test passes without checking anything. So it ran in a throwaway checkout whose only change was to take the path from a variable and fail if the file is missing.
+  The test in the repository is unchanged and would still pass unchecked on this PC.
 - G5: pass (`verify-windows-comet.jsonl`) with Balrum: Comet started and ended with the game, `<redacted>` follows all four of its flags, and no token, id or name of the
   account is in `gamelib.log`, `comet.log`, `gog.log` or the game's `launch.log`.
 - I1: pass (`verify-windows-saves.jsonl`) with Trash Goblin and "Download", which uploads nothing. Its cloud held no saves, so no file was brought over. The `pass: false`
