@@ -1,0 +1,49 @@
+{"s":"14.7","check":"I5 the game runs and GameLib shows it","pass":true,"seen":{"ms":3758,"button":"PLAYING (STOP)","programs":["SquirrelGun.exe","SquirrelGun-Win64-Shipping.exe"],"notices":"","runs":["exit code 0 \"nile.exe install --info --json amzn1.adg.product.cd30d5a5-1a36-4888-be23-f87e0a488431 (env: NILE_CONFIG_PATH)\""],"errors":[]}}
+{"s":"14.7","verdict":"pass","checks":1}
+{"s":"4.1","check":"I5 ended, and Play is back","pass":true,"seen":{"button":"PLAY NOW (WITH LOGS)","notices":"","runs":["exit code 0 \"nile.exe library sync (env: NILE_CONFIG_PATH)\""],"errors":[]}}
+{"s":"4.1","verdict":"pass","checks":1}
+{"s":"2.5","before":{"files":200,"bytes":3572617539,"listed":true}}
+{"s":"8.0","check":"I5 uninstalled","pass":true,"seen":{"ms":2069,"box":"Uninstall | Do you want to uninstall \"\"? | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO","folderLeft":false,"button":"INSTALL","notices":"","othersSame":true,"runs":["exit code 0 \"nile.exe list-updates --json (env: NILE_CONFIG_PATH)\"","exit code 0 \"nile.exe uninstall amzn1.adg.product.cd30d5a5-1a36-4888-be23-f87e0a488431 (env: NILE_CONFIG_PATH)\""],"errors":[]}}
+{"s":"8.0","verdict":"pass","checks":1}
+{"s":"5.2","dialog":"Squirrel with a Gun | Download Size: | 3.33 GiB | Install Size: | 3.33 GiB | Select Install Path | Space Available: 141.62 GiB free of 537.15 GiB - After Install: 138.3 GiB | INSTALL | LOCATE EXISTING INSTALLATION…"}
+{"s":"8.8","row":"Squirrel with a Gun | Install · Amazon Games | 0% | 00.00.00 | 0 MB/s | Download | 0 MB/s | Disk","onDisk":0}
+{"s":"24.0","row":"Squirrel with a Gun | Install · Amazon Games | 1% · 56.74MB | 00:13:45 | 2.87 MB/s | Download | 2.87 MB/s | Disk","onDisk":60192990}
+{"s":"39.2","row":"Squirrel with a Gun | Install · Amazon Games | 3% · 123.44MB | 00:12:51 | 8.67 MB/s | Download | 8.67 MB/s | Disk","onDisk":131531937}
+{"s":"54.5","row":"Squirrel with a Gun | Install · Amazon Games | 6% · 212.12MB | 00:11:02 | 6.06 MB/s | Download | 6.06 MB/s | Disk","onDisk":225730443}
+{"s":"69.7","row":"Squirrel with a Gun | Install · Amazon Games | 8% · 306.25MB | 00:09:57 | 5.05 MB/s | Download | 5.05 MB/s | Disk","onDisk":326442861}
+{"s":"85.0","row":"Squirrel with a Gun | Install · Amazon Games | 11% · 397.68MB | 00:09:28 | 6.06 MB/s | Download | 6.06 MB/s | Disk","onDisk":418046677}
+{"s":"100.4","row":"Squirrel with a Gun | Install · Amazon Games | 14% · 490.04MB | 00:08:56 | 5.06 MB/s | Download | 0 MB/s | Disk","onDisk":514893373}
+{"s":"115.8","row":"Squirrel with a Gun | Install · Amazon Games | 16% · 578.41MB | 00:08:34 | 3.07 MB/s | Download | 3.07 MB/s | Disk","onDisk":609720961}
+{"s":"131.0","row":"Squirrel with a Gun | Install · Amazon Games | 19% · 661.24MB | 00:08:19 | 3.07 MB/s | Download | 3.07 MB/s | Disk","onDisk":699798137}
+{"s":"146.1","row":"Squirrel with a Gun | Install · Amazon Games | 22% · 753.28MB | 00:07:59 | 3.07 MB/s | Download | 3.07 MB/s | Disk","onDisk":793092355}
+{"s":"161.3","row":"Squirrel with a Gun | Install · Amazon Games | 24% · 845.32MB | 00:07:38 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":889603615}
+{"s":"176.5","row":"Squirrel with a Gun | Install · Amazon Games | 27% · 949.64MB | 00:07:10 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":998983043}
+{"s":"191.7","row":"Squirrel with a Gun | Install · Amazon Games | 30% · 1038.61MB | 00:06:53 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1092277261}
+{"s":"206.9","row":"Squirrel with a Gun | Install · Amazon Games | 33% · 1136.79MB | 00:06:31 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1198439647}
+{"s":"222.1","row":"Squirrel with a Gun | Install · Amazon Games | 36% · 1234.96MB | 00:06:13 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1294950907}
+{"s":"237.3","row":"Squirrel with a Gun | Install · Amazon Games | 39% · 1336.21MB | 00:05:52 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1404330335}
+{"s":"252.6","row":"Squirrel with a Gun | Install · Amazon Games | 41% · 1415.97MB | 00:05:40 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1487973427}
+{"s":"267.8","row":"Squirrel with a Gun | Install · Amazon Games | 44% · 1511.08MB | 00:05:22 | 9.2 MB/s | Download | 9.2 MB/s | Disk","onDisk":1587701729}
+{"s":"283.0","row":"Squirrel with a Gun | Install · Amazon Games | 46% · 1596.99MB | 00:05:08 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1680995947}
+{"s":"298.2","row":"Squirrel with a Gun | Install · Amazon Games | 49% · 1685.96MB | 00:04:54 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1767856081}
+{"s":"313.4","row":"Squirrel with a Gun | Install · Amazon Games | 52% · 1771.86MB | 00:04:39 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1861150299}
+{"s":"328.6","row":"Squirrel with a Gun | Install · Amazon Games | 54% · 1863.90MB | 00:04:23 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":1954444517}
+{"s":"343.8","row":"Squirrel with a Gun | Install · Amazon Games | 57% · 1943.67MB | 00:04:10 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2044521693}
+{"s":"359.0","row":"Squirrel with a Gun | Install · Amazon Games | 59% · 2029.58MB | 00:03:56 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2128164785}
+{"s":"374.2","row":"Squirrel with a Gun | Install · Amazon Games | 62% · 2112.41MB | 00:03:43 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2215024919}
+{"s":"389.4","row":"Squirrel with a Gun | Install · Amazon Games | 64% · 2192.18MB | 00:03:30 | 3.07 MB/s | Download | 0 MB/s | Disk","onDisk":2301885053}
+{"s":"404.6","row":"Squirrel with a Gun | Install · Amazon Games | 66% · 2275.02MB | 00:03:16 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2391962229}
+{"s":"419.8","row":"Squirrel with a Gun | Install · Amazon Games | 69% · 2363.99MB | 00:03:00 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2482039405}
+{"s":"435.0","row":"Squirrel with a Gun | Install · Amazon Games | 72% · 2468.30MB | 00:02:41 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2591418833}
+{"s":"450.2","row":"Squirrel with a Gun | Install · Amazon Games | 75% · 2578.75MB | 00:02:21 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2704015303}
+{"s":"465.4","row":"Squirrel with a Gun | Install · Amazon Games | 78% · 2661.59MB | 00:02:07 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":2790875437}
+{"s":"480.6","row":"Squirrel with a Gun | Install · Amazon Games | 80% · 2750.56MB | 00:01:52 | 3.07 MB/s | Download | 3.07 MB/s | Disk","onDisk":2887386697}
+{"s":"495.8","row":"Squirrel with a Gun | Install · Amazon Games | 83% · 2851.80MB | 00:01:34 | 9.2 MB/s | Download | 9.2 MB/s | Disk","onDisk":2993549083}
+{"s":"511.0","row":"Squirrel with a Gun | Install · Amazon Games | 86% · 2962.25MB | 00:01:15 | 9.2 MB/s | Download | 9.2 MB/s | Disk","onDisk":3112579637}
+{"s":"526.2","row":"Squirrel with a Gun | Install · Amazon Games | 89% · 3063.50MB | 00:00:57 | 9.2 MB/s | Download | 9.2 MB/s | Disk","onDisk":3218742023}
+{"s":"541.4","row":"Squirrel with a Gun | Install · Amazon Games | 93% · 3170.88MB | 00:00:39 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":3324904409}
+{"s":"556.6","row":"Squirrel with a Gun | Install · Amazon Games | 96% · 3284.39MB | 00:00:20 | 6.13 MB/s | Download | 6.13 MB/s | Disk","onDisk":3447152005}
+{"s":"571.8","row":"Squirrel with a Gun | Install · Amazon Games | 99% · 3394.84MB | 00:00:02 | 9.2 MB/s | Download | 9.2 MB/s | Disk","onDisk":3566182559}
+{"s":"587.7","row":"Squirrel with a Gun | Install · Amazon Games | Installing Redistributables (AMAZON)","onDisk":3572617539}
+{"s":"735.6","check":"I5 installed","pass":true,"seen":{"files":200,"bytes":3572617539,"button":"PLAY NOW (WITH LOGS)","notices":"","runs":["exit code 0 \"nile.exe install --info --json amzn1.adg.product.cd30d5a5-1a36-4888-be23-f87e0a488431 (env: NILE_CONFIG_PATH)\"","exit code 0 \"nile.exe install --base-path GameLib amzn1.adg.product.cd30d5a5-1a36-4888-be23-f87e0a488431 (env: NILE_CONFIG_PATH)\""],"errors":[]}}
+{"s":"735.6","verdict":"pass","checks":1}

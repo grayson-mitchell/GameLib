@@ -174,8 +174,8 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I1 | Sync an Epic game's saves by hand | `--save-path <redacted>` in both logs | – | pass | – | auto | c3i 4 |
 | I2 | Launch an Epic game | `args=<redacted N>` and no game output in `legendary.log` | open | – | – | auto | c3i |
 | I3 | A GOG, Epic or added game whose first program opens a second and exits | The run stays open until the whole game ends | – | – | – | auto | 99 A7 |
-| I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | open | – | eyes | 99 #44 |
-| I5 | Install, play and uninstall an Amazon game; can share B4 | Works, output read correctly | – | open | – | click | 99 #48 |
+| I4 | The Epic overlay in a game (Trash Goblin was used on Linux) | It opens | – | pass | – | eyes | 99 #44 |
+| I5 | Install, play and uninstall an Amazon game; can share B4 | Works, output read correctly | – | pass | – | click | 99 #48 |
 | I6 | Install PowerShell 7, run the installer signature test | It reads a signed program | – | pass | – | auto | 99 #50 |
 | I7 | GameLib in Windows Sandbox, without the Visual C++ runtime | The Visual C++ box appears | – | open | – | eyes | 99 #40 |
 | I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
@@ -286,6 +286,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- I4: pass, 2027-01-02, seen by the operator with Trash Goblin 1.6.5, installed for it: Shift+F3 opened the Epic overlay. The game had loaded `EOSOVH-Win64-Shipping.dll`
+  from GameLib's own `tools/eos_overlay` (1.3.8), and no program of Epic's launcher ran. Turning the overlay off was not tried.
+- I5: pass, 2027-01-02 (`amazon-windows.jsonl`), with Squirrel with a Gun: played (seen by the operator) and stopped, uninstalled in 2 s, and installed again, 3.3 GB in
+  about 10 minutes with a percent, time and speed that followed the files on disk. All 200 files had their old sizes. Its setup programs (Visual C++ twice, DirectX)
+  ended with 0 after the permission prompts. Every run of nile whose end was logged gave exit code 0, with no error in `nile.log`. First run in the app of `6974137975` (helpers without PowerShell).
 - A6: pass, 2027-01-02, clicked by the operator: signed out of Humble and in again with the second factor, no refused message; `gamelib.log` has `cleared 19 humblebundle.com
   cookie(s)` and then `humble:healthy`. The load of the library after it timed out at page 4, as in the todo `2026-12-25-humble-sync-times-out-at-page-4-on-windows.md`.
 - C9: pass but for the percent, 2027-01-02 (`client-update-windows.jsonl`), with an update of The Ascent that was waiting in Steam, so no beta branch was needed. The row came 2 s
