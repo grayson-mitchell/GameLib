@@ -417,6 +417,45 @@ describe('NoticeStack stylesheet gate (discovery guard)', () => {
   )
 })
 
+// The stack is capped so notices cannot push the store page to nothing, and it
+// scrolls only while capped: an always-on `overflow: auto` would clip the toast
+// shadows and flash a scrollbar while a slot opens.
+function capViolations(scss: string): string[] {
+  const decls = parseScssDeclarations(strip(scss))
+  const values = (selector: string, prop: RegExp) =>
+    decls
+      .filter((d) => d.selectors.includes(selector) && prop.test(d.prop))
+      .map((d) => `${d.prop}: ${d.value}`)
+  const out: string[] = []
+  if (!values('.noticeStack', /^max-height$/).includes('max-height: 50vh'))
+    out.push('.noticeStack must be max-height: 50vh')
+  if (values('.noticeStack', /^overflow/).length > 0)
+    out.push('.noticeStack must declare no overflow')
+  const capped = values('.noticeStack--capped', /^(overflow|pointer-events)/)
+  for (const want of ['overflow-y: auto', 'pointer-events: auto']) {
+    if (!capped.includes(want))
+      out.push(`.noticeStack--capped must set ${want}`)
+  }
+  return out
+}
+
+describe('NoticeStack stylesheet gate (height cap)', () => {
+  it('caps the region and scrolls it only while capped', () => {
+    expect(capViolations(read(REGION_SCSS))).toEqual([])
+  })
+
+  it('self-test: overflow on the region itself is flagged', () => {
+    const text = derive(
+      read(REGION_SCSS),
+      '.noticeStack {',
+      '  overflow-y: auto;'
+    )
+    expect(capViolations(text)).toContain(
+      '.noticeStack must declare no overflow'
+    )
+  })
+})
+
 // Quick: one dismiss X for every notice. The X look lives once, on
 // `.noticeStackDismiss` in the region sheet; a notice that restyles its own X
 // (or drops the shared class) brings back the mismatched-X regression.

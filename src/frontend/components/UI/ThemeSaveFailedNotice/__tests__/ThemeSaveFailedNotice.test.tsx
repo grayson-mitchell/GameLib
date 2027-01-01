@@ -92,7 +92,7 @@ describe('ThemeSaveFailedNotice', () => {
     expect(container.querySelector('.themeSaveFailedNotice')).toBeNull()
     act(() => useThemeSaveFailedNotice.getState().show('My theme'))
     const toast = container.querySelector(
-      '.noticeStack > .noticeStackSlot .themeSaveFailedNotice'
+      '.noticeStackItems > .noticeStackSlot .themeSaveFailedNotice'
     )
     expect(toast?.textContent).toBe(NOTICE_TEXT)
     expect(toast?.getAttribute('role')).toBe('status')

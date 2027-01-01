@@ -80,7 +80,11 @@ const pushReadOnly = (): void => {
 }
 
 const slots = (container: HTMLElement): HTMLElement[] =>
-  Array.from(container.querySelectorAll('.noticeStack > .noticeStackSlot'))
+  Array.from(
+    container.querySelectorAll(
+      '.noticeStack > .noticeStackItems > .noticeStackSlot'
+    )
+  )
 
 const mountBoth = () => {
   const { container } = render(

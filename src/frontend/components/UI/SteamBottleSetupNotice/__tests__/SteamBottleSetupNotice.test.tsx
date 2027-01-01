@@ -195,7 +195,9 @@ describe('SteamBottleSetupNotice', () => {
       container.querySelector('.noticeStack .steamBottleSetupNotice')
     ).not.toBeNull()
     expect(
-      container.querySelector('.noticeStack > .noticeStackSlot')
+      container.querySelector(
+        '.noticeStack > .noticeStackItems > .noticeStackSlot'
+      )
     ).not.toBeNull()
   })
 

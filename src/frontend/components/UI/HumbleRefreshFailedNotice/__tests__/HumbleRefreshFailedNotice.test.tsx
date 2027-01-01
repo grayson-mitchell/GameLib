@@ -51,7 +51,7 @@ describe('HumbleRefreshFailedNotice', () => {
     expect(container.querySelector('.humbleRefreshFailedNotice')).toBeNull()
     act(() => useHumbleRefreshFailedNotice.getState().show())
     const toast = container.querySelector(
-      '.noticeStack > .noticeStackSlot .humbleRefreshFailedNotice'
+      '.noticeStackItems > .noticeStackSlot .humbleRefreshFailedNotice'
     )
     expect(toast?.textContent).toBe(`${TITLE}${BODY}`)
     expect(toast?.getAttribute('role')).toBe('status')
