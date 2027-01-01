@@ -8,10 +8,14 @@
 //! below). The smaller guards only against a clock set back past `loginTime`: a smaller step back keeps the token that
 //! much longer (`gogdl` reads the same clock and would not renew earlier either). `end = start + expires_in * 1000`,
 //! and the token is fresh while `now < end - 60000`. One exception: a token that was itself fetched at or after
-//! `end - 60000` is fresh until `end`. gogdl had nothing newer to give then, and without this every call in the last
-//! minute would run it again. An `expires_in` that is not a number is never fresh. The limit that stays: a call made in a token's last seconds can
-//! still reach GOG after the end and get one 401, because gogdl cannot renew early; the next call renews. Offline,
-//! nothing is spawned: the answer is the TS warning and an `unknown` verdict.
+//! `end - 60000` is fresh until `end - 5000`. gogdl had nothing newer to give then, and without this every call in the last
+//! minute would run it again. An `expires_in` that is not a number is never fresh. Offline, nothing is spawned: the
+//! answer is the TS warning and an `unknown` verdict.
+//!
+//! **Last seconds.** A token handed out just before its end reaches GOG after it and gets a 401, and gogdl cannot renew
+//! early. So when `gogdl auth` answers a token that ends within 5 s, or that ended while it ran, the fetch waits for the
+//! end and runs it once more, never twice. The shutdown token ends the wait, and after a sign-in or a sign-out during it
+//! nothing more is run: either way the callers get the first answer.
 //!
 //! **Sign-out.** A fetch remembers the sign-in epoch it began under and stores its token only if that is still the epoch
 //! (delta `gog-credentials-put-fenced-by-sign-in-epoch`): a sign-out or a sign-in while it runs fences it, and its
@@ -32,6 +36,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use gamelib_knownfix::jsvalue::JsValue;
 use gamelib_launch::runner::call_runner::RunnerHost;
@@ -51,6 +56,9 @@ pub const ABORT_ID: &str = "gogdl-get-credentials";
 
 /// `CREDENTIALS_EXPIRY_SAFETY_MARGIN_MS`.
 const EXPIRY_SAFETY_MARGIN_MS: f64 = 60_000.0;
+
+/// How long before its end a token is no longer handed out: a request made with it could reach GOG after the end.
+const LAST_SECONDS_MS: f64 = 5_000.0;
 
 /// What `gogdl auth` printed, kept when it was a token-exchange object (truthy JSON).
 #[derive(Clone, PartialEq)]
@@ -153,18 +161,34 @@ fn log(ctx: &GogCtx, prefix: Prefix, level: Level, message: &str) {
     ctx.launch.log_sink.general(prefix, level, message);
 }
 
+/// When a token fetched at `fetched_ms` ends, in milliseconds (the module's "TTL" paragraph).
+fn end_of(credentials: &GogCredentials, fetched_ms: f64) -> Option<f64> {
+    let lifetime = credentials.expires_in()? * 1000.0;
+    let start = credentials
+        .login_time()
+        .map_or(fetched_ms, |seconds| (seconds * 1000.0).min(fetched_ms));
+    Some(start + lifetime)
+}
+
+/// How long to wait before `gogdl auth` can renew the token a run that began at `began_ms` has just answered: `None` when
+/// the token is good for longer than its last seconds. gogdl answers only a token alive when it looked, so one that ended
+/// before the run began says the two clocks disagree, and asking again would not help.
+fn renewal_wait(credentials: &GogCredentials, began_ms: u64, now_ms: u64) -> Option<Duration> {
+    credentials.login_time()?;
+    let now = now_ms as f64;
+    let end = end_of(credentials, now)?;
+    (end >= began_ms as f64 && end - now <= LAST_SECONDS_MS)
+        .then(|| Duration::from_millis((end - now).max(0.0).ceil() as u64))
+}
+
 /// `getFresh()`: the cached credentials while inside their own stated lifetime (the module's "TTL" paragraph).
 fn fresh_at(cache: &CredentialCache, now_ms: u64) -> Option<GogCredentials> {
     let credentials = cache.credentials.as_ref()?;
-    let lifetime = credentials.expires_in()? * 1000.0;
     let fetched = cache.fetched_at as f64;
-    let start = credentials
-        .login_time()
-        .map_or(fetched, |seconds| (seconds * 1000.0).min(fetched));
-    let end = start + lifetime;
+    let end = end_of(credentials, fetched)?;
     let margin_point = end - EXPIRY_SAFETY_MARGIN_MS;
     let until = if fetched >= margin_point {
-        end
+        end - LAST_SECONDS_MS
     } else {
         margin_point
     };
@@ -348,8 +372,35 @@ async fn fetch(
         ctx: ctx.clone(),
         id,
     };
-    let answer = spawn_credentials_with_verdict(&ctx, &host, epoch_at_start).await;
+    let answer = fetch_past_the_last_seconds(&ctx, &host, epoch_at_start).await;
     let _ = tx.send(Some(answer));
+}
+
+/// `gogdl auth`, and once more when it answered a token in its last seconds (the module's "Last seconds" paragraph).
+async fn fetch_past_the_last_seconds(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    epoch_at_start: u64,
+) -> CredentialsWithVerdict {
+    let began = now_ms(ctx);
+    let answer = spawn_credentials_with_verdict(ctx, host, epoch_at_start).await;
+    let wait = answer
+        .credentials
+        .as_ref()
+        .and_then(|credentials| renewal_wait(credentials, began, now_ms(ctx)));
+    let Some(wait) = wait else {
+        return answer;
+    };
+    let token = ctx.shutdown().token();
+    tokio::select! {
+        biased;
+        _ = token.cancelled() => return answer,
+        _ = tokio::time::sleep(wait) => {}
+    }
+    if epoch(ctx) != epoch_at_start {
+        return answer;
+    }
+    spawn_credentials_with_verdict(ctx, host, epoch_at_start).await
 }
 
 /// `spawnCredentialsWithVerdict`: `gogdl auth` once, its output captured for the classifier and never logged.
@@ -499,14 +550,31 @@ mod tests {
     }
 
     #[test]
-    fn a_token_fetched_in_its_last_minute_is_kept_to_its_end_and_no_longer() {
+    fn a_token_fetched_in_its_last_minute_is_kept_to_its_last_seconds() {
         for fetched_at in [END_MS - 60_000, END_MS - 10_000] {
             let cache = began_at(LOGIN_MS, fetched_at);
             assert!(fresh_at(&cache, fetched_at).is_some(), "{fetched_at}");
-            assert!(fresh_at(&cache, END_MS - 1).is_some(), "{fetched_at}");
-            assert!(fresh_at(&cache, END_MS).is_none(), "{fetched_at}");
+            assert!(fresh_at(&cache, END_MS - 5_001).is_some(), "{fetched_at}");
+            assert!(fresh_at(&cache, END_MS - 5_000).is_none(), "{fetched_at}");
             assert!(fresh_at(&cache, END_MS + 300_000).is_none(), "{fetched_at}");
         }
+    }
+
+    #[test]
+    fn only_a_token_in_its_last_seconds_is_waited_for() {
+        let cache = began_at(LOGIN_MS, 0);
+        let token = cache.credentials.as_ref().unwrap();
+        let wait = |began, now| renewal_wait(token, began, now).map(|w| w.as_millis());
+        assert_eq!(wait(END_MS - 7_001, END_MS - 5_001), None);
+        assert_eq!(wait(END_MS - 7_000, END_MS - 5_000), Some(5_000));
+        assert_eq!(wait(END_MS - 3_000, END_MS - 1_000), Some(1_000));
+        // It ended while gogdl ran.
+        assert_eq!(wait(END_MS - 1_000, END_MS + 1_000), Some(0));
+        // It had ended before gogdl began, and gogdl still answered it.
+        assert_eq!(wait(END_MS + 1, END_MS + 2_000), None);
+        // No login time: its end is not known well enough to wait for.
+        let token = creds(r#"{"access_token": "x", "expires_in": 3}"#);
+        assert_eq!(renewal_wait(&token, 0, 0), None);
     }
 
     #[test]

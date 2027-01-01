@@ -173,9 +173,13 @@ async fn a_token_fetched_in_its_last_seconds_is_not_kept_past_its_end() {
 
     for _ in 0..3 {
         dispatch("gog_credentials", &args, &rig.ctx).await.unwrap();
-        clock.advance(3_000);
+        clock.advance(2_000);
     }
-    assert_eq!(rig.spawn_count(), 1, "the last ten seconds are one run");
+    assert_eq!(
+        rig.spawn_count(),
+        1,
+        "the calls with more than five seconds left are one run"
+    );
 
     clock.set(END_MS - 10_000 + 300_000);
     dispatch("gog_credentials", &args, &rig.ctx).await.unwrap();
@@ -533,4 +537,147 @@ async fn a_login_seed_mid_fetch_keeps_the_logins_credentials() {
     );
     assert_eq!(held.entered(), 1);
     assert_eq!(credentials::epoch(&ctx), 1);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// A token `gogdl auth` answers in its last seconds: gogdl renews only an ended one, so the fetch asks once more
+// ---------------------------------------------------------------------------------------------------------
+
+const LOGIN_MS: u64 = 1_000_000_000;
+const END_MS: u64 = LOGIN_MS + 3_600_000;
+
+fn token_from(name: &str, login_ms: u64) -> String {
+    format!(
+        r#"{{"access_token": "{name}", "user_id": "9", "expires_in": 3600, "loginTime": {}}}"#,
+        login_ms as f64 / 1000.0
+    )
+}
+
+/// A runner that answers each `gogdl auth` at once with the next text, and the last one from then on.
+struct ScriptedRunner {
+    runs: std::sync::atomic::AtomicUsize,
+    answers: Vec<String>,
+}
+
+impl ScriptedRunner {
+    fn new(answers: Vec<String>) -> Arc<ScriptedRunner> {
+        Arc::new(ScriptedRunner {
+            runs: std::sync::atomic::AtomicUsize::new(0),
+            answers,
+        })
+    }
+
+    fn runs(&self) -> usize {
+        self.runs.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl gamelib_gog::runner::GogRunner for ScriptedRunner {
+    fn run<'a>(
+        &'a self,
+        _args: gamelib_launch::runner::call_runner::RunnerCallArgs,
+        _host: &'a RunnerHost,
+        sink: Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        Box::pin(async move {
+            let run = self.runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let stdout = self.answers[run.min(self.answers.len() - 1)].clone();
+            sink.chunk(gamelib_core::process::Pipe::Stdout, &stdout);
+            gamelib_launch::runner::call_runner::ExecResult {
+                stdout,
+                stderr: String::new(),
+                full_command: String::new(),
+                error: None,
+                abort: None,
+            }
+        })
+    }
+}
+
+/// A context whose clock stands `left_ms` before the old token's end, over `runner`.
+fn ending_ctx(left_ms: u64, runner: Arc<ScriptedRunner>) -> (Rig, GogCtx) {
+    let rig = timed_rig(Arc::new(FixedClock::new(END_MS - left_ms)));
+    let ctx = rig.ctx.clone().with_runner(runner);
+    (rig, ctx)
+}
+
+/// Starts a fetch and lets it reach its wait. The paused clock does not move while the test itself is ready to run.
+async fn waiting_fetch(
+    ctx: &GogCtx,
+    runner: &ScriptedRunner,
+) -> tokio::task::JoinHandle<Option<String>> {
+    let waiter = {
+        let ctx = ctx.clone();
+        tokio::spawn(async move { token_of(&ctx).await })
+    };
+    for _ in 0..40 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(runner.runs(), 1);
+    assert!(!waiter.is_finished(), "the fetch waits for the token's end");
+    waiter
+}
+
+async fn token_of(ctx: &GogCtx) -> Option<String> {
+    credentials::get(ctx, &RunnerHost::default())
+        .await
+        .and_then(|c| c.access_token().map(str::to_string))
+}
+
+/// The 65-minute 401: gogdl answers the old token 3 s before its end. The callers get the renewed one, asked for once the
+/// old one has ended, and it is cached.
+#[tokio::test(start_paused = true)]
+async fn a_token_answered_in_its_last_seconds_is_renewed_before_anyone_gets_it() {
+    let runner = ScriptedRunner::new(vec![token_from("old", LOGIN_MS), token_from("new", END_MS)]);
+    let (_rig, ctx) = ending_ctx(3_000, runner.clone());
+
+    let began = tokio::time::Instant::now();
+    let (a, b) = tokio::join!(token_of(&ctx), token_of(&ctx));
+    assert_eq!(a.as_deref(), Some("new"));
+    assert_eq!(b.as_deref(), Some("new"));
+    let waited = began.elapsed();
+    assert!(waited >= Duration::from_secs(3), "{waited:?}");
+    assert!(waited < Duration::from_secs(4), "{waited:?}");
+    assert_eq!(runner.runs(), 2);
+
+    assert_eq!(token_of(&ctx).await.as_deref(), Some("new"));
+    assert_eq!(runner.runs(), 2, "the renewed token is cached");
+}
+
+/// One more run at most, even when gogdl answers the old token again.
+#[tokio::test(start_paused = true)]
+async fn a_token_gogdl_does_not_renew_is_asked_for_only_once_more() {
+    let runner = ScriptedRunner::new(vec![token_from("old", LOGIN_MS)]);
+    let (_rig, ctx) = ending_ctx(3_000, runner.clone());
+
+    assert_eq!(token_of(&ctx).await.as_deref(), Some("old"));
+    assert_eq!(runner.runs(), 2);
+}
+
+/// The exit ends the wait at once: the token in hand is the answer, no run is started and nothing is held.
+#[tokio::test(start_paused = true)]
+async fn the_shutdown_token_ends_the_wait_with_the_token_in_hand() {
+    let runner = ScriptedRunner::new(vec![token_from("old", LOGIN_MS), token_from("new", END_MS)]);
+    let (_rig, ctx) = ending_ctx(3_000, runner.clone());
+    let began = tokio::time::Instant::now();
+    let waiter = waiting_fetch(&ctx, &runner).await;
+
+    ctx.shutdown().token().cancel();
+    assert_eq!(waiter.await.unwrap().as_deref(), Some("old"));
+    assert_eq!(began.elapsed(), Duration::ZERO);
+    assert_eq!(runner.runs(), 1);
+    assert!(ctx.shutdown().drain(Duration::from_millis(1)).is_empty());
+}
+
+/// A sign-out during the wait: the session the token was for is over, so gogdl is not asked again.
+#[tokio::test(start_paused = true)]
+async fn a_sign_out_during_the_wait_starts_no_second_run() {
+    let runner = ScriptedRunner::new(vec![token_from("old", LOGIN_MS), token_from("new", END_MS)]);
+    let (_rig, ctx) = ending_ctx(3_000, runner.clone());
+    let waiter = waiting_fetch(&ctx, &runner).await;
+
+    credentials::clear(&ctx);
+    assert_eq!(waiter.await.unwrap().as_deref(), Some("old"));
+    assert_eq!(runner.runs(), 1);
+    assert!(!credentials::is_fresh(&ctx));
 }
