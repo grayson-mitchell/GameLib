@@ -146,7 +146,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | G4 | Uninstall it; also remove a DLC in Modify, if a game has one | The banner about 3 s before each prompt; note the program under Show more details | – | open | – | eyes | uac 4 to 7 |
 | G5 | Run a GOG game with Comet | `<redacted>` after `--user-id` and `--username` | pass | open | open | auto | hqf |
 | G6 | Move a game's folder by hand; "Wrong folder?" with its folder, then the one above (Linux: native, and one with a DLC) | Taken, survives a restart, starts; the one above is refused | pass | pass | open | auto | hqf |
-| G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | open | – | auto | c3f 1 to 4 |
+| G7 | Change version…: pin an older one, refresh, restart, Modify, unpin | Stays pinned with no update on offer; Modify shows only language and DLC and keeps the version; unpin updates | open | pass | – | auto | c3f 1 to 4 |
 | G8 | The version row at the narrowest window | The buttons wrap cleanly | open | open | – | eyes | c3f 5 |
 | G9 | A native Linux game | No Change version… unless pinned; a pinned one can be unpinned | – | – | open | auto | c3f |
 | G10 | Wine prefix field: the help link, and the folder button | Underlined, click and Enter open the page; the button opens the prefix | open: only the link | – | open | click | c3f 6, 100 #16 |
@@ -277,6 +277,9 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after leaving the page. The file was the same as before each time. `legendary.log` has the command and how it ended, `repair.log` the output.
 - H3: pass (`verify-windows-epic-busy.jsonl`) with the same demo while Trash Goblin downloaded: "Another task for this game or store is still running. Try Verify
   again when it has finished." The download went on, and the same Verify worked after it was cancelled.
+- G7: pass (`verify-windows-version.jsonl`) with Racine: 1.0.7 installed, pinned to 1.0.5, still pinned with no update on offer after a restart and a refresh,
+  Modify… showed Language and DLC only and kept the version, unpinning brought 1.0.7 back. A change of language in Modify… was not tried. Each of the two
+  changes of version asked Windows' permission once.
 - H2, Amazon: the damaged file passed (`verify-windows-amazon.jsonl`) with Squirrel with a Gun: "Repaired 1 damaged file", 23 MB written, all 200 files as before.
   The message gives the count, not the "Finished Repairing" of the row. Too little space is left: it needs the game on a small disk.
 - H6: pass (`verify-windows-front.jsonl`) with Our Free World Demo. GameLib in front: the message in the app and no notification. Another window in front: one

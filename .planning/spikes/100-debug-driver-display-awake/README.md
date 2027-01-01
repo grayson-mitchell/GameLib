@@ -73,6 +73,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   question each), then `uninstall <id>` for each. GOG games that are not installed.
 - **H1:** `node verify.mjs legendary <appId> intact`, then with a file, then with a file and `away`.
 - **H3:** `node verify-busy.mjs <appId to download> <appId to verify>`, both from Epic. The download is cancelled and its files are deleted.
+- **A15:** `node signed-in.mjs [minutes]` reads only the log and the time of GOG's token renewals, for 130 minutes by default.
+- **G7:** `node version.mjs pin <appId> <older version>`, a restart of GameLib, `kept`, then `unpin`. Someone must answer the permission questions.
 - **H6:** `node verify-front.mjs <runner> <appId>` takes the front of the screen for about half a minute: do not type meanwhile.
 - **H2:** `node verify.mjs gog <appId> <file>` changes one byte of that file and lets the page's Verify repair it; with `intact` nothing is damaged.
   Copy the game's folder first and compare afterwards: Verify can change more than that file.
@@ -108,6 +110,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `verify-windows-epic-busy.jsonl` | H3 pass |
 | `verify-windows-amazon.jsonl` | H2 for an Amazon game: one damaged file, repaired |
 | `verify-windows-front.jsonl` | H6 pass |
+| `verify-windows-version.jsonl` | G7 pass: pin, kept after a restart, unpin, uninstall |
 | `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
 | `verify-windows-gog-fixed.jsonl` | H2 pass for the same game with gogdl 1.4.1: none damaged, then one, 11 s each |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
