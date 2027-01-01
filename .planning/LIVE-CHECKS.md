@@ -23,16 +23,16 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A2 | Same start, signed in to Epic and Amazon | `legendary.log` and `nile.log` are of today with commands and how each ended, the older ones are `.old`, and no name, id or tool output is in them | pass | pass | open | auto | c3i 2 |
 | A3 | Same start, then open a library | No console window appears | – | pass | – | eyes | wfx |
 | A4 | Language list on the sign-in screen and in Settings | Windows: names only. Mac and Linux: flags | open | pass | open | eyes | c3e 2 |
-| A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | open | open | click | c3e 1 |
+| A5 | Manage Accounts; sign out of Epic and in again | One Epic tile, and the sign-in works | open | pass | open | click | c3e 1 |
 | A6 | Sign in to Humble with the second factor | Works, no "refused" message | open | open | open | click | c3e 4 |
 | A7 | Humble with an expired session, dark and light theme | Reconnect and Logout fit in one row; Logout asks first and the log says `Humble disconnect: cleared` | open | – | – | click | c3e 3 |
 | A8 | Move Amazon's `.enc` file away, start, refresh; put it back | Reconnect, then Connected | open | – | – | auto | c3e 5 |
-| A9 | Sign out of Amazon and in again | `nile.log` has no first name, `Atna` or `Atnr`; `legendary.log` has no Epic or Windows name | – | open | – | click | c3i 5 |
+| A9 | Sign out of Amazon and in again | `nile.log` has no first name, `Atna` or `Atnr`; `legendary.log` has no Epic or Windows name | – | pass | – | click | c3i 5 |
 | A10 | Sign in to Steam and press Refresh | The library loads, with one `CM logon mode=authenticated` | open | – | – | click | c3j |
 | A11 | Start with the network off, turn it on after 15 s | The window is usable the whole time; a `CM logon` is followed by a failed step within 12 s | open | – | – | auto | c3j |
 | A12 | Covers: start online, then offline, then reconnect | The same covers and game page picture offline; a new cover loads once online | pass | pass | – | eyes | art |
 | A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | pass | – | click | fx4 |
-| A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | open | – | eyes | fx4 |
+| A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | pass | – | eyes | fx4 |
 | A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | pass | – | auto | hqf |
 
 ## B. Full disk and failed updates
@@ -285,7 +285,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
-- A14: not done. The operator is signed in everywhere, so no sign-in window could be opened. Do it with A5 or A9, which sign out first.
+- A5: pass, 2027-01-02, seen by the operator: one Epic tile, signed out and in again. The list of installed Epic games is unchanged.
+- A9: pass, 2027-01-02 (`verify-windows-names.jsonl`), after signing out of Amazon and in again, and then of Epic: no name, first name, id or token of either account in
+  `nile.log`, `legendary.log` or `gamelib.log`, and no Windows user name in `legendary.log`. Squirrel with a Gun still shows as installed.
+- A14: pass, 2027-01-02, with Epic's sign-in after GOG's store page, seen by the operator: over the main window, which was in front again the moment it was closed. A log of the
+  windows agrees, but each time the sign-in window opened it also shows 2 to 3 s (once 1 s later) in which neither window of GameLib had the focus. Cause not looked into.
 - G8: pass, 2027-01-02, with Balrum at 900 x 600, the smallest window: Verify and Update, then Change version…, then What's new below each other, none cut off or overlapping.
 - G1: pass, 2027-01-02 (`verify-windows-declined.jsonl`), with Balrum. The operator could read the notification, 3 s before the question (09:01:33 and 09:01:36). Declined, a
   box says so and offers Try again and Cancel. Try again asked in the same second (09:33:21) and Windows got no second notification; the operator was not sure of that one.

@@ -1,0 +1,4 @@
+{"s":"0.0","check":"A9 runners/nile.log names no account","pass":true,"seen":{"lines":17,"written":"10:07:55","found":{},"missing":[]}}
+{"s":"0.0","check":"A9 runners/legendary.log names no account","pass":true,"seen":{"lines":23,"written":"10:12:23","found":{},"missing":[]}}
+{"s":"0.0","check":"A9 gamelib.log names no account","pass":true,"seen":{"lines":271,"written":"10:12:26","found":{},"missing":[]}}
+{"s":"0.0","verdict":"pass","checks":3}
