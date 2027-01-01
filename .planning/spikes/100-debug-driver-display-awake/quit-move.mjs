@@ -6,13 +6,12 @@
 //        node quit-move.mjs move <runner> <appId> <folder>                      a whole move, to put the game back
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { createReadStream, existsSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { go, page, sleep, until } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices } from './games.mjs'
 import { helper } from './quit-box.mjs'
+import { toasts } from './toasts.mjs'
 
 const [part, runner, id, folder] = process.argv.slice(2)
 const files = (root) =>
@@ -48,17 +47,6 @@ const openPage = async () => {
   await sleep(1000)
 }
 const startMove = (to) => page((appName, path, runner) => void window.api.moveInstall({ appName, path, runner }).catch((e) => localStorage.setItem('__moveError', String(e))), id, to, runner)
-
-/** The texts of the notifications about a move that Windows itself took since `since`, from a copy of its list. */
-const toasts = (since) => {
-  const dir = mkdtempSync(join(tmpdir(), 'gamelib-d1-'))
-  for (const end of ['', '-wal']) copyFileSync(`${process.env.LOCALAPPDATA}/Microsoft/Windows/Notifications/wpndatabase.db${end}`, join(dir, `n.db${end}`))
-  const db = new DatabaseSync(join(dir, 'n.db'))
-  // ArrivalTime counts 100 ns from 1601.
-  const rows = db.prepare("select cast(ArrivalTime / 10000 - 11644473600000 as real) at, cast(Payload as text) text from Notification where Type = 'toast'").all()
-  db.close()
-  return rows.filter((r) => r.at >= since && /Moving/.test(r.text)).map((r) => [...r.text.matchAll(/<text[^>]*>([^<]+)</g)].map((m) => m[1]).join(': '))
-}
 
 const quitTwice = async () => {
   const pids = [...execFileSync('tasklist', ['/FI', 'IMAGENAME eq gamelib-shell.exe', '/NH', '/FO', 'CSV'], { encoding: 'utf8' }).matchAll(/"gamelib-shell\.exe","(\d+)"/g)].map((m) => m[1])
@@ -119,7 +107,7 @@ const quitTwice = async () => {
   const ms = Number(lines.join('\n').match(/exit finished in (\d+) ms/)?.[1] ?? NaN)
   check('D1 Yes: GameLib closes in time and the copy with it', stillCopying && !alive(pids[0]) && !copies() && ms < 5000, { yes, gone, exitMs: ms, lines })
   // The start of the move must be in the list, or the list was not read.
-  const told = toasts(t - 2000)
+  const told = toasts(t - 2000, /Moving/)
   check('D1 Yes: no "move failed" shown, logged or notified', !/fail|error|couldn.t/i.test(shown) && !lines.some((l) => /Error while moving|Finished moving/i.test(l)) && told.length && !told.some((x) => /error/i.test(x)), { shown, told })
   const changed = differ(contents, await sums(from))
   check('D1 the game is whole in its old folder', !changed.length, { changed, leftInTheNewFolder: size(to) })
