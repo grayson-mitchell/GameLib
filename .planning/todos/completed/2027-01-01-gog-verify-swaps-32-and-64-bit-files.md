@@ -29,3 +29,13 @@ gogdl has fixed this upstream: `check_bitness` leaves out the depots for the oth
 (v1.3.1 has it not), v1.4.1 of 2026-11-30 the newest. Raise the tag in
 `meta/releaseTags.ts` and go through the changes since v1.3.0 first, as GameLib reads gogdl's output. Upstream goes by the bitness of gogdl's own build, so look at
 what that means for a Windows game in a 32-bit prefix. Then run H2 again: one damaged file must be told as one, and an intact game as intact.
+
+## Fixed 2027-01-01 on Windows and Linux
+
+gogdl is v1.4.1. Of the 9 GOG games in the library here, Balrum is the only one with both sets, and the new rule leaves no game without files. Every
+line of output GameLib reads is still there. A failed download now ends at exit 1 and a full disk is still named as the cause (`install_stub.rs`).
+H2 then passed on Windows (`verify-windows-gog-fixed.jsonl`): an intact Balrum is "All files verified", one damaged file is "Repaired 1 damaged
+file", and gogdl lists 1446 files in place of 2895. Linux was not run.
+
+A Windows game in a 32-bit Wine prefix gets the 64-bit files where GOG has both, as gogdl goes by its own build. Before, it got whichever set came last.
+macOS still has v1.3.0: todo `2027-01-01-build-gogdl-1-4-1-for-macos.md`.

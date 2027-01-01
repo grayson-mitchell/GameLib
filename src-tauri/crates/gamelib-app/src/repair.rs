@@ -377,7 +377,7 @@ fn read_epic(stderr: &str) -> Said {
     Said::Unconfirmed
 }
 
-/// `gogdl repair` (v1.3.0), or GameLib's own refusal to run it. The first rule that holds decides.
+/// `gogdl repair` (v1.4.1), or GameLib's own refusal to run it. The first rule that holds decides.
 fn read_gog(stderr: &str, stdout: &str) -> Said {
     if has_line(stderr, "Unable to repair game, ") {
         return Said::Failed("it is not installed, or there are no sign-in credentials");

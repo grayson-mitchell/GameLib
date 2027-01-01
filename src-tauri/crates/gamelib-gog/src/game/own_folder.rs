@@ -6,7 +6,7 @@
 //! doubt it is refused: a refused right folder costs the user an error message, a recorded wrong one their files. A move
 //! does not ask: it records the folder it just filled.
 //!
-//! **The GOG files** are the ones the pinned gogdl (v1.3.0, `gogdl/imports.py`) knows an install by: `goggame-<id>.info`
+//! **The GOG files** are the ones the pinned gogdl (v1.4.1, `gogdl/imports.py`) knows an install by: `goggame-<id>.info`
 //! in the folder (a Windows build), in `Contents/Resources` (a Mac build) or in `game` (a Linux build, and looked for
 //! there for a Linux build only), and the Linux installer's `gameinfo`, whose fifth line is the game's id (an old one is
 //! shorter and names none). A DLC puts its own `goggame-<its id>.info` beside the game's, with the game's id as

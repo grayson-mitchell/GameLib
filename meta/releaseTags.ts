@@ -42,7 +42,7 @@ export type DownloadedBinary =
 
 export const RELEASE_TAGS = {
   legendary: '0.21.0',
-  gogdl: 'v1.3.0',
+  gogdl: 'v1.4.1',
   nile: 'v1.2.0',
   comet: 'v0.2.0',
   'epic-integration': 'v0.4'

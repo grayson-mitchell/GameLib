@@ -1,7 +1,7 @@
 //! What legendary, gogdl and nile print when a run failed or ran to its end (quick 261228-8i2). All three can exit 0 after a
 //! run that failed, so the exit code decides nothing on its own.
 //!
-//! Every line is read from the source of the pinned versions: legendary 0.21.0, gogdl 1.3.0 and nile 1.2.0. A version bump in
+//! Every line is read from the source of the pinned versions: legendary 0.21.0, gogdl 1.4.1 and nile 1.2.0. A version bump in
 //! `meta/releaseTags.ts` must check every line here again.
 //!
 //! A line counts only from its first character, at the helper's own marker, and only on its own pipe, so a game title or a
@@ -60,7 +60,7 @@ pub mod legendary {
 
 /// gogdl's lines.
 pub mod gogdl {
-    /// `dl/managers/task_executor.py`, stderr: a file write failed. gogdl then exits 0.
+    /// `dl/managers/task_executor.py`, stderr: a file write failed. gogdl then exits 1 (0 before 1.4.1).
     pub const WRITER_FAILED: &str = "[TASK_EXEC] CRITICAL: Task writer failed";
     /// `dl/managers/linux.py`, stderr: no game data, so the file list is empty. gogdl then exits 0.
     pub const NO_GAME_DATA: &str = "[LINUX] ERROR: Could not fetch game data";

@@ -91,12 +91,12 @@ export const RECORDED_RUNNER_INVOCATIONS: Record<
     form: 'uv-run-module'
   },
   gogdl: {
-    tag: 'v1.3.0',
+    tag: 'v1.4.1',
     workflowFile: 'build.yaml',
     runValue:
-      'pyinstaller --onefile --name gogdl ${{ steps.strip.outputs.option }} gogdl/cli.py',
+      'uv run --module PyInstaller --onefile --name gogdl ${{ steps.strip.outputs.option }} ${{ steps.utf8.outputs.option }} gogdl/cli.py',
     workingDirectory: null,
-    form: 'bare'
+    form: 'uv-run-module'
   },
   nile: {
     tag: 'v1.2.0',

@@ -1,4 +1,4 @@
-//! Whether gogdl wrote its manifest during a run (quick 261228-8i2). gogdl 1.3.0 prints no success line for an install or an
+//! Whether gogdl wrote its manifest during a run (quick 261228-8i2). gogdl 1.4.1 prints no success line for an install or an
 //! update, so the manifest it writes at the end of one is the proof. Only metadata is read: nothing here writes or deletes a
 //! manifest.
 

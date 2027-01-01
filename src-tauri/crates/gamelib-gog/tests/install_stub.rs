@@ -563,7 +563,7 @@ async fn a_full_disk_fails_an_install_and_an_update_and_names_the_cause() {
     let chatter = "[PROGRESS] INFO: still going\n".repeat(600 * 1024 / 29 + 1);
     let long = format!("{WRITER_FAILED}{chatter}");
     let preflight = "Unable to proceed, Not enough disk space\n";
-    let cases: [(&str, &str, &str, i64, &str); 3] = [
+    let cases: [(&str, &str, &str, i64, &str); 4] = [
         (
             "full",
             WRITER_FULL,
@@ -577,6 +577,14 @@ async fn a_full_disk_fails_an_install_and_an_update_and_names_the_cause() {
             &long,
             0,
             "gogdl reported a failed download",
+        ),
+        // gogdl 1.4.1 no longer ends a failed run at exit 0.
+        (
+            "full-exit-1",
+            WRITER_FULL,
+            WRITER_FAILED,
+            1,
+            "Process exited with code 1",
         ),
         ("preflight", preflight, "", 2, "Process exited with code 2"),
     ];

@@ -1,6 +1,6 @@
 //! Whether GOG answers what an update of a native Linux game needs, asked before gogdl is started.
 //!
-//! gogdl 1.3.0 deletes every file of `.gogdl-linux-manifest` that the answers of this run do not list
+//! gogdl 1.4.1 deletes every file of `.gogdl-linux-manifest` that the answers of this run do not list
 //! (`gogdl/dl/managers/linux.py`). An HTTP error for the product counts there as a product with no files, so the whole
 //! game is deleted; an empty list of owned products makes the DLC count as not owned, so its files are. Both were
 //! reproduced against a local server (2026-12-29).

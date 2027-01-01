@@ -157,7 +157,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
 | H1 | Epic: Verify an intact and a damaged game | "All files verified", then the repaired count, also after leaving the page; `legendary.log` has the command and `repair.log` | pass | open | – | auto | hqh 2, c3i 3 |
-| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | fail: GOG, a todo; Amazon not run | – | auto | hqh 3 |
+| H2 | GOG with a damaged file; Amazon, once with too little space | Repaired; "Finished Repairing"; too little space fails | – | open: GOG passed; Amazon is left | – | auto | hqh 3 |
 | H3 | Epic: Verify while another Epic game downloads | "Another task is still running" | – | open | – | auto | hqh 4 |
 | H4 | Amazon: Verify a good game, then with one byte changed | "All files verified"; "Repaired 1 damaged file"; the version stays | pass | – | – | auto | 8i2 |
 | H5 | A bottled Steam game with a depot this account cannot read, if there is one | Only part could be checked | – | – | – | auto | 8i2 |
@@ -253,9 +253,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - G6 on Windows: pass (`wrong-folder-windows.jsonl`) with Balrum from GOG, moved by hand from `Games\GameLib` to `Games`, through the real folder picker.
   `Games` itself was refused ("Couldn't set the install folder", `not-the-game-folder` in the log, old path kept). Its own folder was taken, was still
   there after a restart, and the game started from it. Put back the same way; GameLib's record of it is as before.
-- H2, GOG: fail (`verify-windows-gog.jsonl`) with Balrum, one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
+- H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
+  file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.
-  gogdl v1.3.0 mixes the two sets that GOG has for this game: todo `2027-01-01-gog-verify-swaps-32-and-64-bit-files.md`. The folder was put back from a
+  gogdl v1.3.0 mixes the two sets that GOG has for this game: completed todo `2027-01-01-gog-verify-swaps-32-and-64-bit-files.md`. The folder was put back from a
   copy and compared. Where gogdl gives a count, GameLib tells it in place of "Finished Repairing". Amazon was not run.
 - E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
   never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want

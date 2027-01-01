@@ -90,7 +90,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `quit-uninstall-windows-steam.jsonl` | D2 pass for a Steam game with Steam closed, 7 s, then Steam's own answer |
 | `quit-game-windows.jsonl` | D4 pass, 18 s; its first line is the `after` of a run just before it |
 | `wrong-folder-windows.jsonl` | G6 pass: 12 s, 16 s and 7 s |
-| `verify-windows-gog.jsonl` | H2 fail for a GOG game: one damaged file, then none, 37 s and 33 s |
+| `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
+| `verify-windows-gog-fixed.jsonl` | H2 pass for the same game with gogdl 1.4.1: none damaged, then one, 11 s each |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |

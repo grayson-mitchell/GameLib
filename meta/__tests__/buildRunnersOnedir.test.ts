@@ -58,7 +58,7 @@ describe('buildRunnersOnedir', () => {
       // The no-drift guard, asserted against meta/releaseTags.ts's own
       // literal values rather than restated here.
       expect(RELEASE_TAGS.legendary).toBe('0.21.0')
-      expect(RELEASE_TAGS.gogdl).toBe('v1.3.0')
+      expect(RELEASE_TAGS.gogdl).toBe('v1.4.1')
       expect(RELEASE_TAGS.nile).toBe('v1.2.0')
     })
 
@@ -657,7 +657,7 @@ describe('buildRunnersOnedir', () => {
     //
     // legendary's win32/linux literals moved `_x86_64` -> `_x64` with the
     // legendary 0.21.0 bump (the repo also moved to legendary-gl/legendary).
-    // gogdl 1.3.0 and nile 1.2.0 kept their `_x86_64` asset names -- verified
+    // gogdl 1.4.1 and nile 1.2.0 keep their `_x86_64` asset names -- verified
     // against the live release assets, not assumed from legendary's rename.
     it.each([
       'legendary_linux_x64',
