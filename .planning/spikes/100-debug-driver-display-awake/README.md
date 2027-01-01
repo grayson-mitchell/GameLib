@@ -69,7 +69,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `launch-windows-direct.jsonl`, `launch-windows-steam.jsonl` | F9 pass, 27 s and 16 s |
 | `uninstall-windows-running.jsonl` | E6 pass, 14 s |
 | `uninstall-windows-closed.jsonl`, `uninstall-windows-listed.jsonl` | E5 pass, 8 s and 22 s |
-| `uninstall-windows-locked-1.jsonl`, `uninstall-windows-locked-2.jsonl` | E12: the log does not name the locked file (1 did by luck), the rest pass, 15 s each |
+| `uninstall-windows-locked-1.jsonl`, `uninstall-windows-locked-2.jsonl` | E12 before the fix: the log does not name the locked file (1 did by luck), the rest pass, 15 s each |
+| `uninstall-windows-locked-3-fixed.jsonl` | E12 pass, 15 s |
 | `launch-windows-closed.jsonl` | F1 pass, 41 s |
 | `steam-card-windows.jsonl` | F7 pass, nine games, 21 s |
 | `last-played-windows.jsonl` | F16 pass, 84 s |

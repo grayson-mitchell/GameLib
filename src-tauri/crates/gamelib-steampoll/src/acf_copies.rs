@@ -6,8 +6,9 @@
 //! `remove_dir_all`. Bottle lifecycle stays TS: a bridge removal only reports which per-game
 //! bottle the caller should hand to `removePerGameBridgeBottle`; this module never removes a
 //! bottle. Logging: appId, source and outcome only (T-80-14). The one exception is the warning for
-//! a folder that could not be removed, which also gives a count and at most 20 of the leftover
-//! names, relative to that folder and escaped, never an absolute path.
+//! a folder that could not be removed, which also gives a count, at most 20 of the leftover names
+//! and, on Windows, at most 5 names of what another program keeps from being deleted, all relative
+//! to that folder and escaped, never an absolute path.
 //!
 //! Known deltas from the TS, all in the refusing direction: a symlinked install root or common dir
 //! is refused (TS removed the link only), and an `installdir` that is absolute, drive-prefixed or
@@ -43,6 +44,8 @@ const ALL_ACF_SOURCES: [AcfSource; 3] = [AcfSource::Native, AcfSource::Bottle, A
 const REMOVE_RETRY_WAIT: Duration = Duration::from_secs(1);
 /// At most this many leftover names go into the warning.
 const MAX_LEFTOVER_NAMES: usize = 20;
+/// At most this many names of what cannot be deleted go into the warning.
+const MAX_BLOCKED_NAMES: usize = 5;
 /// The walk for the leftovers stops after this many entries.
 const MAX_LEFTOVER_ENTRIES: usize = 100_000;
 
@@ -490,17 +493,22 @@ fn remove_copy_with(
     run: &Removal,
 ) -> RemoveCopyResult {
     let (first, left) = remove_copy_pass(roots, app_id, source, run.remove_dir);
-    let Some((folder, kind)) = left else {
+    let Some((folder, error)) = left else {
         return first;
     };
-    let warn_left = |attempt: u8, folder: &Path, kind: std::io::ErrorKind| {
+    let warn_left = |attempt: u8, folder: &Path, e: &std::io::Error| {
+        let code = e
+            .raw_os_error()
+            .map(|code| format!(", os error {code}"))
+            .unwrap_or_default();
         (run.warn)(&format!(
-            "gamelib-steampoll: remove_copy appId {app_id} source {}: try {attempt} failed ({kind:?}), {}",
+            "gamelib-steampoll: remove_copy appId {app_id} source {}: try {attempt} failed ({:?}{code}), {}",
             source_name(source),
+            e.kind(),
             leftover_names(folder, MAX_LEFTOVER_ENTRIES)
         ));
     };
-    warn_left(1, &folder, kind);
+    warn_left(1, &folder, &error);
     if (run.exiting)() {
         return first;
     }
@@ -523,8 +531,8 @@ fn remove_copy_with(
             removed_in_full(app_id, source)
         }
         _ => {
-            if let Some((folder, kind)) = still_left {
-                warn_left(2, &folder, kind);
+            if let Some((folder, error)) = still_left {
+                warn_left(2, &folder, &error);
             }
             return first;
         }
@@ -543,7 +551,35 @@ fn remove_copy_with(
     answer
 }
 
-/// What is left in `folder`, for the warning: how many files, links and empty folders there are,
+/// The system's error code when `path` cannot be opened for deletion, such as 32 for a file another
+/// program has open without sharing it. It deletes nothing and follows no link. A program file that is
+/// running can be opened this way and still not be deleted, so `None` is not a promise.
+#[cfg(windows)]
+fn delete_blocked(path: &Path) -> Option<i32> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        DELETE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE,
+    };
+    std::fs::OpenOptions::new()
+        .access_mode(DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        // The first flag is what lets a folder be opened.
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .err()?
+        .raw_os_error()
+}
+
+/// An open file never keeps itself from being deleted here.
+#[cfg(not(windows))]
+fn delete_blocked(_path: &Path) -> Option<i32> {
+    None
+}
+
+/// What is left in `folder`, for the warning: first what cannot be deleted ([`delete_blocked`], `.` is
+/// `folder` itself), because the removal stops at the first such file and can leave thousands, then
+/// how many files, links and empty folders there are,
 /// and the names of the newest (a file written while the removal ran sorts to the top). Names are
 /// relative to `folder`, joined with `/`, and escaped, so that a line break in a name stays inside
 /// the log line. No link or reparse point is entered, the folder itself included, and what cannot
@@ -551,8 +587,17 @@ fn remove_copy_with(
 fn leftover_names(folder: &Path, max_entries: usize) -> String {
     let is_folder = |p: &Path, m: &std::fs::Metadata| m.is_dir() && !is_reparse_point(p);
     let mut found: Vec<(Option<SystemTime>, String)> = Vec::new();
+    let mut blocked: Vec<String> = Vec::new();
+    let mut note_blocked = |path: &Path, name: &str| {
+        if blocked.len() < MAX_BLOCKED_NAMES {
+            if let Some(code) = delete_blocked(path) {
+                blocked.push(format!("{name:?} (os error {code})"));
+            }
+        }
+    };
     let mut pending = Vec::new();
     if std::fs::symlink_metadata(folder).is_ok_and(|m| is_folder(folder, &m)) {
+        note_blocked(folder, ".");
         pending.push((folder.to_path_buf(), String::new()));
     }
     let mut visited = 0usize;
@@ -574,6 +619,7 @@ fn leftover_names(folder: &Path, max_entries: usize) -> String {
                 continue;
             };
             let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            note_blocked(&path, &name);
             if is_folder(&path, &meta) {
                 pending.push((path, format!("{name}/")));
             } else {
@@ -588,7 +634,11 @@ fn leftover_names(folder: &Path, max_entries: usize) -> String {
     }
     found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
     let at_least = if cut_short { "at least " } else { "" };
-    let mut line = format!("{at_least}{} files left", found.len());
+    let mut line = String::new();
+    if !blocked.is_empty() {
+        line = format!("cannot be deleted: {}; ", blocked.join(", "));
+    }
+    line.push_str(&format!("{at_least}{} files left", found.len()));
     let names: Vec<String> = found
         .iter()
         .take(MAX_LEFTOVER_NAMES)
@@ -602,13 +652,13 @@ fn leftover_names(folder: &Path, max_entries: usize) -> String {
 }
 
 /// One whole pass: read the manifest, check everything, remove. The second value is set only when
-/// the folder removal itself errored: the folder that is left, and the kind of the error.
+/// the folder removal itself errored: the folder that is left, and the error.
 fn remove_copy_pass(
     roots: &PollRoots,
     app_id: &str,
     source: AcfSource,
     remove_dir: &dyn Fn(&Path) -> std::io::Result<()>,
-) -> (RemoveCopyResult, Option<(PathBuf, std::io::ErrorKind)>) {
+) -> (RemoveCopyResult, Option<(PathBuf, std::io::Error)>) {
     let src = source_name(source);
     if !is_numeric_app_id(app_id) {
         eprintln!("gamelib-steampoll: remove_copy rejected non-numeric appId (source {src})");
@@ -696,7 +746,7 @@ fn remove_copy_pass(
                 "gamelib-steampoll: remove_copy appId {app_id} source {src}: remove failed ({:?})",
                 e.kind()
             );
-            let left = Some((install_root, e.kind()));
+            let left = Some((install_root, e));
             return (delete_failed(source, "remove failed"), left);
         }
     }
@@ -1126,6 +1176,66 @@ mod tests {
         let link = tmp.path().join("root-link");
         std::os::unix::fs::symlink(&outside, &link).unwrap();
         assert_eq!(leftover_names(&link, MAX_LEFTOVER_ENTRIES), "0 files left");
+    }
+
+    /// Opens a file as a program that shares it with nobody.
+    #[cfg(windows)]
+    fn lock(path: &Path) -> std::fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .unwrap()
+    }
+
+    /// 32 is ERROR_SHARING_VIOLATION.
+    #[cfg(windows)]
+    #[test]
+    fn a_locked_file_is_named_with_the_error_code_on_both_tries() {
+        let w = world();
+        let data = w.game.join("Data");
+        std::fs::create_dir(&data).unwrap();
+        file_modified_at(&data.join("old.bmp"), 1_000);
+        for i in 0..25 {
+            file_modified_at(&data.join(format!("z{i:02}")), 2_000 + i);
+        }
+        let held = lock(&data.join("old.bmp"));
+        let seen = run(&w, AcfSource::Native, 0, false, &nothing);
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.lines.len(), 2, "{:?}", seen.lines);
+        for line in &seen.lines {
+            assert!(
+                line.contains("os error 32), cannot be deleted: \"Data/old.bmp\" (os error 32); "),
+                "{line}"
+            );
+        }
+        no_line_names_a_path(&w, &seen.lines);
+        assert!(w.manifest.exists());
+
+        drop(held);
+        let seen = run(&w, AcfSource::Native, 0, false, &nothing);
+        assert_eq!(seen.result, removed(false));
+        assert!(seen.lines.is_empty() && !w.game.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn at_most_five_locked_files_are_named_and_all_are_kept() {
+        let tmp = TempDir::new().unwrap();
+        let mut held = Vec::new();
+        for i in 0..7 {
+            let path = tmp.path().join(format!("f{i}"));
+            std::fs::write(&path, b"x").unwrap();
+            held.push(lock(&path));
+        }
+        let line = leftover_names(tmp.path(), MAX_LEFTOVER_ENTRIES);
+        assert_eq!(line.matches("(os error 32)").count(), 5, "{line}");
+        assert!(line.contains("; 7 files left: "), "{line}");
+        drop(held);
+        // Asking deletes nothing.
+        let line = leftover_names(tmp.path(), MAX_LEFTOVER_ENTRIES);
+        assert!(line.starts_with("7 files left: "), "{line}");
     }
 
     #[test]

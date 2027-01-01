@@ -97,7 +97,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | open | open | auto | ue7 8 |
 | E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | open | open | click | ue7 9, 10 |
 | E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | open | open | click | ue7 11 |
-| E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | open: only the name in the log, a todo; the rest passed | open | auto | ue7 12, 13 |
+| E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | pass | open | auto | ue7 12, 13 |
 | E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
 | E14 | Steam from Flatpak or Snap, if in use: E1 | As E1 | – | – | open | click | ue7 14 |
 | E15 | Setting on, then off; page and card menu | On: the box, then GameLib removes it. Off: the box, then Steam's window | open | – | – | click | ue7 16, 17 |
@@ -237,10 +237,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   has ticked. Folder and manifest were gone 1.5 s after Yes, nothing else in the library changed, `shadercache` stayed and Steam stayed closed. Started
   again, Steam answers "install state: uninstalled" and GameLib offers Install. Steam's registry keeps `Installed` at 1, as it does for nine older
   games. The box's final text with Steam closed is in the E12 files.
-- E12: all but the log passes (`uninstall-windows-locked-1.jsonl`, `-2`), twice with Avernum 5, installed by GameLib just before and not yet picked
+- E12: pass, after a fix of the log (`uninstall-windows-locked-1.jsonl`, `-2`, `-3-fixed`), three times with Avernum 5, installed by GameLib just before and not yet picked
   up by Steam. With a file locked it failed 2.5 s after Yes, after two tries, with the notice "Couldn't finish uninstalling ...", and stayed listed. Freed,
-  it was removed in 1.5 s. The log named the locked file only in the first run, by luck: it lists the 20 newest of over 1,000 files left. That
-  is a todo of 2027-01-01. The notice stayed on the page after the game was gone, because it hides itself only while GameLib is in front.
+  it was removed in 1.5 s. Before the fix the log named the locked file only by luck, among the 20 newest of over
+  1,000 files left; now it names it first, with Windows' error code. The notice stayed on the page after the game was gone, because it hides itself only while GameLib is in front.
 - E6: pass (`uninstall-windows-running.jsonl`) with Avernum 6, started from Steam. GameLib saw it as playing, so its Uninstall button was off; the
   call behind the button was refused with the notice, and Steam's log has no uninstall request. Afterwards GameLib showed Play while the game ran,
   as on the Mac (todo of 2027-01-01).

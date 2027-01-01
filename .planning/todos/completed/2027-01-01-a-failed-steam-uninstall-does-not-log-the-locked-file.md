@@ -22,3 +22,13 @@ the error's kind, and not its code (a sharing violation is 32).
 
 Log the path, relative to the game's folder, of the file whose removal failed, and the error's code. `remove_dir_all` does not report the path, so
 find it on failure, or remove the files one by one. No absolute path in the log (T-80-14).
+
+## Fixed 2027-01-01
+
+The warning now gives the error's code and, on Windows, first names up to five files or folders that another program keeps from being deleted:
+`try 1 failed (Uncategorized, os error 32), cannot be deleted: "Data/G1262.bmp" (os error 32); 1340 files left: ...`. GameLib asks Windows about
+each leftover by opening it for deletion, which deletes nothing. The removal itself did not change. Passed live in E12
+(`uninstall-windows-locked-3-fixed.jsonl`) with a file that is not among the 20 newest.
+
+Not covered: a program file that is running can be opened this way and still not be deleted, so it is not named, only the code is logged. On Linux
+and macOS the code is new, and nothing is named beyond the 20 newest leftovers; E12 is still open on Linux.
