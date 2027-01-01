@@ -44,7 +44,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | B1 | GOG install with a language and a DLC (Windows: one that needs redistributables; Linux: one native and one Windows game) | The message names the disk, not installed, files kept, the row reads "(Failed)" with the arrow and the X | open: only the row and its buttons; the rest passed | open: only a language and a DLC; the rest passed | open | auto | 8i2, c3k |
 | B2 | Free the space and press Retry, then Verify | The same choices, X only while it runs, installed, Verify is clean | open: only the choices; the rest passed | open: only a language and a DLC; the rest passed | open | auto | 8i2, c3k |
 | B3 | B1 and B2 with Epic (Mac: also a game with a Mac build) | As B1 and B2; Windows: no uninstaller or permission prompt after the failure | open: only a native Mac build, the row and the choices; the rest passed | open: only a DLC; the rest passed | – | auto | 8i2, c3k |
-| B4 | B1 and B2 with Amazon; free as much as the whole game needs | As B3; Windows: the setup programs run only after the retry | open: only the row and the choices; the rest passed | open | – | auto | 8i2, c3k |
+| B4 | B1 and B2 with Amazon; free as much as the whole game needs | As B3; Windows: the setup programs run only after the retry | open: only the row and the choices; the rest passed | pass | – | auto | 8i2, c3k |
 | B5 | Look at the arrow and the X in a light and a dark theme | Readable, same size | open | – | – | eyes | c3k |
 | B6 | GOG: finish an update that runs the game's setup, then start the game | The update is no longer on offer and the game starts | pass | – | – | auto | 8i2, `55fb5b7d22` |
 | B7 | Fill the disk during an Epic and an Amazon update | "Update failed: the disk is full", old version kept, still on offer; works once there is space, and the game starts | open: needs an update on offer | – | – | auto | 8i2 |
@@ -262,6 +262,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   after the failure or the retry. The script's retry run reads as a fail: it looked 3 s after the end, and GameLib gives an Epic game as installed only once its
   library is read again, 6 s here. Verify was clean. Seen in legendary 0.21.0: it goes on downloading after the disk is full (3 minutes here), and it deletes its
   list of finished files at the end of a failed run too (`manager.py`), so Retry downloaded all 1.8 GB again although 1.9 GB of files were kept.
+- B4: pass (`disk-full-windows-amazon.jsonl`) with Squirrel with a Gun, 3.3 GB, on the same test disk. No setup or permission question after the failure; Retry went on
+  at 34 %, and the game's three setup programs ran only after it. Verify was clean, and all 200 files were the same as in the copy from before. Two script runs in
+  that file read as fails for the script's own mistakes; the notes in it say which. Found: an uninstall 3 s after opening the game's page failed ("the store
+  uninstall did not answer", `uninstall-windows-amazon-early.jsonl`) and worked 15 s later. Most likely nile's read of the game's details, registered under the
+  game's own id, makes GameLib refuse the uninstall as already running; the log does not keep the reason.
+  Todo `2027-01-01-amazon-uninstall-is-refused-while-its-page-loads.md`.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
   file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.

@@ -36,7 +36,7 @@ const openPage = async (want) => {
   await sleep(1000)
 }
 /** The game's rows on the Downloads page, with the names of their buttons. */
-const rows = (title) => page((title) => [...document.querySelectorAll('.downloadManagerListItem, .downloadHero')].filter((r) => r.innerText.includes(title)).map((r) => ({ text: r.innerText.replace(/\s*\n\s*/g, ' | '), buttons: [...r.querySelectorAll('button')].map((b) => b.title || b.ariaLabel || b.innerText.trim()) })), title)
+const rows = (title) => page((title) => [...document.querySelectorAll('.downloadManagerListItem, .downloadHero')].filter((r) => r.innerText.toLowerCase().includes(title.toLowerCase())).map((r) => ({ text: r.innerText.replace(/\s*\n\s*/g, ' | '), buttons: [...r.querySelectorAll('button')].map((b) => b.title || b.ariaLabel || b.innerText.trim()) })), title)
 /** Programs that a store starts to set a game up, and Windows' permission window. */
 const setups = () => execFileSync('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8' }).split('\n').map((l) => l.split('","')[0].slice(1)).filter((n) => /^(consent|unins\d+|dxsetup|vc_?redist.*|msiexec|scriptinterpreter|isi|setup.*|.*prereq.*)\.exe$/i.test(n) || /\.tmp$/i.test(n))
 const shown = new Set()
@@ -114,10 +114,15 @@ const retry = async () => {
   await sleep(2000)
   markLog()
   const t = Date.now()
-  await page((title) => {
-    const row = [...document.querySelectorAll('.downloadManagerListItem')].find((r) => r.innerText.includes(title) && /\(Failed\)/.test(r.innerText))
+  // A retry that runs already is only watched to its end.
+  const running = (await queue()).mine.length > 0
+  if (!running) await page((title) => {
+    const row = [...document.querySelectorAll('.downloadManagerListItem')].find((r) => r.innerText.toLowerCase().includes(title.toLowerCase()) && /\(Failed\)/.test(r.innerText))
     ;[...row.querySelectorAll('button')].find((b) => b.title === 'Retry').click()
   }, game.title)
+  // An Amazon game's details are read first, 5 s here, and it joins the queue after that.
+  await until('the retry in the queue', 30, async () => (await queue()).mine.length)
+  log({ attached: running, queuedMs: Date.now() - t })
   const during = []
   const seen = new Set()
   await until('the install', 2400, async () => {
@@ -127,7 +132,7 @@ const retry = async () => {
     const key = JSON.stringify(now.map((r) => r.buttons))
     if (now.length && during.at(-1)?.key !== key) during.push({ key, at: Date.now() - t, rows: now.map((r) => ({ text: r.text.slice(0, 110), buttons: r.buttons })) })
     const q = await queue()
-    return !q.mine.length && q.ended.some((e) => e.status === 'done' || e.status === 'error') && Date.now() - t > 4000
+    return !q.mine.length && q.ended.some((e) => e.status === 'done' || e.status === 'error')
   })
   const ms = Date.now() - t
   // Epic's list of games is read again first, which took 6 s.
@@ -147,11 +152,13 @@ const remove = async () => {
   const game = await info()
   if (!game.installed || !game.folder.toLowerCase().startsWith(games.toLowerCase())) throw new Error(`not on the test disk: ${game.folder}`)
   await openPage(/^play/i)
+  // An Amazon game's page first runs nile for its details, and an uninstall that starts meanwhile is refused.
+  if (runner === 'nile') await sleep(15000)
   await page(() => [...document.querySelectorAll('[role=tab]')].find((x) => /^install/i.test(x.innerText.trim())).click())
   await sleep(500)
   markLog()
   await page(() => [...document.querySelectorAll('.dangerButton')].find((b) => /^uninstall/i.test(b.innerText.trim())).click())
-  await until('the box with the name', 10, () => page((title) => { const d = [...document.querySelectorAll('[role=dialog], dialog')].find((x) => x.innerText.includes(title)); const b = [...(d?.querySelectorAll('button') ?? [])].find((b) => /^(yes|uninstall)/i.test(b.innerText.trim())); return b && !b.disabled && (b.click(), true) }, game.title))
+  await until('the box with the name', 10, () => page((title) => { const d = [...document.querySelectorAll('[role=dialog], dialog')].find((x) => x.innerText.toLowerCase().includes(title.toLowerCase())); const b = [...(d?.querySelectorAll('button') ?? [])].find((b) => /^(yes|uninstall)/i.test(b.innerText.trim())); return b && !b.disabled && (b.click(), true) }, game.title))
   await until('the game removed', 150, async () => !(await info()).installed && /^install/i.test(await main()))
   await sleep(1500)
   check('uninstalled from the test disk', !files(game.folder).length, { left: readdirSync(games), log: words().slice(-5) })

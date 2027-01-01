@@ -16,7 +16,7 @@ const verify = () => page(() => {
 })
 let good, path
 try {
-  if (!runner || !/^\w+$/.test(id ?? '') || !file) throw new Error('see the usage at the top')
+  if (!runner || !/^[\w.-]+$/.test(id ?? '') || !file) throw new Error('see the usage at the top')
   const game = await page(async (id, runner) => { const g = await window.api.getGameInfo(id, runner); return { title: g?.title, folder: g?.install?.install_path } }, id, runner)
   path = join(game.folder, file)
   const intact = file === 'intact'
