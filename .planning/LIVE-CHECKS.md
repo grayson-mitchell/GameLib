@@ -41,8 +41,8 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
-| B1 | GOG install with a language and a DLC (Windows: one that needs redistributables; Linux: one native and one Windows game) | The message names the disk, not installed, files kept, the row reads "(Failed)" with the arrow and the X | open: only the row and its buttons; the rest passed | open | open | auto | 8i2, c3k |
-| B2 | Free the space and press Retry, then Verify | The same choices, X only while it runs, installed, Verify is clean | open: only the choices; the rest passed | open | open | auto | 8i2, c3k |
+| B1 | GOG install with a language and a DLC (Windows: one that needs redistributables; Linux: one native and one Windows game) | The message names the disk, not installed, files kept, the row reads "(Failed)" with the arrow and the X | open: only the row and its buttons; the rest passed | open: only a language and a DLC; the rest passed | open | auto | 8i2, c3k |
+| B2 | Free the space and press Retry, then Verify | The same choices, X only while it runs, installed, Verify is clean | open: only the choices; the rest passed | open: only a language and a DLC; the rest passed | open | auto | 8i2, c3k |
 | B3 | B1 and B2 with Epic (Mac: also a game with a Mac build) | As B1 and B2; Windows: no uninstaller or permission prompt after the failure | open: only a native Mac build, the row and the choices; the rest passed | open | – | auto | 8i2, c3k |
 | B4 | B1 and B2 with Amazon; free as much as the whole game needs | As B3; Windows: the setup programs run only after the retry | open: only the row and the choices; the rest passed | open | – | auto | 8i2, c3k |
 | B5 | Look at the arrow and the X in a light and a dark theme | Readable, same size | open | – | – | eyes | c3k |
@@ -253,6 +253,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - G6 on Windows: pass (`wrong-folder-windows.jsonl`) with Balrum from GOG, moved by hand from `Games\GameLib` to `Games`, through the real folder picker.
   `Games` itself was refused ("Couldn't set the install folder", `not-the-game-folder` in the log, old path kept). Its own folder was taken, was still
   there after a restart, and the game started from it. Put back the same way; GameLib's record of it is as before.
+- B1 and B2, GOG: pass but for a language and a DLC (`disk-full-windows-gog-setup.jsonl`, `disk-full-windows-gog-version.jsonl`), with an 8 GB test disk
+  that a script filled after a third of the game. Empire Earth Gold needs DirectX: its setup and the permission question came only after Retry. Endless Sky
+  was pinned to 0.11.4, and Retry kept that. Both: the message names the full disk, "(Failed)" with Retry and Remove, files kept, Verify clean after Retry.
+  Left: a language and a DLC; of this account's GOG games only Alan Wake has languages, and no small one offers a DLC. Also seen: Windows' permission
+  question closes by itself after 2 minutes, and GameLib then says that it "was declined". Try again worked, and the install ended as finished.
 - H2, GOG: pass with gogdl 1.4.1 (`verify-windows-gog-fixed.jsonl`) with Balrum: intact, "All files verified"; one damaged file, "Repaired 1 damaged
   file"; the folder was the same as its copy after each. Before, with gogdl 1.3.0, it failed (`verify-windows-gog.jsonl`), one byte of `glfw.dll` changed. The file was repaired, but GameLib told "Repaired 160 damaged
   files": Verify had replaced the 64-bit game with its 32-bit files. Verify again with nothing damaged "repaired" 158 files, back to 64-bit but for two.

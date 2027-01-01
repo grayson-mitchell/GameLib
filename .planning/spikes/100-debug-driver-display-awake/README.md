@@ -67,6 +67,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
   Start GameLib again and add `after` to read what flashed in its page before the exit.
 - **G6:** `node wrong-folder.mjs away|after|back <appId> ...`, in that order, with GameLib started again before `after`. It moves an installed GOG
   game's folder and uses GameLib's real folder picker. The full usage is at the top of the script.
+- **B1, B2:** `node disk-full.mjs fail gog <appId> T:` installs that game on a small test disk and FILLS THE DISK UP; `retry` frees it and presses Retry,
+  then `node verify.mjs gog <appId> intact`, then `remove`. Make the disk first (an 8 GB VHDX, one permission question). GOG's setup asks for permission too.
 - **H2:** `node verify.mjs gog <appId> <file>` changes one byte of that file and lets the page's Verify repair it; with `intact` nothing is damaged.
   Copy the game's folder first and compare afterwards: Verify can change more than that file.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
@@ -90,6 +92,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `quit-uninstall-windows-steam.jsonl` | D2 pass for a Steam game with Steam closed, 7 s, then Steam's own answer |
 | `quit-game-windows.jsonl` | D4 pass, 18 s; its first line is the `after` of a run just before it |
 | `wrong-folder-windows.jsonl` | G6 pass: 12 s, 16 s and 7 s |
+| `disk-full-windows-gog-setup.jsonl` | B1 and B2 pass for a GOG game with DirectX: full disk, Retry, Verify, uninstall |
+| `disk-full-windows-gog-version.jsonl` | The same for a game pinned to a version. The `retry` run ended as a fail: the permission question was not answered in time; the line after it is the finished install |
 | `verify-windows-gog.jsonl` | H2 fail for a GOG game with gogdl 1.3.0: one damaged file, then none, 37 s and 33 s |
 | `verify-windows-gog-fixed.jsonl` | H2 pass for the same game with gogdl 1.4.1: none damaged, then one, 11 s each |
 | `uninstall-windows-unadopted.jsonl` | E9 pass, 30 s |
