@@ -70,7 +70,7 @@ try {
     const told = toasts(t - 1000, /./s)
     check('G2 the watchdog was paused all the time, and the game behind waited', waited > 480 && /^GOG game/.test(before[0]) && /^Epic game/.test(before[1]) && ![...had, ...after].some((l) => /tripped|stalled/.test(l)), { waited, before, had, after })
     check('G2 installed, and told once', (await info(gogId, 'gog')).installed && told.filter((x) => x.includes(gog.title) && /Installation Finished/i.test(x)).length === 1 && !told.some((x) => /fail/i.test(x)), { ms, told, box: open.text })
-    check('G1 no second notification before the question', !told.some((x) => /Windows will ask/i.test(x)), { told })
+    check('G1 no second notification and no wait before the question', !told.some((x) => /Windows will ask/i.test(x)), { pressedAt: new Date(t).toTimeString().slice(0, 8), asked: after.filter((l) => /elevated/.test(l)), told })
     check('the Epic download is cancelled', !(await info(epicId, 'legendary')).installed)
   } else throw new Error('see the usage at the top')
 } catch (e) {
