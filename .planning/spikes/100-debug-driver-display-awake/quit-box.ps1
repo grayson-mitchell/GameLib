@@ -4,6 +4,7 @@
 #   tray          opens the tray icon's menu and chooses Quit
 #   box           waits up to 5 s for GameLib's message box and answers its text and buttons
 #   press <name>  presses that button of the box
+#   last <name>   presses it, then answers every other box GameLib shows until it has ended, for up to 15 s
 param([Parameter(Mandatory)][int]$GameLibPid)
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @'
@@ -77,6 +78,23 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         $all = [Win]::Buttons((Wait-Window '#32770'))
         if (-not $all.ContainsKey($name)) { throw "no button $name" }
         [void][Win]::PostMessage($all[$name], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero) # BM_CLICK
+      }
+      'last' {
+        $first = Wait-Window '#32770'
+        $all = [Win]::Buttons($first)
+        if (-not $all.ContainsKey($name)) { throw "no button $name" }
+        [void][Win]::PostMessage($all[$name], 0xF5, [IntPtr]::Zero, [IntPtr]::Zero)
+        $seen = @{}
+        $app = Get-Process -Id $GameLibPid -ErrorAction SilentlyContinue
+        while ($app -and -not $app.HasExited -and $clock.ElapsedMilliseconds -lt 15000) {
+          $h = [Win]::Find($GameLibPid, '#32770', $true)
+          if ($h -ne [IntPtr]::Zero -and $h -ne $first -and -not $seen.ContainsKey("$h")) {
+            $seen["$h"] = try { (@(Get-Parts $h ([Windows.Automation.ControlType]::Text)) | ForEach-Object { $_.Current.Name }) -join ' | ' } catch { 'gone before it was read' }
+          }
+          Start-Sleep -Milliseconds 15
+        }
+        $a.ended = -not $app -or $app.HasExited
+        $a.boxes = @($seen.Values)
       }
       default { throw 'unknown command' }
     }

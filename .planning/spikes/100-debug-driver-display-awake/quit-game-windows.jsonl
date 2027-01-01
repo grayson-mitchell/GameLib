@@ -1,0 +1,7 @@
+{"s":"0.0","check":"D4 no failure text flashed in the page before the exit","pass":true,"seen":"[]"}
+{"s":"0.0","verdict":"pass","checks":1}
+{"s":"14.7","check":"D4 the link started the game","pass":true,"seen":{"ms":4462,"button":"PLAYING (STOP)","processes":1,"notices":"","log":["[INFO]:    [Shell]:           link (windows pipe): started, cold=false","[INFO]:    [Shell]:           link: a step ran (windows pipe)"]}}
+{"s":"17.6","check":"D4 the box names the game","pass":true,"seen":"Balrum is running. Quitting GameLib closes it. Quit anyway?"}
+{"s":"17.7","check":"D4 Yes: GameLib closes in time and the game with it","pass":true,"seen":{"closedAfterMs":733,"exitMs":671,"left":[]}}
+{"s":"17.7","check":"D4 no \"couldn't start\" box","pass":true,"seen":{"boxes":[],"lines":["[INFO]:    [Shell]:           quit (window close): started","[INFO]:    [Shell]:           exit finished in 671 ms"]}}
+{"s":"17.7","verdict":"pass","checks":4}

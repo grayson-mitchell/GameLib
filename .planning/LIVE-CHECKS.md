@@ -75,7 +75,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | D1 | Move a large game, quit, No; quit again, Yes (Windows: from the tray and with the close button) | One box names the move; No goes on; Yes shows no "move failed" flash, `exit finished` is below 5000 ms; the same move works afterwards | open | pass | open | auto | c3g 1 |
 | D2 | Quit during an uninstall (Mac: also a Steam game that GameLib deletes; Windows: Steam closed) | The box names the uninstall | open | pass | – | auto | c3g 2 |
 | D3 | Hand an uninstall to Steam, confirm there, quit GameLib | No box, Steam goes on | open | – | – | click | c3g 3 |
-| D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | open | open | auto | c3g 4 |
+| D4 | Start a GOG game from a `gamelib://launch` link, quit GameLib, Yes | No "couldn't start" box | open | pass | open | auto | c3g 4 |
 | D5 | Quit with a bridge game and a download running | One box names both | open | – | – | auto | c3g 5 |
 | D6 | Run two games, end one, then the other. `pmset -g assertions`, `powercfg /requests`, `systemd-inhibit --list` | One display block, still one, then none | pass | pass | open | auto | c3g 6 |
 | D7 | `kill -9` rsync during a move to another disk, check that a temp file is there, then Finish move. Again with Delete leftover | The temp file is gone and every file is there | open | – | – | auto | scz |
@@ -247,6 +247,9 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
   GameLib stayed and the game was gone after 81 s, which includes any wait for Windows' permission question. Both quits came before GOG's uninstaller
   had started. Then with Avernum 5 and Steam closed: one quit with the X, 0.3 s after the Yes, got the same box, and after No GameLib deleted the game.
   Steam, started again, does not list it. Not tried: answering Yes.
+- D4: pass (`quit-game-windows.jsonl`) with Balrum from GOG, run twice. The link started it in 4.5 s. Quit with the X: "Balrum is running. Quitting
+  GameLib closes it. Quit anyway?" After Yes GameLib and the game closed in 0.7 s, with no other box and no line of a failed link launch. The link was
+  given to the test build as Windows gives it, as the argument of a second start; Windows' own setting opens the installed GameLib.
 - E9: pass (`uninstall-windows-unadopted.jsonl`) with Avernum 5, installed by GameLib while Steam ran. Steam said "uninstalled" before and after, so it
   never picked the game up. GameLib asked in its own box and deleted it in 1.5 s; Steam's log has no uninstall request. The box asks only "Do you want
   to uninstall ...?" and does not say that GameLib deletes the files, as planned (row 2 of the table in 261228-ue7-01-PLAN).
