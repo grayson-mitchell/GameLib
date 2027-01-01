@@ -1,0 +1,8 @@
+{"s":"0.1","at":"12:30:45","manifest":true,"state":"4","folder":true,"settings":false,"route":"#/gamepage/steam/2082470","installed":true,"button":"PLAY NOW (WITH LOGS)","boxes":[],"notices":""}
+{"s":"68.0","at":"12:31:53","gamelib":["(12:31:53) [INFO]:    [Steam]:           Steam: focus reconcile: 402 titles, 0 changed, uninstalling: none"]}
+{"s":"124.5","at":"12:32:49","boxes":["Uninstall | Do you want to uninstall \"\"? | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"125.0","at":"12:32:50","boxes":["Uninstall | Do you want to uninstall \"VEIN Demo\"? | Steam asks you to confirm next. If you cancel there, nothing is erased. | Erase settings and remove log | Note: This can't be undone. Any modified settings will be forgotten and log will be deleted. | YES | NO"]}
+{"s":"127.5","at":"12:32:52","boxes":[],"gamelib":["(12:32:52) [INFO]:    [Backend]:         SteamGame: delegating uninstall for appId 2082470 via steam://uninstall/2082470"]}
+{"s":"127.9","at":"12:32:53","steam":["[2027-01-02 12:32:52] ExecCommandLine: \"\"C:\\Program Files (x86)\\Steam\\steam.exe\" -- steam://uninstall/2082470\"","[2027-01-02 12:32:52] ExecuteSteamURL: \"steam://uninstall/2082470\""]}
+{"s":"130.0","at":"12:32:55","manifest":false}
+{"s":"130.9","at":"12:32:56","installed":false,"button":"INSTALL"}

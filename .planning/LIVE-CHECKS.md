@@ -99,7 +99,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | pass | open | click | ue7 9, 10 |
 | E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | pass | open | click | ue7 11 |
 | E12 | Steam closed; Windows: a program locks a file. Linux: `chmod a-w` on a folder inside | Fails after about a second, the log names the file, still listed; works once freed | – | pass | open | auto | ue7 12, 13 |
-| E13 | A very large game | Note any false "did not start" notice | – | open | open | click | c3h 5 |
+| E13 | A very large game | Note any false "did not start" notice | – | pass | open | click | c3h 5 |
 | E14 | Steam from Flatpak or Snap, if in use: E1 | As E1 | – | – | open | click | ue7 14 |
 | E15 | Setting on, then off; page and card menu | On: the box, then GameLib removes it. Off: the box, then Steam's window | open | – | – | click | ue7 16, 17 |
 | E16 | Start two small Mac Steam games, uninstall the one with the higher app id; then quit both and uninstall | Refused, then removed | pass | – | – | auto | ue7 18 |
@@ -126,7 +126,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
 | F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | pass | open | click | vqa 1, 2, 3, 7 |
 | F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
-| F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | open | open | click | hqg 1, 2 |
+| F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | pass | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
 | F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | open | open | click | hqg 3 |
 | F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | pass | open | auto | hqg 4 |
@@ -286,6 +286,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- F13: pass, 2027-01-02 (`launch-windows-updating.jsonl`), with ATOM RPG and Steam limited to 4000 Kbps. "Steam is updating ATOM RPG" came 90 s after Play, while Steam was still
+  preparing the update (`StateFlags` 6, all byte counts 0, Steam at 0% for two minutes), and again 90 s after a second Play with the update paused (`StateFlags` 1030,
+  6500048 of 618662720 bytes downloaded). The notice says the same while paused, so it does not tell the player to resume the update.
+  This is also the first live check of `bebcd66efe`, the fix for the notice while Steam prepares an update.
+- E13: pass, 2027-01-02 (`uninstall-windows-77gb.jsonl`), with VEIN Demo, 77 GB in 265 files. Steam was done about 2 s after the accept, and no notice came in the 2.5 minutes after it.
+  So a slow removal, with very many files, is still not seen. Steam left the saves, which the game keeps in its own folder.
 - F8: pass, 2027-01-02 (`needs-steam-windows.jsonl`). With Steam closed, WazHack ended 5776 ms after its start, and about 11 s later the offer to play with Steam was there; the operator pressed
   it, Steam and the game started and the setting went off. With Steam open, Oppidum ended after 2989 ms and Steam started it again: the notice with Undo came 12.6 s
   after Play and the setting went off. Hoard ran without Steam. Schedule I: Free Sample has the switch, but GameLib found no launch binary for it and played it through
