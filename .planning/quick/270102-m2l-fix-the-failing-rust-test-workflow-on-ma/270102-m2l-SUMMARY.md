@@ -24,3 +24,5 @@ GitHub, run 53242615021: Linux and macOS pass. Windows compiled and failed one t
 `the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends`: PowerShell had not started the program after 15 s. It passes on the
 operator's machine in about 5.5 s. A slow first start on the runner is the likely cause, not a proved one. That wait has 90 s now, and the test
 prints the run's result when PowerShell ends early.
+
+GitHub, run 53261993601 on 1a47ec2859: Linux, Windows and macOS pass. On Windows 634 suites pass, none fail, and that test is among them.

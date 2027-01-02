@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-m2l: the Rust test workflow repaired on Linux, Windows and macOS, to be proved by a run
+Last activity: 2027-01-02 — Quick task 270102-m2l: the Rust test workflow repaired on Linux, Windows and macOS, proved by run 53261993601
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
