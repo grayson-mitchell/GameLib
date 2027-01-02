@@ -168,6 +168,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | H7 | A real failure while online; and a result while a store tab is in front | "Verify failed" with Retry in the row, no notification. For the store tab see `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md` first | open | – | – | click | eq7 4, 7 |
 | H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
 | H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
+| H10 | Amazon: Verify a game with a damaged file and less free space than the whole game, on a build with `fb9a96e1b6` | In the app and in the notification: "There isn't enough free disk space to verify this game. The store needs ... free, the size of the whole game." The Version row says it is the space, with Retry. With that much free, "Repaired 1 damaged file" | – | open | – | auto | i7p |
 
 ## I. Other stores and the game page
 
@@ -418,6 +419,7 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | hoe | Summary 270102-hoe |
 | hxn | Summary 270102-hxn |
 | idd | Summary 270102-idd |
+| i7p | Summary 270102-i7p |
 | c3e to c3k, fx4 | Summaries 261229-c3e to 261229-c3k and 261229-fx4; todo `2026-12-29-live-checks-of-batch-261229-c3d.md` |
 | 8i2 | `2026-12-28-live-checks-of-failed-installs-and-updates.md` |
 | ue7 | `2026-12-29-live-checks-of-the-steam-uninstall-fixes.md` |

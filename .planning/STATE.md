@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-idd: the launch arguments say that Steam may ask about them for a game started without Steam (live check F21 owed)
+Last activity: 2027-01-02 — Quick task 270102-i7p: an Amazon Verify stopped by a full disk says so, and how much space it needs (live check H10 owed)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3236,6 +3236,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 270102-hoe | GOG: a token in its last seconds is renewed before use, so no presence report is refused about every 65 minutes | 2027-01-02 | 783ab27127 | live check A16 owed on Windows | [270102-hoe-fix-todo-gog-refuses-one-presence-report](./quick/270102-hoe-fix-todo-gog-refuses-one-presence-report/) |
 | 270102-hxn | Amazon: an uninstall right after opening the game's page is run, not refused | 2027-01-02 | 5e1b36f4e5 | live check I12 owed on Windows | [270102-hxn-fix-todo-amazon-uninstall-refused-while-](./quick/270102-hxn-fix-todo-amazon-uninstall-refused-while-/) |
 | 270102-idd | The launch arguments say that Steam may ask about them when a game started without Steam calls Steam | 2027-01-02 | c57781a1c0 | live check F21 owed | [270102-idd-warn-that-steam-may-ask-about-launch-arg](./quick/270102-idd-warn-that-steam-may-ask-about-launch-arg/) |
+| 270102-i7p | Amazon: a Verify stopped by too little disk space says so, and how much the store needs | 2027-01-02 | fb9a96e1b6 | live check H10 owed on Windows | [270102-i7p-amazon-verify-names-missing-disk-space](./quick/270102-i7p-amazon-verify-names-missing-disk-space/) |
 
 ## Session Continuity
 
