@@ -29,3 +29,8 @@ The game stays installed and nothing else is lost. Verify works once there is ro
 Not decided. Smallest: when nile gives this reason, say that the disk is too full to verify, and how much space the game
 needs (the sizes in its manifest, which GameLib reads before the run). The first point is nile's own check, so it needs a
 change there.
+
+## Done 2027-01-02 (`fb9a96e1b6`)
+
+Quick 270102-i7p: the app and the notification say that space is the cause and how much the store needs. nile still asks for
+the size of the whole game: that check is its own. Live check H10 in `LIVE-CHECKS.md` is owed.
