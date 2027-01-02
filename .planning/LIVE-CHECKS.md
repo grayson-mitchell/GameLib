@@ -95,7 +95,7 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | E5 | Steam closed: uninstall. Then start Steam | Folder and manifest gone, Steam does not list it. Linux: `compatdata` and `shadercache` stay | – | pass | open | auto | ue7 4, 15 |
 | E6 | Uninstall a game that is running | Refused with "... is running"; no Steam window | – | pass | open | auto | ue7 5 |
 | E7 | Open the box with Steam closed, start Steam, accept | Steam asks as well | – | pass | open | click | ue7 6 |
-| E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | open | open | click | ue7 7 |
+| E8 | Steam at its login screen, accept the box | Write down what Steam does; the notice after two minutes | – | pass | open | click | ue7 7 |
 | E9 | A game GameLib installed that Steam has not picked up | GameLib asks and deletes it | – | pass | open | auto | ue7 8 |
 | E10 | "Delete Steam games directly" off, Steam closed; read the setting's (i) | Steam starts and asks; the (i) says "While Steam is closed, GameLib asks you ..." | – | pass | open | click | ue7 9, 10 |
 | E11 | Click Uninstall twice quickly | One box, one Steam window, no "Uninstall failed" | – | pass | open | click | ue7 11 |
@@ -116,7 +116,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | # | Do | Expect | Mac | Win | Linux | Who | From |
 |---|---|---|---|---|---|---|---|
 | F1 | A game without DRM (Linux: native), Steam closed: Play, Stop, Play, quit in the game | Starts, Steam stays closed, Playing, both ends are seen | – | pass | open | auto | vij 1, 2, 4 |
-| F2 | A game that must run as administrator | Goes through Steam, no "Could not launch" | – | open | – | click | vij 3 |
+| F2 | A game that must run as administrator | Goes through Steam, no "Could not launch" | – | pass | – | click | vij 3 |
 | F3 | Proton: a Windows game that has run through Steam; then from a second library with Proton in the first; then once through Steam | Saves are there, no process left, the end is seen; Steam starts it as before | – | – | open | click | vij 5, 6, 7 |
 | F4 | A Windows game never run through Steam, then run it once there | No Steam card, then the toggle | – | – | open | click | vij 8 |
 | F5 | A game with a Linux build, forced to Proton and started once through Steam | The Windows build starts with its saves; note `platform_override_source` in its manifest | – | – | open | click | vij 15 |
@@ -129,7 +129,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | pass | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
-| F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | open | open | click | hqg 3 |
+| F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | fail | open | click | hqg 3 |
 | F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | pass | open | auto | hqg 4 |
 | F17 | Bridge game with `"missingImports": ["SteamAPI_NotInTheShim"]` planted in its scan: Play twice | Warned before the first start only; the game starts; the log has the reason both times | open | – | – | auto | r7h |
 | F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
@@ -288,6 +288,16 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- F15: fail, 2027-01-02 (`launch-windows-other-account.jsonl`), with WazHack and Steam on the operator's second account. Steam refused at once (`AppError_5`), and after 90 s the plain
+  "WazHack doesn't seem to have started" came, not the different-account notice. Cause: `loginusers.vdf` no longer has `MostRecent`; the current account has `AutoLogin` "1". With
+  two accounts `read_loginusers_current_id64` then answers none. No account name or id was in `gamelib.log`.
+- E8: pass, 2027-01-02 (`uninstall-windows-login-screen.jsonl`), with Avernum 6. Steam did nothing at its login screen, and the notice came 2 minutes after the accept: "Steam didn't
+  uninstall Avernum 6. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again." Steam keeps the request: about 50 s later, after the
+  operator had signed in, it asked, and uninstalled the game. GameLib showed that 11 s later, when its window got the focus; the game's settings file stays, as with any late
+  accept (E4).
+- F2: pass, 2027-01-02 (`launch-windows-administrator.jsonl`). No installed Steam game needs administrator rights, so the operator ticked "Run this program as an administrator" for
+  `WazHack.exe`; Launch without Steam was on. GameLib logged "the game needs administrator rights" and used Steam, which started the game, with no error in GameLib. It cannot
+  see the folder of such a process, so Playing came 20 s after Play, from what Steam reports as running; it ended 3 s after the game did.
 - F13: pass, 2027-01-02 (`launch-windows-updating.jsonl`), with ATOM RPG and Steam limited to 4000 Kbps. "Steam is updating ATOM RPG" came 90 s after Play, while Steam was still
   preparing the update (`StateFlags` 6, all byte counts 0, Steam at 0% for two minutes), and again 90 s after a second Play with the update paused (`StateFlags` 1030,
   6500048 of 618662720 bytes downloaded). The notice says the same while paused, so it does not tell the player to resume the update.

@@ -10,7 +10,7 @@ export const check = (name, pass, seen) => (results.push(!!pass), log({ check: n
 
 // On a Mac Avernum 5 is a bridge game, on Windows an ordinary one.
 const FOLDER = windows
-  ? { 206040: 'common/Avernum 5/', 206060: 'common/Avernum 6/', 552620: 'common/ATOM RPG/' }
+  ? { 206040: 'common/Avernum 5/', 206060: 'common/Avernum 6/', 552620: 'common/ATOM RPG/', 264160: 'common/WazHack/' }
   : { 48000: 'common/Limbo/', 40700: 'common/Machinarium/', 206040: 'Avernum 5.exe' }
 export const processes = (id) =>
   windows ? running(FOLDER[id]) : execFileSync('ps', ['-axwwo', 'command='], { encoding: 'utf8' }).split('\n').filter((l) => l.includes(FOLDER[id]) && !/^\S*(zsh|bash|sh|sed) /.test(l))

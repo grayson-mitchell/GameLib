@@ -74,6 +74,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **C4, second half:** `node redist.mjs <gogId> <epicId>` INSTALLS both, in about 8 minutes, with one permission question near the end. The GOG game must need setup
   files that are not in GameLib's `tools/redist/gog` (Empire Earth Gold: DirectX). Then `queue.mjs uninstall` and `saves.mjs uninstall`.
 - **After a store page** has been open inside GameLib, the driver gets no answer from the page any more. Start GameLib again.
+- **E8 and F2 on Windows:** `node uninstall-watch.mjs watch <appId> <minutes>` and `node args-watch.mjs watch <appId> <minutes>`, while a person clicks. Windows can make any game need administrator rights: Properties > Compatibility of its exe.
+- **While another session has changes under `src-tauri/`:** run a copy of the last built `gamelib-shell.exe`, kept in the same folder, next to Vite. `tauri dev` would build those changes too.
 - **F13 on Windows:** `node args-watch.mjs watch <appId> <minutes>` writes down the manifest too; a person presses Play and pauses the update in Steam.
 - **E13 on Windows:** `node uninstall-watch.mjs watch <appId> <minutes>`, with a very large game.
 - **F8 on Windows:** `node needs-steam.mjs <appId> ...`, with Steam open or closed.
@@ -128,6 +130,9 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
+| `launch-windows-other-account.jsonl` | F15 fail on Windows, with the keys of `loginusers.vdf` |
+| `uninstall-windows-login-screen.jsonl` | E8 pass on Windows |
+| `launch-windows-administrator.jsonl` | F2 pass on Windows |
 | `launch-windows-updating.jsonl` | F13 pass on Windows |
 | `uninstall-windows-77gb.jsonl` | E13 pass on Windows |
 | `needs-steam-windows.jsonl` | F8 pass on Windows |
