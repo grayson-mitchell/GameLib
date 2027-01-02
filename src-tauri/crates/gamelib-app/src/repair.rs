@@ -28,7 +28,9 @@
 //! not loaded yet (GameLib installed it while Steam ran), so that is asked first ([`RepairPorts::steam_wait`]) and the
 //! answer says what the user has to do before a Verify can work.
 
-use gamelib_core::helper_output::{gogdl, legendary, nile, FileCheck, FILE_CHECK_FIELD};
+use gamelib_core::helper_output::{
+    gogdl, legendary, nile, FileCheck, FILE_CHECK_FIELD, NEEDED_BYTES_FIELD,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -66,6 +68,18 @@ pub const HANDED_TO_STEAM: Text = Text {
 pub const OFFLINE: Text = Text {
     key: "gamelib:gamepage.installTab.verifyResult.offline",
     default: "You're offline. Verify needs an internet connection.",
+};
+
+/// The store stopped because the disk has too little free space; `{{size}}` is what it asks for.
+pub const NO_SPACE_SIZE: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.noSpaceSize",
+    default: "There isn't enough free disk space to verify this game. The store needs {{size}} free, the size of the whole game.",
+};
+
+/// The same, where that size is not known.
+pub const NO_SPACE: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.noSpace",
+    default: "There isn't enough free disk space to verify this game. The store needs room for the whole game.",
 };
 
 /// The verify put damaged files right.
@@ -140,6 +154,8 @@ pub enum VerifyOutcome {
     /// A part of the game could not be checked.
     PartlyChecked,
     Failed,
+    /// The store asks for more free disk space than there is.
+    NotEnoughSpace,
     Busy,
     HandedOffToSteam,
     /// Steam has not loaded the install yet: it has to be restarted first.
@@ -159,11 +175,36 @@ pub enum SteamWait {
 
 /// What a Verify answers the renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepairReport {
     pub outcome: VerifyOutcome,
     /// The damaged files put right, with [`VerifyOutcome::Repaired`] where the store counts them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<u64>,
+    /// The free space the store asks for, with [`VerifyOutcome::NotEnoughSpace`] where it is known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub needed_bytes: Option<u64>,
+}
+
+impl RepairReport {
+    /// What its text is filled with.
+    fn fill(&self) -> Fill {
+        match (self.files, self.needed_bytes) {
+            (Some(files), _) => Fill::Count(files),
+            (None, Some(bytes)) => Fill::Size(bytes),
+            (None, None) => Fill::Nothing,
+        }
+    }
+}
+
+/// What a notification's text is filled with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fill {
+    Nothing,
+    /// The `count` of a counted text.
+    Count(u64),
+    /// `{{size}}`, in bytes.
+    Size(u64),
 }
 
 /// One Verify press.
@@ -227,9 +268,9 @@ pub trait RepairPorts {
     fn in_front(&self) -> bool;
     /// The game's title, for the notification.
     fn title(&self) -> String;
-    /// Shows an OS notification; `count` fills a counted text. It cannot fail: an implementation that could not show one
+    /// Shows an OS notification. It cannot fail: an implementation that could not show one
     /// says so itself.
-    fn notify(&self, title: &str, body: &Text, count: Option<u64>);
+    fn notify(&self, title: &str, body: &Text, fill: Fill);
     fn log(&self, line: &RepairLine);
     /// The GOG, Epic or Amazon crate's own `repair`: its answer, or the text of a call that did not answer one.
     fn store_repair(&self) -> Result<Value, String>;
@@ -260,6 +301,8 @@ enum Ended {
     Stopped,
     /// Another task holds the game or the store. The text is logged.
     Busy(String),
+    /// The store asks for more free disk space than there is: the text to log, and the bytes it needs.
+    NoSpace(String, Option<u64>),
     /// `Some` text is logged; `None` when the store's own line already said it.
     Failed(Option<String>),
 }
@@ -284,6 +327,8 @@ enum Said {
     Unconfirmed,
     /// The reason, in GameLib's words: nothing of the helper's output is quoted.
     Failed(&'static str),
+    /// The same, where the reason is too little free disk space.
+    NoSpace(&'static str),
     Busy(&'static str),
 }
 
@@ -419,16 +464,16 @@ fn read_gog(stderr: &str, stdout: &str) -> Said {
     Said::Unconfirmed
 }
 
-/// The reason nile's own output gives for a failed run, `None` when it gives none.
-fn amazon_reason(stderr: &str, stdout: &str) -> Option<&'static str> {
+/// The failure nile's own output names, `None` when it names none.
+fn amazon_failure(stderr: &str, stdout: &str) -> Option<Said> {
     if marked_line_holds(stderr, nile::CLI_ERROR, nile::NOT_FOUND) {
-        Some("the store did not find the game")
+        Some(Said::Failed("the store did not find the game"))
     } else if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NO_MANIFEST) {
-        Some("its install manifest could not be loaded")
+        Some(Said::Failed("its install manifest could not be loaded"))
     } else if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NOT_ENOUGH_SPACE) {
-        Some("there is not enough free disk space")
+        Some(Said::NoSpace("there is not enough free disk space"))
     } else if has_line(stdout, nile::CHECKSUM_ERROR) {
-        Some("a replaced file is still damaged")
+        Some(Said::Failed("a replaced file is still damaged"))
     } else {
         None
     }
@@ -438,15 +483,15 @@ fn amazon_reason(stderr: &str, stdout: &str) -> Option<&'static str> {
 /// around the run decides. Without one, nothing nile prints proves a success: it says `Download complete` after a run
 /// that lost files too.
 fn read_amazon(stderr: &str, stdout: &str, check: Option<FileCheck>) -> Said {
-    let reason = amazon_reason(stderr, stdout);
+    let failure = amazon_failure(stderr, stdout);
     match check {
         Some(FileCheck {
             left: 0,
             damaged: 0,
         }) => Said::Clean,
         Some(FileCheck { left: 0, damaged }) => Said::Repaired(Some(damaged)),
-        Some(_) => Said::Failed(reason.unwrap_or("some files are still missing or damaged")),
-        None => reason.map_or(Said::Unconfirmed, Said::Failed),
+        Some(_) => failure.unwrap_or(Said::Failed("some files are still missing or damaged")),
+        None => failure.unwrap_or(Said::Unconfirmed),
     }
 }
 
@@ -492,6 +537,9 @@ fn ended(request: &RepairRequest, answer: &Value) -> Ended {
         Said::Finished => Ended::Finished,
         Said::Unconfirmed => Ended::Unconfirmed,
         Said::Failed(reason) => Ended::Failed(Some(refusal(reason))),
+        Said::NoSpace(reason) => {
+            Ended::NoSpace(refusal(reason), answer[NEEDED_BYTES_FIELD].as_u64())
+        }
         Said::Busy(reason) => Ended::Busy(refusal(reason)),
     }
 }
@@ -574,6 +622,8 @@ fn text_of(report: &RepairReport) -> Option<Text> {
         VerifyOutcome::Unconfirmed => UNCONFIRMED,
         VerifyOutcome::PartlyChecked => PARTLY_CHECKED,
         VerifyOutcome::Failed => FAILED,
+        VerifyOutcome::NotEnoughSpace if report.needed_bytes.is_some() => NO_SPACE_SIZE,
+        VerifyOutcome::NotEnoughSpace => NO_SPACE,
         VerifyOutcome::Busy => BUSY,
         VerifyOutcome::HandedOffToSteam => HANDED_TO_STEAM,
         VerifyOutcome::NeedsSteamRestart => NEEDS_STEAM_RESTART,
@@ -590,7 +640,7 @@ fn announce<P: RepairPorts>(ports: &P, title: &str, report: &RepairReport) {
         return;
     };
     if !ports.in_front() {
-        ports.notify(title, &text, report.files);
+        ports.notify(title, &text, report.fill());
     }
 }
 
@@ -602,6 +652,7 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
         let report = RepairReport {
             outcome: VerifyOutcome::Offline,
             files: None,
+            needed_bytes: None,
         };
         announce(ports, &ports.title(), &report);
         line(
@@ -635,6 +686,7 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
         Err(why) => not_answered(request.runner, why),
     };
     let mut files = None;
+    let mut needed_bytes = None;
     // The ending's log lines, written once the result has been announced.
     let mut said = Vec::new();
     let mut app = |level, message: &str| said.push((level, message.to_string()));
@@ -686,6 +738,11 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
             app(RepairLevel::Error, &error);
             VerifyOutcome::Busy
         }
+        Ended::NoSpace(error, needed) => {
+            app(RepairLevel::Error, &error);
+            needed_bytes = needed;
+            VerifyOutcome::NotEnoughSpace
+        }
         Ended::Failed(error) => {
             // A connection that dropped just before is no fault of the verify's.
             let down = ports.looks_offline();
@@ -705,7 +762,11 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
             }
         }
     };
-    let report = RepairReport { outcome, files };
+    let report = RepairReport {
+        outcome,
+        files,
+        needed_bytes,
+    };
     announce(ports, &title, &report);
     for (level, message) in said {
         line(ports, level, LineSource::App, message);
@@ -747,7 +808,7 @@ mod tests {
         looks: RefCell<u32>,
         /// Whether a GameLib window is in front.
         front: bool,
-        counts: RefCell<Vec<Option<u64>>>,
+        fills: RefCell<Vec<Fill>>,
         native: bool,
         wait: Option<SteamWait>,
         validated: RefCell<u32>,
@@ -764,7 +825,7 @@ mod tests {
                 down: false,
                 looks: RefCell::default(),
                 front: false,
-                counts: RefCell::default(),
+                fills: RefCell::default(),
                 native: false,
                 wait: None,
                 validated: RefCell::default(),
@@ -794,9 +855,9 @@ mod tests {
         fn title(&self) -> String {
             "Fixture".to_string()
         }
-        fn notify(&self, _title: &str, body: &Text, count: Option<u64>) {
+        fn notify(&self, _title: &str, body: &Text, fill: Fill) {
             self.notices.borrow_mut().push(*body);
-            self.counts.borrow_mut().push(count);
+            self.fills.borrow_mut().push(fill);
         }
         fn log(&self, line: &RepairLine) {
             self.lines.borrow_mut().push(line.clone());
@@ -843,6 +904,7 @@ mod tests {
         RepairReport {
             outcome,
             files: None,
+            needed_bytes: None,
         }
     }
 
@@ -850,6 +912,15 @@ mod tests {
         RepairReport {
             outcome: VerifyOutcome::Repaired,
             files: Some(files),
+            needed_bytes: None,
+        }
+    }
+
+    fn no_space(needed_bytes: Option<u64>) -> RepairReport {
+        RepairReport {
+            outcome: VerifyOutcome::NotEnoughSpace,
+            files: None,
+            needed_bytes,
         }
     }
 
@@ -896,7 +967,7 @@ mod tests {
         let (report, fake) = printed(Runner::Legendary, &stderr, "");
         assert_eq!(report, repaired(3));
         assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT]);
-        assert_eq!(*fake.counts.borrow(), [Some(3)]);
+        assert_eq!(*fake.fills.borrow(), [Fill::Count(3)]);
 
         let crlf = stderr.replace('\n', "\r\n");
         assert_eq!(printed(Runner::Legendary, &crlf, "").0, repaired(3));
@@ -943,7 +1014,7 @@ mod tests {
         );
         assert_eq!(report, repaired(1));
         assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT]);
-        assert_eq!(*fake.counts.borrow(), [Some(1)]);
+        assert_eq!(*fake.fills.borrow(), [Fill::Count(1)]);
 
         for clean in ["[V1] ", "[V2] ", "[LINUX] "] {
             let stderr = format!("{clean}INFO: All files look good");
@@ -983,22 +1054,66 @@ mod tests {
             let (report, fake) = checked(json!({ "damaged": 3, "left": 0 }), complete, stdout);
             assert_eq!(report, repaired(3), "{stdout}");
             assert_eq!(*fake.notices.borrow(), [REPAIRED_COUNT], "{stdout}");
-            assert_eq!(*fake.counts.borrow(), [Some(3)], "{stdout}");
+            assert_eq!(*fake.fills.borrow(), [Fill::Count(3)], "{stdout}");
         }
 
-        let space = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
-        for (stderr, reason) in [
-            (space.as_str(), "there is not enough free disk space"),
-            (complete, "some files are still missing or damaged"),
+        let (report, fake) = checked(json!({ "damaged": 3, "left": 1 }), complete, "");
+        assert_eq!(report, of(VerifyOutcome::Failed));
+        assert_eq!(*fake.notices.borrow(), [FAILED]);
+        assert_eq!(
+            errors(&fake),
+            [format!(
+                "Amazon Games did not verify {APP}: some files are still missing or damaged"
+            )]
+        );
+    }
+
+    /// The answer of an Amazon Verify that nile refused for too little space.
+    fn refused_for_space(needed: Value) -> Value {
+        json!({
+            "stderr": "ERROR [DOWNLOAD]:\t Not enough space available\nINFO [CLI]:\t Download complete",
+            "stdout": "",
+            "check": { "damaged": 3, "left": 3 },
+            "neededBytes": needed,
+        })
+    }
+
+    #[test]
+    fn repair_amazon_without_the_space_says_so_and_how_much_it_needs() {
+        for (needed, report, text, fill) in [
+            (
+                json!(3_500_000_000u64),
+                no_space(Some(3_500_000_000)),
+                NO_SPACE_SIZE,
+                Fill::Size(3_500_000_000),
+            ),
+            (Value::Null, no_space(None), NO_SPACE, Fill::Nothing),
+            (json!("3"), no_space(None), NO_SPACE, Fill::Nothing),
         ] {
-            let (report, fake) = checked(json!({ "damaged": 3, "left": 1 }), stderr, "");
-            assert_eq!(report, of(VerifyOutcome::Failed), "{reason}");
-            assert_eq!(*fake.notices.borrow(), [FAILED], "{reason}");
+            let mut fake = Fake::answering(Ok(refused_for_space(needed)));
+            // The cause is known, so the connection is not asked about.
+            fake.down = true;
+            assert_eq!(run(Runner::Nile, &fake), report);
+            assert_eq!(*fake.looks.borrow(), 0);
+            assert_eq!(*fake.notices.borrow(), [text]);
+            assert_eq!(*fake.fills.borrow(), [fill]);
+            assert_eq!(*fake.statuses.borrow(), [REPAIRING, DONE]);
             assert_eq!(
                 errors(&fake),
-                [format!("Amazon Games did not verify {APP}: {reason}")]
+                [format!(
+                    "Amazon Games did not verify {APP}: there is not enough free disk space"
+                )]
             );
         }
+        assert_eq!(
+            json!(no_space(Some(7))),
+            json!({ "outcome": "notEnoughSpace", "neededBytes": 7 })
+        );
+
+        // All files are right after the run: what nile said on the way does not count.
+        let mut answer = refused_for_space(json!(7));
+        answer["check"] = json!({ "damaged": 3, "left": 0 });
+        assert_eq!(run(Runner::Nile, &Fake::answering(Ok(answer))), repaired(3));
     }
 
     #[test]
@@ -1017,7 +1132,7 @@ mod tests {
             assert_eq!(*fake.notices.borrow(), [UNCONFIRMED], "{check}");
             assert_eq!(
                 checked(check.clone(), &space, "").0,
-                of(VerifyOutcome::Failed),
+                no_space(None),
                 "{check}"
             );
         }
@@ -1052,7 +1167,7 @@ mod tests {
     #[test]
     fn repair_every_refusal_and_failure_row_says_so_and_quotes_nothing() {
         use Runner::{Gog, Legendary, Nile};
-        use VerifyOutcome::{Busy, Failed};
+        use VerifyOutcome::{Busy, Failed, NotEnoughSpace};
         let amazon_ok = "INFO [CLI]:\t Download complete";
         let rows: [(Runner, &str, &str, VerifyOutcome); 14] = [
             (Legendary, "[cli] CRITICAL: Failed to acquire installed data lock, only one instance of Legendary may install/import/move applications at a time.", "", Busy),
@@ -1067,7 +1182,7 @@ mod tests {
             (Gog, "[TASK_EXEC] CRITICAL: Task writer failed SECRET", "", Failed),
             (Nile, "ERROR [CLI]:\t Couldn't find what you are looking for SECRET", "", Failed),
             (Nile, "ERROR [DOWNLOAD]:\t Unable to load manifest SECRET", "", Failed),
-            (Nile, "ERROR [DOWNLOAD]:\t Not enough space available", "", Failed),
+            (Nile, "ERROR [DOWNLOAD]:\t Not enough space available", "", NotEnoughSpace),
             (Nile, "", "Checksum error for SECRET/file.bin", Failed),
         ];
         for (runner, stderr, stdout, outcome) in rows {
@@ -1080,7 +1195,11 @@ mod tests {
             let (report, fake) = printed(runner, &format!("{stderr}\n{tail}"), stdout);
             let row = format!("{stderr}{stdout}");
             assert_eq!(report, of(outcome), "{row}");
-            let said = if outcome == Busy { BUSY } else { FAILED };
+            let said = match outcome {
+                Busy => BUSY,
+                NotEnoughSpace => NO_SPACE,
+                _ => FAILED,
+            };
             assert_eq!(*fake.notices.borrow(), [said], "{row}");
             let errors = errors(&fake);
             assert_eq!(errors.len(), 1, "{row}: {errors:?}");
@@ -1418,7 +1537,7 @@ mod tests {
 
     /// Every way a Verify ends, each over a fresh fake: the runner, the fake, the report and the text it is said with.
     fn endings() -> Vec<(Runner, Fake, RepairReport, Option<Text>)> {
-        use Runner::{Gog, Legendary, Steam};
+        use Runner::{Gog, Legendary, Nile, Steam};
         use VerifyOutcome as Outcome;
         let fake = |answer: Value| Fake::answering(Ok(answer));
         let printed = |stderr: &str| fake(json!({ "stderr": stderr, "stdout": "" }));
@@ -1472,6 +1591,12 @@ mod tests {
                 Some(FAILED),
             ),
             (
+                Nile,
+                fake(refused_for_space(json!(7))),
+                no_space(Some(7)),
+                Some(NO_SPACE_SIZE),
+            ),
+            (
                 Gog,
                 refused("gog_repair:already-running"),
                 of(Outcome::Busy),
@@ -1512,8 +1637,8 @@ mod tests {
             assert_eq!(run(runner, &fake), report, "{said:?}");
             let notices: Vec<Text> = said.into_iter().collect();
             assert_eq!(*fake.notices.borrow(), notices, "{report:?}");
-            let counts: Vec<Option<u64>> = said.map(|_| report.files).into_iter().collect();
-            assert_eq!(*fake.counts.borrow(), counts, "{report:?}");
+            let fills: Vec<Fill> = said.map(|_| report.fill()).into_iter().collect();
+            assert_eq!(*fake.fills.borrow(), fills, "{report:?}");
         }
     }
 
@@ -1540,6 +1665,7 @@ mod tests {
             Outcome::Unconfirmed,
             Outcome::PartlyChecked,
             Outcome::Failed,
+            Outcome::NotEnoughSpace,
             Outcome::Busy,
             Outcome::HandedOffToSteam,
             Outcome::NeedsSteamRestart,
@@ -1549,16 +1675,20 @@ mod tests {
         ];
         let mut texts: Vec<Text> = Vec::new();
         for outcome in outcomes {
-            for files in [None, Some(3)] {
-                match text_of(&RepairReport { outcome, files }) {
+            for number in [None, Some(3)] {
+                match text_of(&RepairReport {
+                    outcome,
+                    files: number,
+                    needed_bytes: number,
+                }) {
                     Some(text) if !texts.contains(&text) => texts.push(text),
                     Some(_) => {}
                     None => assert_eq!(outcome, Outcome::Stopped),
                 }
             }
         }
-        // Every outcome but the stop, and the counted repair.
-        assert_eq!(texts.len(), 12, "{texts:?}");
+        // Every outcome but the stop, the counted repair and the known size.
+        assert_eq!(texts.len(), 14, "{texts:?}");
 
         for text in texts {
             let (catalog, path) = match text.key.split_once(':') {

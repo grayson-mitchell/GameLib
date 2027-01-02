@@ -242,6 +242,7 @@ export type VerifyResult = {
     | 'unconfirmed'
     | 'partlyChecked'
     | 'failed'
+    | 'notEnoughSpace'
     | 'busy'
     | 'handedOffToSteam'
     | 'needsSteamRestart'
@@ -250,6 +251,8 @@ export type VerifyResult = {
     | 'offline'
   /** The damaged files put right: only with `repaired`, where the store counts them. */
   files?: number
+  /** The free disk space the store asks for: only with `notEnoughSpace`, where it is known. */
+  neededBytes?: number
 }
 
 /** How one Wine or Proton install ended, as `installWineVersion` answers it (quick 261227-hqh). */

@@ -338,7 +338,8 @@
                 "removeAllCopies": "Couldn't remove every Steam install. Details are in the log.",
                 "setFolder": "Couldn't set the install folder. Details are in the log.",
                 "uninstall": "Uninstall failed. Details are in the log.",
-                "verify": "Verify failed. Details are in the log."
+                "verify": "Verify failed. Details are in the log.",
+                "verifyNoSpace": "Verify failed. There is not enough free disk space."
             },
             "installSize": "Install size",
             "interruptedMove": {
@@ -416,6 +417,8 @@
             "verify": "Verify",
             "verifyResult": {
                 "busy": "Another task for this game or store is still running. Try Verify again when it has finished.",
+                "noSpace": "There isn't enough free disk space to verify this game. The store needs room for the whole game.",
+                "noSpaceSize": "There isn't enough free disk space to verify this game. The store needs {{size}} free, the size of the whole game.",
                 "offline": "You're offline. Verify needs an internet connection.",
                 "partlyChecked": "Only part of this game could be checked. Everything that could be checked is fine now.",
                 "repairedCount_one": "Repaired {{count}} damaged file",

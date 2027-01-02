@@ -14,6 +14,7 @@ type ActionOutcome =
       kind: 'verify'
       outcome: VerifyResult['outcome']
       files?: number
+      neededBytes?: number
     })
   | {
       kind: 'wineInstall'
@@ -67,13 +68,14 @@ export function pushVerifyOutcome(
   game: VerifiedGame,
   result: VerifyResult
 ): void {
-  const { outcome, files } = result
+  const { outcome, files, neededBytes } = result
   if (outcome === 'stopped') return
   useActionOutcomeNotice.getState().push({
     ...game,
     kind: 'verify',
     outcome,
-    ...(files !== undefined ? { files } : {})
+    ...(files !== undefined ? { files } : {}),
+    ...(neededBytes !== undefined ? { neededBytes } : {})
   })
 }
 

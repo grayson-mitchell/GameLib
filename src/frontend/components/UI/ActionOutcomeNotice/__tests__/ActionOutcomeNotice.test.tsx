@@ -55,6 +55,16 @@ describe('ActionOutcomeNotice', () => {
     [{ outcome: 'finished' }, 'Finished Repairing', 'success'],
     [{ outcome: 'failed' }, 'Verify failed. Details are in the log.', 'failed'],
     [
+      { outcome: 'notEnoughSpace', neededBytes: 3543348019 },
+      "There isn't enough free disk space to verify this game. The store needs 3.3 GiB free, the size of the whole game.",
+      'failed'
+    ],
+    [
+      { outcome: 'notEnoughSpace' },
+      "There isn't enough free disk space to verify this game. The store needs room for the whole game.",
+      'failed'
+    ],
+    [
       { outcome: 'unconfirmed' },
       "The store's check ended without saying how it went. Verify again to be sure, or see the log.",
       'neutral'

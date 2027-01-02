@@ -33,7 +33,7 @@ use gamelib_app::kill::{
     kill as kill_body, KillLevel, KillLine, KillPorts, KillRequest, KillSource,
 };
 use gamelib_app::repair::{
-    repair as repair_body, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts,
+    repair as repair_body, Fill, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts,
     RepairReport, RepairRequest, SteamWait, Text,
 };
 use gamelib_app::uninstall::{Runner, StatusUpdate};
@@ -41,6 +41,7 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_i18n::Catalog;
+use gamelib_info::sysinfo::format::filesize;
 use gamelib_log::{Level, Prefix};
 use gamelib_steambridge::orchestrate::cancel::cancel_app;
 use gamelib_steambridge::orchestrate::maintenance::run_verify;
@@ -82,8 +83,8 @@ pub(crate) trait RepairShell: Send + Sync {
     fn validate(&self, args: &[Value]) -> Result<Value, String>;
     /// Whether a GameLib window is in front, false when it cannot be told.
     fn in_front(&self) -> bool;
-    /// The text in the profile's language, with `count` filled into a counted one.
-    fn translate(&self, text: &Text, count: Option<u64>) -> String;
+    /// The text in the profile's language, with `fill` in it.
+    fn translate(&self, text: &Text, fill: Fill) -> String;
     /// Shows an OS notification.
     fn notify(&self, title: &str, body: &str);
 }
@@ -143,8 +144,8 @@ impl RepairPorts for ProdPorts<'_> {
             .to_string()
     }
 
-    fn notify(&self, title: &str, body: &Text, count: Option<u64>) {
-        let body = self.env.shell.translate(body, count);
+    fn notify(&self, title: &str, body: &Text, fill: Fill) {
+        let body = self.env.shell.translate(body, fill);
         self.env.shell.notify(title, &body);
     }
 
@@ -307,13 +308,17 @@ fn steam_wait_of(decision: PlayDecision) -> Option<SteamWait> {
     }
 }
 
-/// `text` in `catalog`'s language, with `count` filled into a counted one.
-fn rendered(catalog: &Catalog, text: &Text, count: Option<u64>) -> String {
-    let none = Map::new();
-    match count {
-        Some(count) => catalog.t_count(text.key, text.default, count, &none),
-        None => catalog.t_unescaped(text.key, text.default, &none),
+/// `text` in `catalog`'s language, with `fill` in it. A size reads as the app's own sizes do.
+fn rendered(catalog: &Catalog, text: &Text, fill: Fill) -> String {
+    let mut params = Map::new();
+    match fill {
+        Fill::Count(count) => return catalog.t_count(text.key, text.default, count, &params),
+        Fill::Size(bytes) => {
+            params.insert("size".to_string(), json!(filesize(bytes as f64, true)));
+        }
+        Fill::Nothing => {}
     }
+    catalog.t_unescaped(text.key, text.default, &params)
 }
 
 /// The shell's own bodies, called in process.
@@ -373,8 +378,8 @@ impl RepairShell for ProdShell {
         app_shell_native::app_in_front(&self.host, gamelib_core::shutdown::global())
     }
 
-    fn translate(&self, text: &Text, count: Option<u64>) -> String {
-        rendered(&self.engine.i18n.current(), text, count)
+    fn translate(&self, text: &Text, fill: Fill) -> String {
+        rendered(&self.engine.i18n.current(), text, fill)
     }
 
     fn notify(&self, title: &str, body: &str) {
@@ -866,7 +871,7 @@ impl KillShell for ProdKill {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_app::repair::{OFFLINE, REPAIRED_COUNT, UNCONFIRMED};
+    use gamelib_app::repair::{NO_SPACE_SIZE, OFFLINE, REPAIRED_COUNT, UNCONFIRMED};
     use gamelib_testutil::FakeHome;
     use std::fs;
     use std::sync::Mutex;
@@ -958,8 +963,8 @@ mod tests {
             self.front
         }
 
-        fn translate(&self, text: &Text, count: Option<u64>) -> String {
-            rendered(&english(), text, count)
+        fn translate(&self, text: &Text, fill: Fill) -> String {
+            rendered(&english(), text, fill)
         }
 
         fn notify(&self, title: &str, body: &str) {
@@ -1181,8 +1186,16 @@ mod tests {
             ("notify", json!(["Fixture", "Repaired 2 damaged files"]))
         );
         assert_eq!(
-            rendered(&english(), &REPAIRED_COUNT, Some(1)),
+            rendered(&english(), &REPAIRED_COUNT, Fill::Count(1)),
             "Repaired 1 damaged file"
+        );
+    }
+
+    #[test]
+    fn game_control_native_the_needed_space_is_said_as_a_size() {
+        assert_eq!(
+            rendered(&english(), &NO_SPACE_SIZE, Fill::Size(3_543_348_019)),
+            "There isn't enough free disk space to verify this game. The store needs 3.3 GiB free, the size of the whole game."
         );
     }
 

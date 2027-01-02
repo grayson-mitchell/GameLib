@@ -15,7 +15,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::repair::{
-    repair, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts, RepairRequest,
+    repair, Fill, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts, RepairRequest,
     SteamWait, Text,
 };
 use gamelib_app::uninstall::{Runner, StatusUpdate};
@@ -303,7 +303,7 @@ impl RepairPorts for Scripted<'_> {
         text(&self.input["title"])
     }
 
-    fn notify(&self, title: &str, body: &Text, _count: Option<u64>) {
+    fn notify(&self, title: &str, body: &Text, _fill: Fill) {
         self.is(json!({ "notify": { "title": title, "body": body.key } }));
     }
 

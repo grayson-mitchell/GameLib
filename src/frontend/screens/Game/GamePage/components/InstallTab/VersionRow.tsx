@@ -68,7 +68,8 @@ const ChangeVersionAction = ({
  * Verify starts at once with no confirmation (D-13) and answers how it ended
  * (quick 261227-hqh). Every ending but a stop goes to an outcome notice,
  * whatever page is open (quick 261231-eq7). A failed answer and a rejection
- * also show inline with Retry (D-18). A failure found with the connection down
+ * also show inline with Retry (D-18), and the line says when too little free
+ * disk space was the cause (quick 270102-i7p). A failure found with the connection down
  * arrives as `offline` and has no Retry. The runner's own error dialog can
  * still come first for some failures; it does not say that Verify failed.
  * Update calls the page's `handleUpdate` unchanged. Both buttons read their
@@ -85,6 +86,7 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const { t } = useTranslation('gamelib')
   const { is, runner, gameInstallInfo } = useContext(GameContext)
   const verifyRow = useRowAction('repair', gameInfo.app_name)
+  const [noSpace, setNoSpace] = useState(false)
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
   const version = gameInfo.install.version
 
@@ -113,13 +115,15 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
         try {
           const result = await repair(game.appName, game.runner)
           pushVerifyOutcome(game, result)
+          setNoSpace(result.outcome === 'notEnoughSpace')
           return result
         } catch (error) {
           pushVerifyOutcome(game, { outcome: 'failed' })
+          setNoSpace(false)
           throw error
         }
       },
-      (result) => result.outcome === 'failed'
+      ({ outcome }) => outcome === 'failed' || outcome === 'notEnoughSpace'
     )
   }
 
@@ -167,10 +171,15 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
       failure={
         verifyRow.phase === 'failed'
           ? {
-              message: t(
-                'gamelib:gamepage.installTab.failure.verify',
-                'Verify failed. Details are in the log.'
-              ),
+              message: noSpace
+                ? t(
+                    'gamelib:gamepage.installTab.failure.verifyNoSpace',
+                    'Verify failed. There is not enough free disk space.'
+                  )
+                : t(
+                    'gamelib:gamepage.installTab.failure.verify',
+                    'Verify failed. Details are in the log.'
+                  ),
               retryLabel: t('gamelib:gamepage.installTab.retry', 'Retry'),
               onRetry: runVerify,
               retryDisabled: gates.verify.disabled,

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import * as fileSize from 'filesize'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faCircleCheck,
@@ -22,6 +23,9 @@ import './index.scss'
 // Quick 261227-hqh: how a Verify or a Wine install ended. No auto-hide, successes
 // too: either can run for a long time and the user may be away.
 
+// The same figures as the notification's (`filesize` in gamelib-info).
+const formatBytes = fileSize.partial({ base: 2 }) as (arg: unknown) => string
+
 const ROOT_CLASS = 'actionOutcomeNotice'
 
 type Tone = 'success' | 'failed' | 'neutral'
@@ -40,6 +44,7 @@ function toneOf(notice: QueuedActionOutcome): Tone {
     case 'finished':
       return 'success'
     case 'failed':
+    case 'notEnoughSpace':
       return 'failed'
     default:
       return 'neutral'
@@ -48,8 +53,7 @@ function toneOf(notice: QueuedActionOutcome): Tone {
 
 function verifyBody(
   t: TFunction,
-  outcome: VerifyResult['outcome'],
-  files: number | undefined
+  { outcome, files, neededBytes }: VerifyResult
 ): string {
   switch (outcome) {
     case 'clean':
@@ -69,6 +73,17 @@ function verifyBody(
         'gamelib:gamepage.installTab.failure.verify',
         'Verify failed. Details are in the log.'
       )
+    case 'notEnoughSpace':
+      return neededBytes === undefined
+        ? t(
+            'gamelib:gamepage.installTab.verifyResult.noSpace',
+            "There isn't enough free disk space to verify this game. The store needs room for the whole game."
+          )
+        : t(
+            'gamelib:gamepage.installTab.verifyResult.noSpaceSize',
+            "There isn't enough free disk space to verify this game. The store needs {{size}} free, the size of the whole game.",
+            { size: formatBytes(neededBytes) }
+          )
     case 'busy':
       return t(
         'gamelib:gamepage.installTab.verifyResult.busy',
@@ -192,7 +207,7 @@ function ActionOutcomeToast({ notice }: { notice: QueuedActionOutcome }) {
           </div>
           <div className="noticeStackBody actionOutcomeNoticeBody">
             {notice.kind === 'verify'
-              ? verifyBody(t, notice.outcome, notice.files)
+              ? verifyBody(t, notice)
               : wineBody(t, notice.step)}
           </div>
         </div>

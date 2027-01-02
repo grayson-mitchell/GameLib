@@ -1637,6 +1637,42 @@ async fn a_verify_says_how_many_files_were_damaged_and_how_many_still_are() {
     }
 }
 
+/// nile wants room for the whole installed version, whatever is damaged.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_without_the_space_says_how_much_the_whole_installed_game_needs() {
+    let whole: usize = GAME.iter().map(|(_, text)| text.len()).sum();
+    for (line, needed) in [
+        (
+            "ERROR [DOWNLOAD]:\t Not enough space available\n",
+            json!(whole),
+        ),
+        ("", Value::Null),
+    ] {
+        let stub = installed_game();
+        std::fs::remove_file(stub.file("data/a.pak")).unwrap();
+        let mut run = stub.verify_run(&[]);
+        run.pieces.insert(0, (Pipe::Stderr, line.to_string()));
+        let answer = stub.verify(&run).await;
+        assert_eq!(answer["neededBytes"], needed, "{line}");
+        assert_eq!(answer["check"], json!({ "damaged": 1, "left": 1 }));
+    }
+
+    // Without a manifest the size is not known.
+    let stub = installed_game();
+    std::fs::remove_file(stub.ctx().paths.manifest(APP).unwrap()).unwrap();
+    let mut run = stub.verify_run(&[]);
+    run.manifest = None;
+    run.pieces.insert(
+        0,
+        (
+            Pipe::Stderr,
+            "ERROR [DOWNLOAD]:\t Not enough space available\n".to_string(),
+        ),
+    );
+    let answer = stub.verify(&run).await;
+    assert!(answer.get("neededBytes").is_none(), "{answer}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_verify_run_that_failed_puts_the_manifest_and_record_back_and_counts_nothing() {
     let stub = installed_game();

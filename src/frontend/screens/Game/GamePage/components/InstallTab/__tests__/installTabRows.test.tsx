@@ -505,6 +505,30 @@ describe('VersionRow', () => {
       }
     )
 
+    it('names too little disk space as the cause, until another Verify fails', async () => {
+      mockApi.repair.mockResolvedValueOnce({
+        outcome: 'notEnoughSpace',
+        neededBytes: 7
+      })
+      mockApi.repair.mockResolvedValueOnce({ outcome: 'failed' })
+      const { done, rerender } = press()
+      await done
+
+      type Failure = { message: string; onRetry: () => Promise<void> }
+      const failure = () =>
+        (rerender() as ReactElement<Props>).props.failure as Failure
+      const first = failure()
+      expect(first.message).toBe(
+        'Verify failed. There is not enough free disk space.'
+      )
+      expect(notices()).toEqual([
+        { id: 1, ...verified, outcome: 'notEnoughSpace', neededBytes: 7 }
+      ])
+
+      await first.onRetry()
+      expect(failure().message).toBe('Verify failed. Details are in the log.')
+    })
+
     it('leaves one notice after a Retry that works', async () => {
       mockApi.repair.mockResolvedValueOnce({ outcome: 'failed' })
       mockApi.repair.mockResolvedValueOnce({ outcome: 'clean' })

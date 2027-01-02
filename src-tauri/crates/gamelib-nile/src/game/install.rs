@@ -29,6 +29,8 @@
 //!   ([`gamelib_core::helper_output::FileCheck`]) beside the run's `ExecResult`. `nile verify` stores the newest version's
 //!   manifest over the installed one, so that is read before the run and put back after it ([`super::before`]). Without a
 //!   manifest that can be compared with, nile runs alone and the answer has no counts.
+//!   nile asks for free space for every file of the installed version, however few are damaged, and stops when there is
+//!   less. The answer then carries that size ([`NEEDED_BYTES_FIELD`]).
 //! - **stop** ends the run registered under the app name, and a Verify that is reading files.
 //!
 //! **Cancel, pause and quit** end a run as before. An abort is read first and writes nothing. A quit drops the op, and the
@@ -40,7 +42,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gamelib_core::helper_output::{FailCause, FileCheck, Heard, Helper, FILE_CHECK_FIELD};
+use gamelib_core::helper_output::{
+    FailCause, FileCheck, Heard, Helper, OutputWatch, FILE_CHECK_FIELD, NEEDED_BYTES_FIELD,
+};
+use gamelib_core::process::Pipe;
 use gamelib_launch::runner::call_runner::{claim_abort_id, ExecResult, RunnerHost};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_launch::runner::watched::WatchedSink;
@@ -492,6 +497,20 @@ fn stopped_verify() -> Value {
     json!({ "stderr": "", "stdout": "", "abort": true })
 }
 
+/// Whether a finished run's output names a full disk.
+fn named_full_disk(res: &ExecResult) -> bool {
+    let mut watch = OutputWatch::new(Helper::Nile);
+    watch.chunk(Pipe::Stderr, &res.stderr);
+    watch.heard().disk_full
+}
+
+/// The size of every file of a manifest: the free space `nile verify` asks for.
+fn whole_size(manifest: &[u8]) -> Option<u64> {
+    manifest::read(manifest)?
+        .iter()
+        .try_fold(0u64, |sum, file| sum.checked_add(file.size))
+}
+
 async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<Value, String> {
     let game = game_info_or_stub(ctx, app);
     let install_path = match game.get("install").and_then(|i| i.get("install_path")) {
@@ -562,6 +581,11 @@ async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<V
         );
     }
     let mut answer = serde_json::to_value(&res).map_err(|_| "nile_repair:failed".to_string())?;
+    if named_full_disk(&res) {
+        if let Some(needed) = before.manifest().and_then(whole_size) {
+            answer[NEEDED_BYTES_FIELD] = json!(needed);
+        }
+    }
     if let Some(damaged) = damaged.filter(|_| res.error.is_none() && res.abort != Some(true)) {
         let count = damaged.len() as u64;
         let left = files::damaged_by_contents(folder, damaged, watch.token.clone()).await;

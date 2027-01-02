@@ -155,6 +155,10 @@ pub fn is_certificate_rejection(error: &str) -> bool {
 /// The key a store's answer carries a [`FileCheck`] under.
 pub const FILE_CHECK_FIELD: &str = "check";
 
+/// The key an Amazon Verify's answer carries the free space nile asks for under, in bytes. Only after a run that named a
+/// full disk, and only where the manifest could be read.
+pub const NEEDED_BYTES_FIELD: &str = "neededBytes";
+
 /// What a comparison of an Amazon game's files with its manifest found around a Verify, because nile never says whether it
 /// repaired anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
