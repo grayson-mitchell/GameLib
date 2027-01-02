@@ -46,7 +46,10 @@ Done on 2027-01-02 (quick 270102-ff3), tested in jsdom only, which has no layout
 - `a6f6d47027`: an open that resolves during a hold is followed by a hide, so a page cannot lie over a dialog.
 - `67bed2b8c1`: the notices no longer hide the store page. Dialogs, dropdowns, the tour and the login screens still do.
 
-What remains is looking at it live. Do each item on macOS with the frameless window on and off, on Windows and on Linux:
+Windows: passed live on 2027-01-02, by the operator with one run of `notices.mjs` (below): the notices could be read under every
+store page, and the store page stayed off the About box. That run does not open the tour or shrink the window.
+
+What remains is looking at it live on macOS, with the frameless window on and off, and on Linux. Do each item on both:
 
 - Arrive at each store page with a notice up: the page ends above the notice, and the notice can be read and dismissed.
 - A notice appears while a store page is open: the page shrinks, and grows back when the notice leaves. Judge whether the
