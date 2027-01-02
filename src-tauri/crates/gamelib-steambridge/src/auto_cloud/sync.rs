@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::rules::{matches_pattern, SaveFolder};
+use crate::clone::fs::guarded_remove;
 
 /// More files or bytes than this is not a save folder but a rule that names too much: nothing is copied.
 const MAX_FILES: usize = 50_000;
@@ -423,8 +424,14 @@ impl Backups {
             .collect();
         names.sort();
         let extra = names.len().saturating_sub(KEPT_BACKUPS);
+        let Some(root) = self.root.to_str() else {
+            return;
+        };
         for name in &names[..extra] {
-            let _ = fs::remove_dir_all(self.root.join(name));
+            if let Some(backup) = self.root.join(name).to_str() {
+                // One that stays is tried again after the next sync.
+                guarded_remove(root, backup);
+            }
         }
     }
 }

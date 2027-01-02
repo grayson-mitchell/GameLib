@@ -39,7 +39,8 @@ pub fn start(app: &tauri::AppHandle) {
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => listener,
         Err(error) => {
-            crate::shell_log(&format!("WARN: dev drive: cannot listen: {}", error.kind()));
+            let kind = error.kind();
+            crate::shell_log(&format!("WARN: dev drive: cannot listen: {kind}"));
             return;
         }
     };
@@ -61,14 +62,14 @@ fn answer(app: &tauri::AppHandle, mut stream: TcpStream, token: &str) -> std::io
         return Ok(());
     };
     let (send, receive) = mpsc::channel();
+    // Not `get_webview_window`: that finds nothing any more once a store page has been open.
     let evaluated = app
-        .get_webview_window(crate::MAIN_WINDOW_LABEL)
-        .is_some_and(|window| {
-            window
-                .eval_with_callback(script, move |value| {
-                    let _ = send.send(value);
-                })
-                .is_ok()
+        .get_webview(crate::MAIN_WINDOW_LABEL)
+        .is_some_and(|page| {
+            page.eval_with_callback(script, move |value| {
+                let _ = send.send(value);
+            })
+            .is_ok()
         });
     let value = evaluated
         .then(|| receive.recv_timeout(ANSWER_LIMIT).ok())
