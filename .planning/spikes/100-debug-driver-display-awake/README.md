@@ -81,6 +81,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **F8 on Windows:** `node needs-steam.mjs <appId> ...`, with Steam open or closed.
 - **I11:** `node wrong-date.mjs <runner> <app id> <minutes>`, started before a person changes the date. Claude is cut off while the date is wrong.
 - **I5:** `node amazon.mjs play|stop|uninstall|install <app id> <folder>`. `uninstall` really deletes the game. `early` is I12: it uninstalls while the details are read, so take the game out of `store_cache/nile_install_info.json` first, with GameLib closed.
+- **C10, C11:** `node resume-file.mjs uninstall|pause|quit|again <runner> <appId> [MB]`, in that order; start GameLib again after `quit`. `uninstall` really deletes the game, `pause` installs it.
+- **F21:** `node asked-note.mjs <appId>`, then `args-watch.mjs watch` while a person presses Play, then `asked-note.mjs <appId> clear`.
 - **C9 on Windows:** `node client-update.mjs <appId> <name> <minutes>`, while a person runs, pauses and resumes an update in Steam.
 - **F11 on Windows:** `node args-watch.mjs set <appId> <arguments>` and `watch <appId> <minutes>`, while a person presses Play and answers Steam.
 - **E1 to E4, E7, E10, E11:** `node uninstall-watch.mjs prepare <appId>` and `watch <appId> <minutes>`, while a person uninstalls the game.
@@ -98,6 +100,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **H2:** `node verify.mjs gog <appId> <file>` changes one byte of that file and lets the page's Verify repair it; with `intact` nothing is damaged.
   Too little space: `node move.mjs <runner> <appId> T:\Games`, then `node verify-full.mjs <runner> <appId> <file> T: [MB to leave free]`, which FILLS THE DISK UP, then `move.mjs` back.
   Copy the game's folder first and compare afterwards: Verify can change more than that file.
+- **H10:** the same with `nile` and two numbers, as `T: 1024 3410`: the MB to leave free for the first Verify and for the second.
 - **E9:** `node uninstall.mjs unadopted <appId>`, with Steam running and the game not installed. It installs the game and **deletes it**.
 - **E12:** `node uninstall.mjs closed <appId> <file in the game's folder>` first tries it with that file locked, then frees it and **deletes the game**.
   Take a file that is not among the game's newest. In GameLib, Install on the page of this game starts at once, without a box.
@@ -140,6 +143,10 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `amazon-windows.jsonl` | I5 pass |
 | `uninstall-windows-amazon-page-loading.jsonl` | I12: a run that proved nothing, as the details were cached, and the pass |
 | `gog-presence-windows.jsonl` | A16 pass: the times of the presence reports and of the token |
+| `launch-windows-asked-by-steam.jsonl` | F21 pass: the note, and Steam's question about the argument |
+| `verify-windows-amazon-says-space.jsonl` | H10 pass |
+| `resume-file-windows-epic.jsonl` | C10 pass: paused and quit inside a big file |
+| `resume-file-windows-gog.jsonl` | C11 pass, with a first Verify that put back two files GOG's setup had changed |
 | `client-update-windows.jsonl` | C9 pass on Windows, but for the percent |
 | `uninstall-windows-setting-off.jsonl` | E10 pass |
 | `launch-windows-arguments.jsonl` | F11 pass on Windows |

@@ -68,8 +68,8 @@ Use a 4 GB test disk and fill it at about a third of the download. One disk serv
 | C7 | Cancel a download that waits behind another | No entry | open | – | – | auto | ue7 20 |
 | C8 | Cancel, start the same one again, remove the old row | The new download goes on | open | – | – | auto | ue7 23 |
 | C9 | Let Steam update a game (switch its beta branch) | The row shows within 10 s and moves; pausing or quitting Steam removes it, resuming brings it back; row and badge go at the end. No percent is shown | pass | pass | open | click | gjo |
-| C10 | After the patched legendary is pinned: pause an Epic game with a big file (SOMA) in the middle of it and resume; then quit in the middle and start again | `install.log` has "Going on inside 1 half-written file(s)" and a smaller "Download size"; the percent goes on near where it was; Verify is clean | open | open | open | auto | fij |
-| C11 | After the patched gogdl is pinned: pause a GOG game with a big file in the middle of it and resume; then quit in the middle and start again. Linux: a native GOG game | `install.log` has "Going on inside 1 half-written file(s)"; the percent goes on near where it was; Verify is clean | open | open | open | auto | iwh |
+| C10 | After the patched legendary is pinned: pause an Epic game with a big file (SOMA) in the middle of it and resume; then quit in the middle and start again | `install.log` has "Going on inside 1 half-written file(s)" and a smaller "Download size"; the percent goes on near where it was; Verify is clean | open | pass | open | auto | fij |
+| C11 | After the patched gogdl is pinned: pause a GOG game with a big file in the middle of it and resume; then quit in the middle and start again. Linux: a native GOG game | `install.log` has "Going on inside 1 half-written file(s)"; the percent goes on near where it was; Verify is clean | open | pass | open | auto | iwh |
 
 ## D. Quit, sleep and moves
 
@@ -136,7 +136,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
 | F19 | All Will Fall: subscribed Workshop items | Seen in the game (the log line and the Workshop link passed) | open | – | – | eyes | tdo |
 | F20 | Install a 32-bit Mac game | Its Windows version is offered once | open | – | – | auto | c3h 6 |
-| F21 | Machinarium or another game that uses Steam, Launch without Steam on: type a launch argument, then clear it. Then play with one, Steam running | A note under the field while there is an argument, gone without one; note whether Steam asks about it | open | open | open | click | idd |
+| F21 | Machinarium or another game that uses Steam, Launch without Steam on: type a launch argument, then clear it. Then play with one, Steam running | A note under the field while there is an argument, gone without one; note whether Steam asks about it | open | pass | open | click | idd |
 
 ## G. GOG
 
@@ -169,7 +169,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | H7 | A real failure while online; and a result while a store tab is in front | "Verify failed" with Retry in the row, no notification. For the store tab see `2026-12-30-in-app-notices-are-hidden-behind-store-pages.md` first | open | – | – | click | eq7 4, 7 |
 | H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
 | H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
-| H10 | Amazon: Verify a game with a damaged file and less free space than the whole game, on a build with `fb9a96e1b6` | In the app and in the notification: "There isn't enough free disk space to verify this game. The store needs ... free, the size of the whole game." The Version row says it is the space, with Retry. With that much free, "Repaired 1 damaged file" | – | open | – | auto | i7p |
+| H10 | Amazon: Verify a game with a damaged file and less free space than the whole game, on a build with `fb9a96e1b6` | In the app and in the notification: "There isn't enough free disk space to verify this game. The store needs ... free, the size of the whole game." The Version row says it is the space, with Retry. With that much free, "Repaired 1 damaged file" | – | pass | – | auto | i7p |
 
 ## I. Other stores and the game page
 
@@ -292,6 +292,18 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- C11: pass, 2027-01-02 (`resume-file-windows-gog.jsonl`), with Alan Wake, whose biggest file has 3050 MB. Paused with 300 MiB of it written: "Going on inside 1 half-written file(s), 270.00 MiB are
+  there already", 23 % after 22 %. GameLib quit with 1520 MiB written: it went on at 1490 MiB, 36 % after 34 %. The first Verify said "Repaired 2 damaged files", the second "All files verified". The two
+  are not the download's: GOG's setup rewrites `unins000.dat` and `Launch Alan Wake.lnk`, and Verify puts back the ones GOG shipped, which name folders of GOG's own PC. So the first Verify of such a
+  game says damaged when nothing is. The uninstall after it still left nothing behind (folder, Start menu, registry).
+- C10: pass, 2027-01-02 (`resume-file-windows-epic.jsonl`), with Trash Goblin 1.6.5 instead of SOMA. Paused at 302 MB of a 659 MB file: "Going on inside 1 half-written file(s), 278.14 MiB are
+  there already", and the download size went from 1802 to 1517 MiB. GameLib quit at 692 MB of a 1478 MB file (the script answered its question, but lost the text). After the start the download waits as "Paused", and Resume
+  went on at 658.85 MiB, 38 % where it had been 39 %. Verify is clean, and all 659 files have the checksums they had before the uninstall.
+- F21: pass, 2027-01-02 (`launch-windows-asked-by-steam.jsonl`), with Oppidum. The note comes with an argument, goes without one, and is not there with Launch without Steam off. Steam on
+  Windows does ask: the game ended 3 s after its start and called Steam, and Steam waited for an answer (`ShowGameArgs`), seen by the operator. Allowed, the game started with the
+  argument, and GameLib turned the setting off with its notice. Steam asked again at the next Play, which went through Steam.
+- H10: pass, 2027-01-02 (`verify-windows-amazon-says-space.jsonl`), with Squirrel with a Gun on the 8 GB test disk. With 1 GB free, the notice and the notification say "The store needs
+  3.33 GiB free, the size of the whole game.", and the Version row "Verify failed. There is not enough free disk space." with Retry. With 3410 MiB free (3.33 GiB), "Repaired 1 damaged file".
 - A16: pass, 2027-01-02 (`gog-presence-windows.jsonl`), open and signed in from 17:07 to 18:24. 16 presence reports, one every 5 minutes, and no 401. The token was renewed at 18:07:26, just
   as a report was due, and that report went out a second later.
 - I12: pass, 2027-01-02 (`uninstall-windows-amazon-page-loading.jsonl`), with Squirrel with a Gun. GameLib read its details from 18:25:42 to 18:25:45, and the uninstall ran and ended within

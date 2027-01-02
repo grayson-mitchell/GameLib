@@ -1,15 +1,16 @@
 // LIVE-CHECKS H2 on Windows, too little space: one byte of a file is changed, the disk is filled up, and Verify must say that it failed.
 // Then the space is free again and a second Verify repairs the file. The game must be on a small test disk (see disk-full.mjs, move.mjs):
 // this FILLS THE DISK UP. One filler file does that; it only grows and shrinks. Keep a copy of the file.
-// Usage: node verify-full.mjs <runner> <appId> <file in the game's folder> <drive, as T:> [MB to leave free, 0 by default]
+// Usage: node verify-full.mjs <runner> <appId> <file in the game's folder> <drive, as T:> [MB to leave free, 0 by default] [MB to leave free for the second Verify, all by default]
+// H10 (Amazon): the same run; `said` shows whether the notice, the notification and the Version row name the space.
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, ftruncateSync, openSync, readdirSync, readFileSync, statSync, statfsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { go, logFolder, page, sleep, until } from './drive.mjs'
-import { check, finish, logLines, main, markLog, notices } from './games.mjs'
+import { check, finish, log, logLines, main, markLog, notices } from './games.mjs'
 import { toasts } from './toasts.mjs'
 
-const [runner, id, file, drive, mb = '0'] = process.argv.slice(2)
+const [runner, id, file, drive, mb = '0', later] = process.argv.slice(2)
 const root = `${drive}\\`
 const filler = join(root, 'filler.bin')
 const free = () => { const s = statfsSync(root); return s.bavail * s.bsize }
@@ -63,7 +64,10 @@ try {
   const still = await info()
   check('H2 with too little space, Verify says that it failed', /fail|couldn.t|could not|not enough|full/i.test(text) && !/Repaired \d|All files verified|Finished Repairing/.test(text), { freeMb: Math.round(free() / (1 << 20)), ...first })
   check('H2 the game is still installed, and nothing is lost but the file', still.installed && before.every((f) => f === file.replaceAll('/', '\\') || existsSync(join(game.folder, f))), { installed: still.installed, button: await main(), file: existsSync(path) ? { size: statSync(path).size, state: sum(path) === good.sum ? 'good' : 'damaged' } : 'gone', extra })
-  resize(0)
+  const all = [first.shown, first.told, first.near].map((x) => x.join('\n'))
+  if (runner === 'nile') check('H10 the missing space is named in the app, the notification and the Version row', all.slice(0, 2).every((x) => /isn.t enough free disk space to verify this game\. The store needs [\d.,]+ \S+ free/.test(x)) && /not enough free disk space.*Retry/s.test(all[2]), { said: all })
+  resize(later ? (statSync(filler).size + free() - Number(later) * (1 << 20)) : 0)
+  log({ freeForSecondMb: Math.round(free() / (1 << 20)) })
   const second = await verify(game.title)
   check('H2 with space again, Verify repairs it', existsSync(path) && sum(path) === good.sum && /Repaired 1 damaged file\b/.test([...second.shown, ...second.told].join('\n')), second)
   check('H2 the same files as before', JSON.stringify(list(game.folder)) === JSON.stringify(before), { files: before.length, extra: list(game.folder).filter((f) => !before.includes(f)) })
