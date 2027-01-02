@@ -81,6 +81,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **F8 on Windows:** `node needs-steam.mjs <appId> ...`, with Steam open or closed.
 - **I11:** `node wrong-date.mjs <runner> <app id> <minutes>`, started before a person changes the date. Claude is cut off while the date is wrong.
 - **I5:** `node amazon.mjs play|stop|uninstall|install <app id> <folder>`. `uninstall` really deletes the game. `early` is I12: it uninstalls while the details are read, so take the game out of `store_cache/nile_install_info.json` first, with GameLib closed.
+- **I13:** `node uninstall-early.mjs install <appId>`, then `forget` with GameLib closed, then `early` after a fresh start. It deletes the game; Windows asks twice in all.
 - **C10, C11:** `node resume-file.mjs uninstall|pause|quit|again <runner> <appId> [MB]`, in that order; start GameLib again after `quit`. `uninstall` really deletes the game, `pause` installs it.
 - **F21:** `node asked-note.mjs <appId>`, then `args-watch.mjs watch` while a person presses Play, then `asked-note.mjs <appId> clear`.
 - **C9 on Windows:** `node client-update.mjs <appId> <name> <minutes>`, while a person runs, pauses and resumes an update in Steam.
@@ -147,6 +148,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `verify-windows-amazon-says-space.jsonl` | H10 pass |
 | `resume-file-windows-epic.jsonl` | C10 pass: paused and quit inside a big file |
 | `resume-file-windows-gog.jsonl` | C11 pass, with a first Verify that put back two files GOG's setup had changed |
+| `uninstall-windows-gog-page-loading.jsonl` | I13 pass |
 | `client-update-windows.jsonl` | C9 pass on Windows, but for the percent |
 | `uninstall-windows-setting-off.jsonl` | E10 pass |
 | `launch-windows-arguments.jsonl` | F11 pass on Windows |

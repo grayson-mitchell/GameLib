@@ -187,7 +187,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
 | I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | pass | – | click | dm2 |
 | I12 | Open the page of an installed Amazon game whose details are not in `store_cache/nile_install_info.json` (kept 6 hours) and press Uninstall at once, on a build with `5e1b36f4e5` | It is uninstalled, no "Uninstall failed" | – | pass | – | auto | hxn |
-| I13 | Open the page of an installed GOG game whose details are not in `store_cache/gog_install_info.json` (kept 6 hours) and press Uninstall at once, on a build with `47b6600306` | It is uninstalled, no "Uninstall failed" | – | open | – | auto | sl3 |
+| I13 | Open the page of an installed GOG game whose details are not in `store_cache/gog_install_info.json` (kept 6 hours) and press Uninstall at once, on a build with `47b6600306` | It is uninstalled, no "Uninstall failed" | – | pass | – | auto | sl3 |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -292,10 +292,12 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- I13: pass, 2027-01-02 (`uninstall-windows-gog-page-loading.jsonl`), with Warbreeds, installed for it and its saved details taken out. Uninstall was confirmed 0.24 s after the page opened and ran from
+  20:51:13; the details came in at 20:51:15. No "Uninstall failed"; the empty `DATA/Saves` folder stays, as a save folder does.
 - C11: pass, 2027-01-02 (`resume-file-windows-gog.jsonl`), with Alan Wake, whose biggest file has 3050 MB. Paused with 300 MiB of it written: "Going on inside 1 half-written file(s), 270.00 MiB are
   there already", 23 % after 22 %. GameLib quit with 1520 MiB written: it went on at 1490 MiB, 36 % after 34 %. The first Verify said "Repaired 2 damaged files", the second "All files verified". The two
   are not the download's: GOG's setup rewrites `unins000.dat` and `Launch Alan Wake.lnk`, and Verify puts back the ones GOG shipped, which name folders of GOG's own PC. So the first Verify of such a
-  game says damaged when nothing is. The uninstall after it still left nothing behind (folder, Start menu, registry).
+  game says damaged when nothing is. The uninstall after it still left nothing behind (folder, Start menu, registry). Todo `2027-01-02-gog-verify-undoes-what-the-setup-changed.md`.
 - C10: pass, 2027-01-02 (`resume-file-windows-epic.jsonl`), with Trash Goblin 1.6.5 instead of SOMA. Paused at 302 MB of a 659 MB file: "Going on inside 1 half-written file(s), 278.14 MiB are
   there already", and the download size went from 1802 to 1517 MiB. GameLib quit at 692 MB of a 1478 MB file (the script answered its question, but lost the text). After the start the download waits as "Paused", and Resume
   went on at 658.85 MiB, 38 % where it had been 39 %. Verify is clean, and all 659 files have the checksums they had before the uninstall.

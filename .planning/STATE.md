@@ -3241,7 +3241,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 270102-kgx | Fix the four failing rule tests on main | 2027-01-02 | 1abd7a4340 | — | [270102-kgx-fix-the-four-failing-rule-tests-on-main](./quick/270102-kgx-fix-the-four-failing-rule-tests-on-main/) |
 | 270102-m2l | Fix the failing Rust test workflow on main | 2027-01-02 | eeef1a164e | — | [270102-m2l-fix-the-failing-rust-test-workflow-on-ma](./quick/270102-m2l-fix-the-failing-rust-test-workflow-on-ma/) |
 | 270102-fast | Steam: the account marked `AutoLogin` counts as the current one when `loginusers.vdf` has no `MostRecent` (live check F15) | 2027-01-02 | 46666960cd | F15 passed on Windows; Mac not looked at | — |
-| 270102-sl3 | GOG: an uninstall right after opening the game's page is run, not refused | 2027-01-02 | 47b6600306 | live check I13 owed | [270102-sl3-fix-todo-gog-uninstall-refused-while-its](./quick/270102-sl3-fix-todo-gog-uninstall-refused-while-its/) |
+| 270102-sl3 | GOG: an uninstall right after opening the game's page is run, not refused | 2027-01-02 | 47b6600306 | live check I13 passed on Windows | [270102-sl3-fix-todo-gog-uninstall-refused-while-its](./quick/270102-sl3-fix-todo-gog-uninstall-refused-while-its/) |
 
 ## Session Continuity
 
