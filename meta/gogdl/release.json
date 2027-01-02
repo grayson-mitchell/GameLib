@@ -6,12 +6,12 @@
     "commit": "e72f6912da043a6e11f35ec0c7c111c00ad94015"
   },
   "version": "v1.4.1-gamelib.1",
-  "runId": null,
+  "runId": "53228865421",
   "digests": {
-    "gogdl_linux_x86_64": null,
-    "gogdl_linux_arm64": null,
-    "gogdl_windows_x86_64.exe": null,
-    "gogdl_windows_arm64.exe": null,
-    "gogdl_macOS_arm64_onedir.tar.gz": null
+    "gogdl_linux_x86_64": "6dd34b0ffbcdefb700677e1f30166b6dff416072a68a894094e038856e63330b",
+    "gogdl_linux_arm64": "eb827f08398fe3498cfe0ae06ce796a35857ca6ccc5a436d8e5d08add7e6cfac",
+    "gogdl_windows_x86_64.exe": "5c362870f9cc3b90ed7d6c45105718093b2360a7aa732663023e2bf7c51f7f4f",
+    "gogdl_windows_arm64.exe": "d8af91eb608bd582e3618a2a22e255c43f4e594624d9991cede84c3548980ae9",
+    "gogdl_macOS_arm64_onedir.tar.gz": "7adebb136f9b2442ca2bd1503ae3caa1484404cce5a130c8c5038a415afeb063"
   }
 }
