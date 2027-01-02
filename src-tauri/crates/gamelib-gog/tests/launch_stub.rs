@@ -175,6 +175,16 @@ fn world_with(game: GameCase, comet: bool) -> World {
         GameCase::Fails => common::scripted_case(&root, "launch-fails", "", "boom\n", 1),
         GameCase::Held => held_case(&root, "launch-held"),
     };
+    if comet && !matches!(game, GameCase::Held) {
+        // A game that ends at once has comet stopped, on a slow host before the stub run as comet has noted its pid.
+        let code = i32::from(matches!(game, GameCase::Fails));
+        std::fs::write(
+            case.join("meta.json"),
+            json!({ "exit": { "code": code, "signal": null }, "waitFor": comet_spawns.to_string_lossy() })
+                .to_string(),
+        )
+        .unwrap();
+    }
     std::fs::create_dir_all(root.join("GamesConfig")).unwrap();
     std::fs::write(
         root.join("GamesConfig").join(format!("{APP}.json")),

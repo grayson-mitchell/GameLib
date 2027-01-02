@@ -1042,7 +1042,8 @@ mod tests {
         let home = home_with_game(&w.app, &["Games"]);
         let steamapps = bridge_steamapps(home.path(), &w.app);
         let install_path = steamapps
-            .join("common/Hoard")
+            .join("common")
+            .join("Hoard")
             .to_string_lossy()
             .into_owned();
         w.ictx.user_home = home.path().to_path_buf();

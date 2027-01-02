@@ -9,7 +9,8 @@
 //!   plain write that creates no folder, before the replay, as the real gogdl writes `auth.json` before it prints: when
 //!   the write fails it prints one line on stderr and exits 1 with nothing on stdout, as the real gogdl does. Optional
 //!   `"manifest"` (a file name) makes the stub write `{}` to that name in gogdl's manifests folder under
-//!   `GOGDL_CONFIG_PATH` after the replay, as the real gogdl writes a manifest when a download ends. The
+//!   `GOGDL_CONFIG_PATH` after the replay, as the real gogdl writes a manifest when a download ends. Optional
+//!   `"waitFor"` (a file path) makes the stub wait, at most [`WAIT_LIMIT`], until that file has content before it exits. The
 //!   other keys (`gogdlVersion`, `capturedOn`, `source`, `owedLive`, `argv`, `env`, `redaction`) describe the
 //!   capture and are not read here.
 //!
@@ -42,6 +43,8 @@ use serde_json::{json, Value};
 
 /// The longest a chunk's recorded delay is honoured.
 const MAX_DELAY_MS: u64 = 5;
+/// The longest a case's `waitFor` file is waited for.
+const WAIT_LIMIT: Duration = Duration::from_secs(30);
 
 fn fail(message: &str) -> ! {
     eprintln!("gamelib-gog-stub: {message}");
@@ -162,6 +165,17 @@ fn write_manifest(name: &str) {
     }
 }
 
+/// Waits until `path` has content, or fails at [`WAIT_LIMIT`].
+fn wait_for(path: &Path) {
+    let waited = std::time::Instant::now();
+    while std::fs::metadata(path).map_or(0, |m| m.len()) == 0 {
+        if waited.elapsed() > WAIT_LIMIT {
+            fail("the waitFor file never had content");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// Sleeps until killed.
 fn hold() -> ! {
     loop {
@@ -220,6 +234,9 @@ fn main() {
     }
     if meta.get("hold").and_then(Value::as_bool) == Some(true) {
         hold();
+    }
+    if let Some(path) = meta.get("waitFor").and_then(Value::as_str) {
+        wait_for(Path::new(path));
     }
     let exit_info = meta.get("exit");
     if let Some(signal) = exit_info

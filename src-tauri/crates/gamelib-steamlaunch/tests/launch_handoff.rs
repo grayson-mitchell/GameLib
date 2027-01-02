@@ -84,7 +84,10 @@ struct Timed {
     from_ms: u64,
     until_ms: u64,
 }
-const LIMIT: Duration = Duration::from_secs(10);
+/// How long a test waits in real time before it calls a watch stuck. A watch naps 100 ms of the virtual clock at a
+/// time, and each nap is a real sleep of 1 ms that took about 8 ms on the macOS runner, so 150 virtual seconds need
+/// about 12 real ones there.
+const LIMIT: Duration = Duration::from_secs(60);
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -3476,7 +3479,7 @@ fn a_play_after_the_resume_joins_the_resumed_follow() {
     let folder = tempfile::tempdir().expect("a temp app folder");
     keep_record(folder.path(), app, &[(5000, stamp(5000))]);
     let next = rig_keeping(app, folder.path());
-    next.world.script(5000, PARADOX_LAUNCHER, 0, 600_000);
+    next.world.script(5000, PARADOX_LAUNCHER, 0, 60_000);
     assert_eq!(next.resume(), counts(1, 0, 0));
     next.wait_statuses(1);
     let joined = watch::start_watch(&next.ctx, &next.watch, app, quick(), None);

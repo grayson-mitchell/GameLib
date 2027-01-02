@@ -81,6 +81,10 @@ jobs:
     # limit is 90 and the workspace test step carries its own 60-minute limit below, so a hang fails that
     # step with its log kept and the clippy ratchet still runs.
     timeout-minutes: 90
+    env:
+      # Each of the several hundred test binaries carries its own copy of the debug info, and together they filled the
+      # Linux runner's disk ("No space left on device"). A panic message names its file and line without it.
+      CARGO_PROFILE_DEV_DEBUG: '0'
     strategy:
       fail-fast: false
       matrix:

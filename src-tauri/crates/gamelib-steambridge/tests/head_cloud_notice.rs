@@ -1,6 +1,9 @@
 //! The Steam Cloud notices of a launch (261230-vn4, D-02): each verdict is one toast or none, the bridge route says
 //! cloud is off, the DRM route only that the saves may be old, and every word is in the English catalogue as written
 //! inline. The end-to-end half runs `head::run` over one recorded TCP Play with the launch op answering a verdict.
+//!
+//! POSIX only, as every binary over `head_rig`: the rig seeds its tree with modes and links.
+#![cfg(unix)]
 
 mod common;
 mod head_ports;
