@@ -6,6 +6,7 @@ import { use as registerI18nPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { act, cleanup, render } from '@testing-library/react'
 import type { Runner } from 'common/types'
+import type { SteamDirectLaunchView } from 'common/types/steam'
 import type { SettingsContextType } from 'frontend/types'
 import SettingsContext from 'frontend/screens/Settings/SettingsContext'
 import LauncherArgs from '../LauncherArgs'
@@ -25,16 +26,21 @@ const COMMAND_ERROR =
   'The %command% syntax from Steam is not valid as game arguments.'
 const ENV_ERROR = 'Environment variables must be configured in the table below.'
 
+const verdict = jest.fn()
+
 function ctx(
   isDefault: boolean,
   stored: string,
-  runner: Runner
+  runner: Runner,
+  withoutSteam: boolean
 ): SettingsContextType {
   return {
     getSetting: ((key: string, fallback: unknown) =>
       key === 'launcherArgs'
         ? stored
-        : fallback) as SettingsContextType['getSetting'],
+        : key === 'launchWithoutSteam'
+          ? withoutSteam
+          : fallback) as SettingsContextType['getSetting'],
     setSetting: jest.fn(),
     config: {},
     isDefault,
@@ -49,12 +55,15 @@ function ctx(
 async function mount(
   stored: string,
   isDefault = false,
-  runner: Runner = 'legendary'
+  runner: Runner = 'legendary',
+  withoutSteam = false
 ) {
   let result!: ReturnType<typeof render>
   await act(() => {
     result = render(
-      <SettingsContext.Provider value={ctx(isDefault, stored, runner)}>
+      <SettingsContext.Provider
+        value={ctx(isDefault, stored, runner, withoutSteam)}
+      >
         <LauncherArgs />
       </SettingsContext.Provider>
     )
@@ -66,6 +75,10 @@ async function mount(
 const errorText = (container: HTMLElement) =>
   container.querySelector('.error')?.textContent ?? null
 
+beforeEach(() => {
+  verdict.mockReset()
+  Object.assign(window, { api: { steamDirectLaunchVerdict: verdict } })
+})
 afterEach(cleanup)
 
 describe('LauncherArgs inline errors', () => {
@@ -121,4 +134,57 @@ describe('LauncherArgs inline errors', () => {
 
     expect(container.innerHTML).toBe('')
   })
+})
+
+describe('the note that Steam may ask about the arguments (270102-idd)', () => {
+  const note = (container: HTMLElement) =>
+    container.querySelector('.settingsWarning')?.textContent ?? null
+  const applies = (
+    warning: 'none' | 'steam-api' | 'unknown'
+  ): SteamDirectLaunchView => ({ applies: true, kind: 'mac-native', warning })
+
+  it.each(['steam-api', 'unknown'] as const)(
+    'shows for a %s verdict, without the typed text',
+    async (warning) => {
+      verdict.mockResolvedValue(applies(warning))
+      const { container } = await mount('-a secret', false, 'steam', true)
+
+      expect(verdict).toHaveBeenCalledWith('app')
+      expect(note(container)).toContain('Steam then asks you to allow')
+      expect(note(container)).not.toContain('secret')
+    }
+  )
+
+  it.each([
+    ['a game that does not use Steam', applies('none')],
+    ['a game with Steam DRM', { applies: false, reason: 'steam-drm' }]
+  ])('does not show for %s', async (_name, view) => {
+    verdict.mockResolvedValue(view)
+    const { container } = await mount('-a', false, 'steam', true)
+
+    expect(verdict).toHaveBeenCalledTimes(1)
+    expect(note(container)).toBeNull()
+  })
+
+  it('does not show when the verdict cannot be read', async () => {
+    verdict.mockRejectedValue(new Error('no'))
+    const { container } = await mount('-a', false, 'steam', true)
+
+    expect(note(container)).toBeNull()
+  })
+
+  it.each([
+    ['no arguments', ' ', 'steam', true],
+    ['the setting off', '-a', 'steam', false],
+    ['another store', '-a', 'legendary', true]
+  ] as const)(
+    'does not ask for a verdict with %s',
+    async (_name, stored, runner, withoutSteam) => {
+      verdict.mockResolvedValue(applies('steam-api'))
+      const { container } = await mount(stored, false, runner, withoutSteam)
+
+      expect(verdict).not.toHaveBeenCalled()
+      expect(note(container)).toBeNull()
+    }
+  )
 })

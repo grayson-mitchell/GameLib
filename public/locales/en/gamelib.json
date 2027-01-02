@@ -976,6 +976,7 @@
                 "label": "Game language"
             },
             "launchArguments": {
+                "askedBySteam": "Launch without Steam is on, but this game may still ask Steam to start it. Steam then asks you to allow these arguments, perhaps behind the game, and won't start the game again until you answer.",
                 "error": {
                     "loneBackslash": "This ends in a lone backslash. Remove it, or put a character after it.",
                     "unterminatedQuote": "A quote here is never closed. Add the closing quote."
