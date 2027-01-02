@@ -29,3 +29,8 @@ Without an argument Steam asks nothing. Avernum 5 in its bridge bottle got its a
 To decide. The question belongs to Steam and GameLib cannot answer it. Options: say so beside the arguments field when Launch without Steam is
 on and the verdict's warning is `steam-api`; or tell the user when Steam's log shows `ShowGameArgs` for a game GameLib started itself.
 Not known: whether Windows and Linux do the same.
+
+## Done 2027-01-02 (`c57781a1c0`)
+
+Quick 270102-idd: a note under the launch arguments says so before the game is started. Steam still asks. Live check F21 in
+`LIVE-CHECKS.md` is owed.

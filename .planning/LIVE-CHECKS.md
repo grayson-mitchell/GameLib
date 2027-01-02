@@ -126,7 +126,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F9 | A before and an after script | Each runs once | pass | pass | open | auto | vij 12 |
 | F10 | A Mac game and a bridge game without Steam | Both start as before | pass | – | – | auto | vij 14 |
 | F11 | Launch arguments through Steam, such as `-windowed`: allow; allow after 90 s; refuse; one with a space in quotes | Note whether Steam asks each time and what GameLib shows; the argument arrives whole | open | pass | open | click | vqa 1, 2, 3, 7 |
-| F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01); the rest passed | – | – | auto | vqa 4, 5, 6 |
+| F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01, now said in the settings: F21); the rest passed | – | – | auto | vqa 4, 5, 6 |
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | pass | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
 | F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | fail | open | click | hqg 3 |
@@ -135,6 +135,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
 | F19 | All Will Fall: subscribed Workshop items | Seen in the game (the log line and the Workshop link passed) | open | – | – | eyes | tdo |
 | F20 | Install a 32-bit Mac game | Its Windows version is offered once | open | – | – | auto | c3h 6 |
+| F21 | Machinarium or another game that uses Steam, Launch without Steam on: type a launch argument, then clear it. Then play with one, Steam running | A note under the field while there is an argument, gone without one; note whether Steam asks about it | open | open | open | click | idd |
 
 ## G. GOG
 
@@ -416,6 +417,7 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | hqe, hqf, hqg, hqh | Summaries 261227-hqe to 261227-hqh; todo `2026-12-27-live-checks-of-batch-261227-hqd.md` |
 | hoe | Summary 270102-hoe |
 | hxn | Summary 270102-hxn |
+| idd | Summary 270102-idd |
 | c3e to c3k, fx4 | Summaries 261229-c3e to 261229-c3k and 261229-fx4; todo `2026-12-29-live-checks-of-batch-261229-c3d.md` |
 | 8i2 | `2026-12-28-live-checks-of-failed-installs-and-updates.md` |
 | ue7 | `2026-12-29-live-checks-of-the-steam-uninstall-fixes.md` |
