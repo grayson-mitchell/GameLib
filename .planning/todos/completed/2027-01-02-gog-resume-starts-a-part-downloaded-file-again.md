@@ -23,3 +23,7 @@ Split from `2026-12-31-epic-and-gog-resume-starts-a-part-downloaded-file-again.m
 
 Whether to patch gogdl as well, once the patched legendary has proven itself. The same journal (a SHA-1 per flushed stretch,
 `legendary/downloader/mp/partial.py` in that patch) would fit gogdl's writer. gogdl has three ways to make tasks (v1, v2, Linux), so it is more work.
+
+## Done 2027-01-02 (quick 270102-iwh, `4f932ac278`)
+
+gogdl is patched too, in `meta/gogdl/`, for all three ways. It ships once it is published and pinned (`2027-01-02-publish-and-pin-the-patched-gogdl.md`).
