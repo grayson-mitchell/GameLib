@@ -130,7 +130,7 @@ F1 to F10 are "Launch without Steam". Only F9 and F10 involve the Mac.
 | F12 | Empty arguments; an unclosed quote; a bridge game and a game without Steam with arguments | As before; a notification and Play comes back; they take effect without a question | fail: Steam asks when the game itself calls it (todo of 2027-01-01, now said in the settings: F21); the rest passed | – | – | auto | vqa 4, 5, 6 |
 | F13 | Play a game whose Steam update takes over 90 s (Windows: also paused) | "Steam is updating ..."; note `StateFlags` and the byte counts in the manifest | pass | pass | open | click | hqg 1, 2 |
 | F14 | Play while Steam still prepares the update | It does not read as "not started" | open | – | – | click | `bebcd66efe` |
-| F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | fail | open | click | hqg 3 |
+| F15 | Play with Steam on an account without the game | The different-account notice after 90 s, no account name in the log | open | pass | open | click | hqg 3 |
 | F16 | Play a few minutes and quit; compare `LastPlayed` with the clock | "Last played this minute" | pass | pass | open | auto | hqg 4 |
 | F17 | Bridge game with `"missingImports": ["SteamAPI_NotInTheShim"]` planted in its scan: Play twice | Warned before the first start only; the game starts; the log has the reason both times | open | – | – | auto | r7h |
 | F18 | Overlooting (3410180), to be installed | `Godot game under CrossOver, disabling nvapi64` in the log and it starts. Then remove its override from the code and the bottle and start it again | open | – | – | auto | vmk |
@@ -291,9 +291,11 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
-- F15: fail, 2027-01-02 (`launch-windows-other-account.jsonl`), with WazHack and Steam on the operator's second account. Steam refused at once (`AppError_5`), and after 90 s the plain
+- F15: failed, fixed and passed, 2027-01-02 (`launch-windows-other-account.jsonl`), with WazHack and Steam on the operator's second account. Steam refused at once (`AppError_5`), and after 90 s the plain
   "WazHack doesn't seem to have started" came, not the different-account notice. Cause: `loginusers.vdf` no longer has `MostRecent`; the current account has `AutoLogin` "1". With
   two accounts `read_loginusers_current_id64` then answers none. No account name or id was in `gamelib.log`.
+  Fixed the same day: `AutoLogin` counts when no user has `MostRecent`, unless another user signed in later. Run again: "... Steam is signed in to a different account than
+  GameLib. Switch accounts in Steam, then press Play again." Not looked at: whether Mac Steam dropped `MostRecent` too. The bridge's save sync uses the same reader there.
 - E8: pass, 2027-01-02 (`uninstall-windows-login-screen.jsonl`), with Avernum 6. Steam did nothing at its login screen, and the notice came 2 minutes after the accept: "Steam didn't
   uninstall Avernum 6. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again." Steam keeps the request: about 50 s later, after the
   operator had signed in, it asked, and uninstalled the game. GameLib showed that 11 s later, when its window got the focus; the game's settings file stays, as with any late

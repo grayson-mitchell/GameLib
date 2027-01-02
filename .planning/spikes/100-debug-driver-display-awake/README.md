@@ -130,7 +130,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `queue-windows-resume.jsonl` | C1 and C3 pass, with Verify and the uninstalls after them |
 | `verify-windows-epic.jsonl` | H1 pass: intact, damaged, damaged and the page left |
 | `verify-windows-epic-busy.jsonl` | H3 pass |
-| `launch-windows-other-account.jsonl` | F15 fail on Windows, with the keys of `loginusers.vdf` |
+| `launch-windows-other-account.jsonl` | F15 on Windows: the fail, with the keys of `loginusers.vdf`, and the pass after the fix |
 | `uninstall-windows-login-screen.jsonl` | E8 pass on Windows |
 | `launch-windows-administrator.jsonl` | F2 pass on Windows |
 | `launch-windows-updating.jsonl` | F13 pass on Windows |
