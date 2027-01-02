@@ -5,13 +5,13 @@
     "tag": "0.21.0",
     "commit": "1d1826f3c472ff09b0744aaf11a0e5eba16777ce"
   },
-  "version": "0.21.0-gamelib.1",
-  "runId": "53210690968",
+  "version": "0.21.0-gamelib.2",
+  "runId": null,
   "digests": {
-    "legendary_linux_x64": "8c2f521d5076b64ca016150c2fe310105517e4579112efcd8d8b53de7cdbdce8",
-    "legendary_linux_arm64": "9a26d2aac2a2cbfbb668661f27a5b714d4508a516189e248ea88ab67b6da77a5",
-    "legendary_windows_x64.exe": "6c912e0f9b8e9e3d00e48fc3e8352b80f2cc3551bcbd5162580f0df2150fb0ce",
-    "legendary_windows_arm64.exe": "a00d0cc8a2457eaa6f4a2d07a4a105a2d5d514e5a2c72eb33dccf131c3c3148f",
-    "legendary_macOS_arm64_onedir.tar.gz": "7a47ae32f6320403be580795d9c1cbaa92037b50e39d4b92aa629ab5d2dda496"
+    "legendary_linux_x64": null,
+    "legendary_linux_arm64": null,
+    "legendary_windows_x64.exe": null,
+    "legendary_windows_arm64.exe": null,
+    "legendary_macOS_arm64_onedir.tar.gz": null
   }
 }

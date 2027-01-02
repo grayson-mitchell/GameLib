@@ -11,7 +11,7 @@ index 33a6880..2510d26 100644
 -__version__ = version('legendary-gl')
 -__codename__ = 'Lowlife'
 +__version__ = '0.21.0'
-+__codename__ = 'Lowlife, gamelib.1'
++__codename__ = 'Lowlife, gamelib.2'
 diff --git a/legendary/downloader/mp/manager.py b/legendary/downloader/mp/manager.py
 index c44fb79..b38113b 100644
 --- a/legendary/downloader/mp/manager.py

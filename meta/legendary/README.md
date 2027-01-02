@@ -28,7 +28,7 @@ failed write. GameLib reads the lines
 (`src-tauri/crates/gamelib-core/src/helper_output.rs`).
 
 The patched build has upstream's version, because legendary's update check reads
-it as three numbers. The codename names the patch: `Lowlife, gamelib.1`.
+it as three numbers. The codename names the patch: `Lowlife, gamelib.2`.
 
 ## Licence and source
 
@@ -88,10 +88,19 @@ Set the five digests and `runId` in `release.json` to null.
 ## Change the version
 
 Set the new tag and commit in `release.json`, make the patch fit, and export the
-requirements again from upstream's `uv.lock`, in a checkout of that commit:
+requirements again from upstream's `uv.lock`, in a checkout of that commit. Four
+packages are newer than in upstream's lock, because of known vulnerabilities;
+leave out each one that upstream has caught up with:
 
 ```sh
+uv lock --upgrade-package certifi==2026.11.20 --upgrade-package urllib3==2.8.1 \
+  --upgrade-package setuptools==84.2.1 --upgrade-package filelock==4.1.0
 uv export --frozen --no-emit-project --no-dev --no-header  # requirements-linux.txt
 uv export --frozen --no-emit-project --no-dev --no-header --extra pyinstaller_build  # -macos
 uv export --frozen --no-emit-project --no-dev --no-header --extra pyinstaller_build --extra webview  # -windows
 ```
+
+filelock is 4.1.0 on Linux only. The Linux build runs on the user's own python3,
+and filelock needs Python 3.11 from 4.2.0 on, while Ubuntu 22.04 has 3.10. For
+the other two files, set `requires-python = ">= 3.11"` in the checkout's
+`pyproject.toml` and lock filelock 4.7.0.

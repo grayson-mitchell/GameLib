@@ -5,6 +5,7 @@ Usage: python3 meta/legendary/test_build.py
 
 import hashlib
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -16,6 +17,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402
 
 PATCH_SHA256 = hashlib.sha256(build.PATCH_FILE.read_bytes()).hexdigest()
+
+
+class Requirements(unittest.TestCase):
+    def test_linux_keeps_a_filelock_for_python_3_10(self):
+        # The zipapp runs on the user's python3, and 4.2.0 needs Python 3.11
+        text = build.REQUIREMENTS_FILES["Linux"].read_text(encoding="utf-8")
+        version = re.search(r"(?m)^filelock==(\d+)\.(\d+)", text)
+        self.assertLess(tuple(map(int, version.groups())), (4, 2))
 
 
 class Folder(unittest.TestCase):
