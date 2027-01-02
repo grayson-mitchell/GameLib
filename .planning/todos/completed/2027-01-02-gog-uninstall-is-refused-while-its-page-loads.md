@@ -20,3 +20,7 @@ the details are read is refused as already running. Amazon had the same fault.
 
 As in 270102-hxn: an id of its own for the read, a test with a held read, and a check that a read which outlives an uninstall
 caches nothing of the installed game.
+
+## Done 2027-01-02 (`47b6600306`)
+
+Quick 270102-sl3: the page's read has an id of its own. Live check I13 in `LIVE-CHECKS.md` is owed.
