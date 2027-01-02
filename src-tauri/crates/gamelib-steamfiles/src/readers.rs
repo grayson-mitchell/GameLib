@@ -285,7 +285,7 @@ const LOGINUSERS_MAX_BYTES: usize = 1024 * 1024;
 
 /// Whether the user chose Steam's offline mode, from `config/loginusers.vdf`: Steam saves "Go
 /// Offline" (and "Start in Offline Mode") as `WantsOfflineMode "1"` on the account. The user is
-/// the one marked `MostRecent "1"`, or the only user when none is marked. Signed in but not
+/// the one [`with_loginusers_current_user`] picks. Signed in but not
 /// logged on with this unset means Steam was signed out (for example "Logged In Elsewhere"), not
 /// offline by choice. Fail-soft: every failure is `None`.
 pub fn read_loginusers_offline_mode(path: &Path) -> LoginUsersOfflineModeResult {
@@ -307,8 +307,8 @@ pub fn read_loginusers_current_id64(path: &Path) -> Option<u64> {
 }
 
 /// Calls `pick` with the key and block of the current user in `loginusers.vdf`: the one marked
-/// `MostRecent "1"`, or the only user when none is marked. `None` when the file is missing, over the
-/// limits or unparseable, or no user can be picked.
+/// `MostRecent "1"`, else the one [`auto_login_user`] finds, else the only user. `None` when the file is
+/// missing, over the limits or unparseable, or no user can be picked.
 fn with_loginusers_current_user<T>(
     path: &Path,
     pick: impl FnOnce(&str, &MergedMap) -> T,
@@ -330,12 +330,32 @@ fn with_loginusers_current_user<T>(
     let (key, user) = users
         .iter()
         .find(|(_, u)| u.str("MostRecent").is_some_and(|s| s.trim() == "1"))
+        .or_else(|| auto_login_user(&users))
         .or(if users.len() == 1 {
             users.first()
         } else {
             None
         })?;
     Some(pick(key, user))
+}
+
+/// The one user marked `AutoLogin "1"`, unless another signed in later (`timestamp`). Steam on Windows wrote
+/// this mark and no `MostRecent` on 2027-01-02. It is the account Steam signs in by itself, so a later sign-in
+/// that Steam was told not to remember may leave it on another user: then there is no pick.
+fn auto_login_user<'a, 'm>(
+    users: &'a [(&'m str, &'m MergedMap)],
+) -> Option<&'a (&'m str, &'m MergedMap)> {
+    let signed_in_at = |u: &MergedMap| {
+        u.str("timestamp")
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    let mut marked = users
+        .iter()
+        .filter(|(_, u)| u.str("AutoLogin").is_some_and(|s| s.trim() == "1"));
+    let found = marked.next()?;
+    let newest = users.iter().map(|(_, u)| signed_in_at(u)).max()?;
+    (marked.next().is_none() && signed_in_at(found.1) == newest).then_some(found)
 }
 
 fn loginusers_offline_mode(path: &Path) -> Option<bool> {

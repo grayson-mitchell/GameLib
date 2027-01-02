@@ -527,6 +527,40 @@ fn loginusers_current_id_is_the_most_recent_user() {
     assert_eq!(current_id(&users(two)), None);
 }
 
+/// Steam for Windows on 2027-01-02: `AutoLogin` and no `MostRecent`.
+#[test]
+fn loginusers_current_id_is_the_auto_login_user_when_none_is_most_recent() {
+    let block = |id: u64, auto_login: &str, timestamp: u32| {
+        format!(
+            "\"{id}\" {{ \"AccountName\" \"a{id}\" \"RememberPassword\" \"1\" \"WantsOfflineMode\" \"{auto_login}\" \"AutoLogin\" \"{auto_login}\" \"timestamp\" \"{timestamp}\" }}"
+        )
+    };
+    let users = |first: String, second: String| format!("\"users\" {{ {first} {second} }}");
+    let text = users(block(FIRST_ID, "0", 100), block(SECOND_ID, "1", 200));
+    assert_eq!(current_id(&text), Some(SECOND_ID));
+    assert_eq!(loginusers(&text), Some(true));
+    let text = users(block(FIRST_ID, "1", 200), block(SECOND_ID, "0", 100));
+    assert_eq!(current_id(&text), Some(FIRST_ID));
+    // Another user signed in later, two are marked, or none is: no pick.
+    for (first, second) in [
+        (("1", 100), ("0", 200)),
+        (("1", 200), ("1", 200)),
+        (("0", 100), ("0", 200)),
+    ] {
+        let text = users(
+            block(FIRST_ID, first.0, first.1),
+            block(SECOND_ID, second.0, second.1),
+        );
+        assert_eq!(current_id(&text), None, "{first:?} {second:?}");
+    }
+    // `MostRecent` wins where both are written.
+    let text = users(
+        user(&FIRST_ID.to_string(), "1", None),
+        block(SECOND_ID, "1", 200),
+    );
+    assert_eq!(current_id(&text), Some(FIRST_ID));
+}
+
 #[test]
 fn loginusers_current_id_refuses_a_key_that_is_not_an_individual_id() {
     let users = |body: String| format!("\"users\" {{ {body} }}");
