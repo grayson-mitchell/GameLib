@@ -56,6 +56,9 @@ use tokio_util::sync::CancellationToken;
 const STUB: &str = env!("CARGO_BIN_EXE_gamelib-launch-stub-game");
 const POLL: Duration = Duration::from_millis(100);
 const LIMIT: Duration = Duration::from_secs(15);
+/// How long the real powershell.exe may take to start a program.
+#[cfg(windows)]
+const POWERSHELL_LIMIT: Duration = Duration::from_secs(90);
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -406,10 +409,19 @@ async fn the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends() 
         tokio::spawn(async move { call_runner(&ctx, call, &host, recorded).await })
     };
 
-    wait_async("the first program to publish both pids", || {
-        recorded_pids(&pids_file, 2).is_some()
-    })
-    .await;
+    // The first PowerShell of a fresh Windows machine took longer than LIMIT to start the program (CI, 2027-01-02).
+    let deadline = Instant::now() + POWERSHELL_LIMIT;
+    while recorded_pids(&pids_file, 2).is_none() {
+        if run.is_finished() {
+            let result = finished(run).await;
+            panic!("the run ended before the first program published both pids: {result:?}");
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the first program did not publish both pids in {POWERSHELL_LIMIT:?}"
+        );
+        tokio::time::sleep(POLL).await;
+    }
     let game = recorded_pids(&pids_file, 2).expect("pids");
     strays.add(game[0]);
     strays.add(game[1]);

@@ -20,4 +20,7 @@ Commit `eeef1a164e`. Test and workflow code only; the app is unchanged.
 Windows, `cargo test --workspace` with the workflow's settings: 618 suites pass, none fail, 13.4 GB of build output. Clippy ratchet: pass.
 The working tree also held the operator's uncommitted change to `gamelib-steamfiles`.
 
-Not verified: Linux and macOS. Only a run on GitHub can show those.
+GitHub, run 53242615021: Linux and macOS pass. Windows compiled and failed one test that the compile error had hidden,
+`the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends`: PowerShell had not started the program after 15 s. It passes on the
+operator's machine in about 5.5 s. A slow first start on the runner is the likely cause, not a proved one. That wait has 90 s now, and the test
+prints the run's result when PowerShell ends early.
