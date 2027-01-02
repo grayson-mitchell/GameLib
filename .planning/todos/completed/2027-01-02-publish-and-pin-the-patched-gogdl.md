@@ -25,3 +25,7 @@ Steps in `meta/gogdl/README.md`, "Publish and switch":
 3. Live check C11 in `.planning/LIVE-CHECKS.md`.
 
 This also gives macOS gogdl 1.4.1, so `2027-01-01-build-gogdl-1-4-1-for-macos.md` then only needs its step 3.
+
+## Done 2027-01-02 (`444736622c`)
+
+Published by run 53228865421, 20 of 20 tests on each of the five platforms, and pinned. Live check C11 is a row in `LIVE-CHECKS.md`.

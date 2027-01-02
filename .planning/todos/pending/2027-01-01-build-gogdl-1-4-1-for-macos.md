@@ -26,3 +26,8 @@ v1.4.1 all the same, so do not go by it: run `gogdl --version`.
 
 Upstream now builds with `uv run --module PyInstaller` and Python 3.13; our workflow uses 3.12. legendary is built from the same form already. gogdl 1.4.1 needs 3.13 only
 for its list of files to leave out, which GameLib does not use.
+
+## Update 2027-01-02 (quick 270102-iwh)
+
+Steps 1 and 2 are no longer needed: a Mac now takes the patched gogdl 1.4.1 from the release `gogdl-v1.4.1-gamelib.1` (`meta/gogdl/`). Step 3 is
+left, after `pnpm download-helper-binaries`; `gogdl --version` is then `1.4.1-gamelib.1`.

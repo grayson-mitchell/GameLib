@@ -6,8 +6,8 @@ status: complete
 
 # Patch gogdl to resume inside a part-written file: summary
 
-GameLib has a patch for gogdl 1.4.1 in `meta/gogdl/` (what it does: its README), commit `4f932ac278`. It is not published or pinned, so GameLib still
-ships upstream's gogdl: todo `2027-01-02-publish-and-pin-the-patched-gogdl.md`.
+GameLib has a patch for gogdl 1.4.1 in `meta/gogdl/` (what it does: its README), commit `4f932ac278`. Published by workflow run
+53228865421 and pinned the same day, so GameLib downloads it.
 
 ## Verified (Windows)
 
@@ -21,7 +21,7 @@ ships upstream's gogdl: todo `2027-01-02-publish-and-pin-the-patched-gogdl.md`.
 ## Not verified
 
 - A real GOG download with the patched build: live check C11.
-- Linux, Windows arm64 and macOS. The workflow runs the tests and builds there, and has not run yet.
+- Linux, Windows arm64 and macOS in GameLib itself. In the workflow each passed the 20 tests and reports the patch.
 
 ## Found on the way
 
