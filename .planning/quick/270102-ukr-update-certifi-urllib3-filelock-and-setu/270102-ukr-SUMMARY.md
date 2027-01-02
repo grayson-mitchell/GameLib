@@ -23,4 +23,4 @@ Commit `a8c07cbc72`, in `meta/legendary/`. Published by workflow run 53276830714
 
 ## Left
 
-- 35 filelock alerts stay open for Linux (1 high, 9 medium, 25 low) as long as Python 3.10 is supported there. Dependabot's #34 must not be merged.
+- 44 filelock alerts are open for Linux (1 high, 16 medium, 27 low) as long as Python 3.10 is supported there. Dependabot's #34 must not be merged.
