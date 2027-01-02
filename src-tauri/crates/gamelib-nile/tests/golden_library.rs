@@ -46,8 +46,8 @@ use gamelib_nile::library::stores::{self, NileCache};
 use gamelib_nile::library::{self, fuel, install_info, load, refresh};
 use gamelib_nile::runner::{NileRunner, SeamFuture};
 use gamelib_nile::testing::{
-    assert_floor, golden_cases, golden_dir, host_form_value, load_transcript_named, manifest_of,
-    HOST_WINDOWS,
+    assert_floor, expected_abort_id, golden_cases, golden_dir, host_form_value,
+    load_transcript_named, manifest_of, HOST_WINDOWS,
 };
 use gamelib_store::host::{OpSummary, StoreChange, StoreHost};
 use gamelib_store::json::Json;
@@ -75,6 +75,7 @@ const DELTAS: &[&str] = &[
     "nile-get-game-has-no-instance-cache",
     "nile-init-does-not-migrate-a-global-nile-config",
     "nile-install-info-errors-are-fixed-words",
+    "nile-install-info-has-its-own-abort-id",
     "nile-latch-clear-is-the-shell-owners",
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
@@ -803,7 +804,7 @@ fn check_call(
         at,
         "abortId",
         json!(args.abort_id),
-        recorded.get("abortId").cloned().unwrap_or(Value::Null),
+        expected_abort_id(recorded),
     )?;
     same(
         name,

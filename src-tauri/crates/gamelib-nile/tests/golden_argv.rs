@@ -9,7 +9,9 @@
 
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use gamelib_nile::command::{NileCommand, Secret};
-use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
+use gamelib_nile::testing::{
+    assert_floor, expected_abort_id, golden_cases, golden_dir, manifest_of,
+};
 use serde_json::{json, Value};
 
 /// The folder the replayed updates name.
@@ -109,7 +111,7 @@ fn replay(name: &str, case: &Value) -> Result<(), String> {
     if built != recorded {
         return Err(format!("{name}: argv {built:?}, recorded {recorded:?}"));
     }
-    let abort = call["abortId"].as_str().map(str::to_string);
+    let abort = expected_abort_id(call).as_str().map(str::to_string);
     if Some(command.abort_id()) != abort {
         return Err(format!(
             "{name}: abort id {:?}, recorded {abort:?}",

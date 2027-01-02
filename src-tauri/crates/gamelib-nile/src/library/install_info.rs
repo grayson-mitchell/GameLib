@@ -1,7 +1,7 @@
 //! The install side of `NileLibraryManager` (library.ts 244-296, 396-552), 92.2-17, D-13: the install info nile reports and
 //! its cache, the install state of one game, the install path, and the pinned-version no-op.
 //!
-//! - [`install_info`] (`getInstallInfo`): the cached answer, else `nile install --info --json <app>` (abort id the app name)
+//! - [`install_info`] (`getInstallInfo`): the cached answer, else `nile install --info --json <app>` (an abort id of its own)
 //!   joined with the game's entry and installed record, cached in `nile_install_info`. A game the library does not know
 //!   answers the empty shape and logs the error, caching nothing.
 //! - [`install_state`] (`installState`): after an install or an uninstall, the game's installed record and its in-memory entry
@@ -186,6 +186,11 @@ pub async fn install_info(
     let info = Json::Obj(info);
     if let Ok(view) = stores::cache(ctx, NileCache::InstallInfo) {
         let _ = view.set(app_name, info.clone());
+        // An uninstall or a move can end while nile runs, and clears this cache before the line above fills it. Looked at
+        // after the write, so that one ending in between is seen too.
+        if ctx.library().lock().installed.get(app_name) != metadata.as_ref() {
+            let _ = view.delete(app_name);
+        }
     }
     Ok(info)
 }

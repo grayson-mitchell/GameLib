@@ -444,6 +444,17 @@ impl StoreReply {
     }
 }
 
+/// A store op's error as a log line may carry it: one of its fixed words (`nile_uninstall:already-running`), and nothing of a
+/// text that could hold a path or an OS message.
+fn fixed_word(error: &str) -> &str {
+    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "_-:".contains(c);
+    if !error.is_empty() && error.len() <= 80 && error.chars().all(plain) {
+        error
+    } else {
+        "another error"
+    }
+}
+
 /// The router's part: the store's uninstall, then its post-steps.
 fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd {
     let app_name = request.app_name.clone();
@@ -464,13 +475,18 @@ fn run_store<P: UninstallPorts>(request: &UninstallRequest, ports: &P) -> RunEnd
             protected_roots: ports.protected_roots(),
         },
     };
-    let Some(reply) = ports
-        .run_uninstall(&call)
-        .ok()
-        .as_ref()
-        .and_then(StoreReply::parse)
-    else {
-        ports.warn("uninstall: the store uninstall did not answer");
+    let reply = match ports.run_uninstall(&call) {
+        Ok(reply) => reply,
+        Err(error) => {
+            ports.warn(&format!(
+                "uninstall: the store uninstall did not run ({})",
+                fixed_word(&error)
+            ));
+            return RunEnd::Failed;
+        }
+    };
+    let Some(reply) = StoreReply::parse(&reply) else {
+        ports.warn("uninstall: the store uninstall gave an unreadable answer");
         return RunEnd::Failed;
     };
     let end = settle(ports, &reply);
@@ -798,7 +814,16 @@ fn remove_fix_file<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
 
 #[cfg(test)]
 mod tests {
-    use super::file_in;
+    use super::{file_in, fixed_word};
+
+    #[test]
+    fn only_a_fixed_word_of_a_store_error_is_logged() {
+        let refused = "nile_uninstall:already-running";
+        assert_eq!(fixed_word(refused), refused);
+        for text in ["", "C:\\Users\\me: denied", "/home/me", "Access is denied"] {
+            assert_eq!(fixed_word(text), "another error", "{text}");
+        }
+    }
 
     #[test]
     fn an_app_name_never_replaces_the_folder() {

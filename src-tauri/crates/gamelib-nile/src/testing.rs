@@ -176,6 +176,19 @@ impl Transcript {
     }
 }
 
+/// The abort id Rust gives a recorded runner call: the recorded one, except that the details read has its own (delta
+/// `nile-install-info-has-its-own-abort-id`).
+pub fn expected_abort_id(recorded: &Value) -> Value {
+    let id = recorded.get("abortId").cloned().unwrap_or(Value::Null);
+    let is_info = recorded["commandParts"]
+        .as_array()
+        .is_some_and(|words| words.iter().any(|word| word == "--info"));
+    match id.as_str() {
+        Some(app) if is_info => Value::from(format!("{app}/install-info")),
+        _ => id,
+    }
+}
+
 /// A committed transcript by case id. Panics, naming the path, when a file is missing or malformed: a test seam, not a
 /// runtime path.
 pub fn load_transcript_named(case_id: &str) -> Transcript {

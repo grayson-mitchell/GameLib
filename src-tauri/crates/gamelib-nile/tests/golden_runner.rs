@@ -34,8 +34,8 @@ use gamelib_nile::command::{NileCommand, Secret};
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 use gamelib_nile::runner::{run_nile, NileRunner, RunOptions, SeamFuture};
 use gamelib_nile::testing::{
-    assert_floor, delivered_pieces, golden_cases, golden_dir, host_form_value, manifest_of,
-    HOST_WINDOWS,
+    assert_floor, delivered_pieces, expected_abort_id, golden_cases, golden_dir, host_form_value,
+    manifest_of, HOST_WINDOWS,
 };
 use serde_json::{json, Value};
 
@@ -444,7 +444,7 @@ fn check_call(
         at,
         "abortId",
         json!(args.abort_id),
-        recorded.get("abortId").cloned().unwrap_or(Value::Null),
+        expected_abort_id(recorded),
     )?;
     same(
         name,

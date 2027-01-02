@@ -194,7 +194,9 @@ impl NileCommand {
     }
 
     /// The id the abort table knows the run by (`abortId`): a fixed name for the account commands, the game id for
-    /// the per-game ones.
+    /// the per-game ones. The details read has an id of its own beside the game's: the game page starts it, and under the
+    /// game id it would have every op on the game refused as already running (delta `nile-install-info-has-its-own-abort-id`).
+    /// No app name holds a `/`.
     pub fn abort_id(&self) -> String {
         match self {
             NileCommand::Version => "nile-version".to_string(),
@@ -204,8 +206,8 @@ impl NileCommand {
             NileCommand::LoginData => "nile-auth".to_string(),
             NileCommand::Register { .. } => "nile-login".to_string(),
             NileCommand::Logout => "nile-logout".to_string(),
-            NileCommand::InstallInfo { app }
-            | NileCommand::Install { app, .. }
+            NileCommand::InstallInfo { app } => format!("{app}/install-info"),
+            NileCommand::Install { app, .. }
             | NileCommand::Import { app, .. }
             | NileCommand::Verify { app, .. }
             | NileCommand::Uninstall { app }

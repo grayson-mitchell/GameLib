@@ -17,7 +17,7 @@ mod replay;
 use std::time::{Duration, Instant};
 
 use gamelib_core::process::Pipe;
-use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::call_runner::{run_abort, ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::dispatch;
@@ -497,6 +497,98 @@ async fn a_held_install_is_refused_twice_and_ended_by_stop_leaving_no_process() 
     assert!(stub.world.writes.seen.lock().unwrap().is_empty());
     // With nothing running, a stop finds nothing.
     assert!(!stop(stub.ctx(), APP));
+}
+
+/// The details read the game page starts does not stand in the way of an uninstall (live check B4, 2027-01-01): one that
+/// starts while nile still reads is run, and a second uninstall would still meet the first one's claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_uninstall_during_the_details_read_is_run() {
+    let stub = Stub::new(false);
+    stub.seed_left(&[], &[]);
+    let script = stub.script(0, false);
+    let hung = stub.host(&script, true);
+    let info_args = [json!(APP), hung];
+    let info = dispatch("nile_install_info", &info_args, stub.ctx());
+    let driver = async {
+        wait_for("the read to start", Duration::from_secs(30), || {
+            !stub.spawned().is_empty()
+        })
+        .await;
+        let pid = stub.spawned()[0];
+        let host = stub.host(&script, false);
+        let gone = dispatch("nile_uninstall", &[json!(APP), host], stub.ctx())
+            .await
+            .expect("the uninstall is not refused");
+        assert!(
+            gamelib_proc::probe::is_alive(pid),
+            "the read still ran when the uninstall ended"
+        );
+        assert!(run_abort(
+            &stub.ctx().launch,
+            &format!("{APP}/install-info")
+        ));
+        gone
+    };
+    let (_, gone) = tokio::join!(info, driver);
+    assert!(gone.get("error").is_none(), "{gone}");
+    assert_eq!(stub.spawned().len(), 2, "nile's uninstall ran");
+    assert!(!stub.says_installed());
+}
+
+/// The production seam, which hands a finished run back only when told to.
+struct Gated {
+    real: CallRunnerSeam,
+    ended: Arc<tokio::sync::Notify>,
+    go: Arc<tokio::sync::Notify>,
+}
+
+impl NileRunner for Gated {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a RunnerHost,
+        sink: Arc<dyn OutputSink>,
+    ) -> SeamFuture<'a, ExecResult> {
+        Box::pin(async move {
+            let result = self.real.run(args, host, sink).await;
+            self.ended.notify_one();
+            self.go.notified().await;
+            result
+        })
+    }
+}
+
+/// A details read that began before an uninstall and ends after it keeps nothing: its answer says the game is installed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_details_read_that_outlives_an_uninstall_is_not_cached() {
+    for uninstalled in [false, true] {
+        let mut stub = Stub::new(false);
+        stub.seed_left(&[], &[]);
+        let (ended, go) = (Arc::default(), Arc::default());
+        stub.world.ctx = stub.world.ctx.clone().with_runner(Arc::new(Gated {
+            real: CallRunnerSeam::new(stub.world.ctx.launch.clone()),
+            ended: Arc::clone(&ended),
+            go: Arc::clone(&go),
+        }));
+        let script = stub.tmp.path().join("info.json");
+        let size = json!({ "stdout": "{\"download_size\": 2048}" });
+        std::fs::write(&script, size.to_string()).unwrap();
+        let args = [json!(APP), stub.host(&script, false)];
+        let info = dispatch("nile_install_info", &args, stub.ctx());
+        let driver = async {
+            ended.notified().await;
+            if uninstalled {
+                library::install_info::install_state(stub.ctx(), APP, false);
+            }
+            go.notify_one();
+        };
+        let (answer, ()) = tokio::join!(info, driver);
+        assert_eq!(answer.unwrap()["manifest"]["download_size"], 2048);
+        let kept = library::stores::cache(stub.ctx(), library::stores::NileCache::InstallInfo)
+            .unwrap()
+            .get_opt(APP);
+        assert_eq!(kept.is_none(), uninstalled);
+    }
 }
 
 /// The arguments are decoded strictly: a flag-shaped app name, an empty path and an extra field are the fixed `bad-args`.
