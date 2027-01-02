@@ -73,6 +73,13 @@ pub fn install_info_key(
     )
 }
 
+/// The abort id of the read the game page starts: one of its own beside the game's, which every op on the game claims. Under
+/// the game's, an uninstall pressed while the page loads was refused as already running (delta
+/// `gog-install-info-has-its-own-abort-id`). No app name holds a `/`.
+pub(crate) fn page_read_abort_id(app_name: &str) -> String {
+    format!("{app_name}/install-info")
+}
+
 /// What one `gogdl info` run left: its stdout, its stderr, the error the runner named, whether it was aborted.
 struct Ran {
     stdout: String,
@@ -179,7 +186,8 @@ fn pick_language<'a>(wanted: &[String], available: &[&'a str]) -> Option<&'a str
 }
 
 /// `getInstallInfo(appName, installPlatform, options)`: the install info of a game, or `None` when it cannot be had (offline
-/// with nothing cached, signed out, an unknown game, a failed run).
+/// with nothing cached, signed out, an unknown game, a failed run). For an install, update or import of the game: the run has
+/// the game's abort id, which the op holds, so that a cancel of the op ends it.
 pub async fn install_info(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -187,10 +195,13 @@ pub async fn install_info(
     platform: Option<&str>,
     options: Option<&InstallOptions>,
 ) -> Option<Json> {
-    install_info_for(ctx, host, app_name, platform, options, &ui_languages(ctx)).await
+    let languages = ui_languages(ctx);
+    read_install_info(ctx, host, app_name, platform, options, &languages, app_name)
+        .await
+        .ok()
 }
 
-/// [`install_info`] with the languages the UI prefers given (best first), so a test pins them.
+/// The game page's read with the languages the UI prefers given (best first), so a test pins them.
 pub async fn install_info_for(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -199,12 +210,20 @@ pub async fn install_info_for(
     options: Option<&InstallOptions>,
     wanted_languages: &[String],
 ) -> Option<Json> {
-    read_install_info(ctx, host, app_name, platform, options, wanted_languages)
-        .await
-        .ok()
+    read_install_info(
+        ctx,
+        host,
+        app_name,
+        platform,
+        options,
+        wanted_languages,
+        &page_read_abort_id(app_name),
+    )
+    .await
+    .ok()
 }
 
-/// [`install_info_for`], saying why there is no answer.
+/// [`install_info_for`] under `abort_id`, saying why there is no answer.
 pub(crate) async fn read_install_info(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -212,6 +231,7 @@ pub(crate) async fn read_install_info(
     platform: Option<&str>,
     options: Option<&InstallOptions>,
     wanted_languages: &[String],
+    abort_id: &str,
 ) -> Result<Json, NoInstallInfo> {
     let branch = options
         .and_then(|o| o.branch.as_deref())
@@ -278,7 +298,7 @@ pub(crate) async fn read_install_info(
         password: password.clone(),
     });
     let run_options = RunOptions {
-        abort_id: Some(app_name.to_string()),
+        abort_id: Some(abort_id.to_string()),
         log_message_prefix: Some("Getting game metadata".to_string()),
         ..RunOptions::default()
     };

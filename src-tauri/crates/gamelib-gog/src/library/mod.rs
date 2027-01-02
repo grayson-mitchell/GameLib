@@ -465,6 +465,7 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     platform.as_deref(),
                     options.as_ref(),
                     &install_info::ui_languages(ctx),
+                    &install_info::page_read_abort_id(&app_name),
                 )
                 .await
                 {

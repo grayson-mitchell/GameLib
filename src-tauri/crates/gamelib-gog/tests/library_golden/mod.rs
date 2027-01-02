@@ -1160,6 +1160,16 @@ pub fn strip_nulls(value: &Value) -> Value {
     }
 }
 
+/// The abort id Rust gives a recorded call: the recorded one, except that the game page's details read has its own (delta
+/// `gog-install-info-has-its-own-abort-id`).
+fn expected_abort_id(recorded: &Value) -> Value {
+    let id = recorded.get("abortId").cloned().unwrap_or(Value::Null);
+    match id.as_str() {
+        Some(app) if recorded["commandParts"][2] == "info" => json!(format!("{app}/install-info")),
+        _ => id,
+    }
+}
+
 /// What a runner call was handed, against what the recording has.
 fn check_call(
     name: &str,
@@ -1219,7 +1229,7 @@ fn check_call(
         name,
         &field("abortId"),
         json!(args.abort_id),
-        recorded.get("abortId").cloned().unwrap_or(Value::Null),
+        expected_abort_id(recorded),
     )?;
     same(
         name,

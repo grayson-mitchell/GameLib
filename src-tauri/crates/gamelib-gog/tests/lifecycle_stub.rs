@@ -751,6 +751,86 @@ async fn an_abort_id_ends_a_held_repair_and_leaves_no_process() {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// The details read of the game page
+// ---------------------------------------------------------------------------------------------------------
+
+/// An uninstall that starts while the game page's `gogdl info` still runs is run, not refused. The read ends after it and is
+/// answered, and what it keeps says nothing of the install that is gone.
+#[tokio::test]
+async fn an_uninstall_during_the_details_read_is_run() {
+    let (rig, _log) = stub_world();
+    let ctx = &rig.ctx;
+    store(ctx, GogStore::Config)
+        .unwrap()
+        .set("isLoggedIn", Json::Bool(true))
+        .unwrap();
+    // With a save location stored, the read asks GOG for none.
+    let mut games = cache(ctx, GogCache::Library)
+        .unwrap()
+        .get_opt("games")
+        .unwrap()
+        .to_value();
+    games[0]["gog_save_location"] = json!([{ "name": "saves", "location": "<?INSTALL?>/saves" }]);
+    cache(ctx, GogCache::Library)
+        .unwrap()
+        .set("games", Json::from(games))
+        .unwrap();
+    let install_path = rig.home.root().join("Games").join(FOLDER);
+    std::fs::create_dir_all(&install_path).unwrap();
+    std::fs::write(install_path.join("game.bin"), "x").unwrap();
+
+    let details = json!({
+        "size": { "*": { "download_size": 2048, "disk_size": 4096 } },
+        "languages": ["en-US"], "folder_name": FOLDER, "buildId": "2", "versionName": "2.0"
+    });
+    let case = common::scripted_case(rig.tmp.path(), "info", &details.to_string(), "", 0);
+    let release = rig.tmp.path().join("release");
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "waitFor": release.to_string_lossy(), "exit": { "code": 0, "signal": null } })
+            .to_string(),
+    )
+    .unwrap();
+    let host = rig.host(&case);
+    let info_args = [json!(APP), json!("windows"), Value::Null, host.clone()];
+
+    let info = dispatch("gog_install_info", &info_args, ctx);
+    let driver = async {
+        let waited = Instant::now();
+        while rig.spawn_count() < 1 {
+            assert!(waited.elapsed() < Duration::from_secs(30), "no stub");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let args = [json!(APP), json!({}), census(json!([])), host.clone()];
+        let gone = dispatch("gog_uninstall", &args, ctx).await;
+        let still_read = common::pid_alive(rig.spawned_pids()[0]);
+        std::fs::write(&release, "go").unwrap();
+        (gone, still_read)
+    };
+    let (answer, (gone, still_read)) = tokio::join!(info, driver);
+
+    assert_eq!(gone, Ok(json!({ "stdout": "", "stderr": "" })));
+    assert!(still_read, "the read still ran when the uninstall ended");
+    assert!(!install_path.exists());
+    assert_eq!(answer.unwrap()["manifest"]["download_size"], 2048);
+    let installed = store(ctx, GogStore::Installed).unwrap().get("installed");
+    assert_eq!(installed.unwrap().to_value(), json!([]));
+    let kept = cache(ctx, GogCache::InstallInfo)
+        .unwrap()
+        .get_opt(&install_info_key(APP, "windows", "null", None))
+        .expect("the read is cached")
+        .to_value();
+    assert_eq!(
+        kept["game"]["buildId"], "2",
+        "GOG's build, not the record's"
+    );
+    assert!(kept["game"].get("install").is_none(), "{kept}");
+    let game = dispatch("gog_game_info", &[json!(APP)], ctx).await.unwrap();
+    assert_eq!(game["is_installed"], false);
+    assert!(game["install"].get("install_path").is_none(), "{game}");
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // Import
 // ---------------------------------------------------------------------------------------------------------
 

@@ -44,6 +44,7 @@ const PENDING_DELTAS: &[(&str, &str)] = &[];
 const DELTAS: &[&str] = &[
     "gog-gamesdb-404-keeps-cached-entry",
     "gog-install-and-game-info-reads-a-copy",
+    "gog-install-info-has-its-own-abort-id",
     "gog-install-info-key-omits-branch-password",
     "gog-install-info-parse-failure-logs-length-only",
     "gog-library-log-no-response-body",
