@@ -170,7 +170,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
 | H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
 | H10 | Amazon: Verify a game with a damaged file and less free space than the whole game, on a build with `fb9a96e1b6` | In the app and in the notification: "There isn't enough free disk space to verify this game. The store needs ... free, the size of the whole game." The Version row says it is the space, with Retry. With that much free, "Repaired 1 damaged file" | – | pass | – | auto | i7p |
-| H11 | After gogdl `1.4.1-gamelib.2` is pinned: install a GOG game whose setup changes files of the download (Alan Wake) and Verify it at once | "All files verified"; `unins000.dat` and `Launch Alan Wake.lnk` name the folder of the game | – | open | – | auto | t41 |
+| H11 | After gogdl `1.4.1-gamelib.2` is pinned: install a GOG game whose setup changes files of the download (Alan Wake) and Verify it at once | "All files verified"; `unins000.dat` and `Launch Alan Wake.lnk` name the folder of the game | – | pass 2027-01-02 | – | auto | t41 |
 
 ## I. Other stores and the game page
 
@@ -293,6 +293,8 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- H11: pass, 2027-01-02 (`verify-windows-gog-after-setup.jsonl`), with the published gogdl `1.4.1-gamelib.2` and Alan Wake, 459 files. The first Verify after the install said "All files
+  verified"; `unins000.dat`, `unins000.exe` and `Launch Alan Wake.lnk` were the same before and after, and `unins000.dat` and the shortcut name the game's folder. Uninstalled afterwards, nothing left.
 - I13: pass, 2027-01-02 (`uninstall-windows-gog-page-loading.jsonl`), with Warbreeds, installed for it and its saved details taken out. Uninstall was confirmed 0.24 s after the page opened and ran from
   20:51:13; the details came in at 20:51:15. No "Uninstall failed"; the empty `DATA/Saves` folder stays, as a save folder does.
 - C11: pass, 2027-01-02 (`resume-file-windows-gog.jsonl`), with Alan Wake, whose biggest file has 3050 MB. Paused with 300 MiB of it written: "Going on inside 1 half-written file(s), 270.00 MiB are

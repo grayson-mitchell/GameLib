@@ -36,4 +36,4 @@ also put them right, but asks for permission each time.
 
 ## Update 2027-01-02 (quick 270102-t41)
 
-Fixed in the patched gogdl `1.4.1-gamelib.2` (2ff66e2251). Left: publish it, pin it, and live check H11.
+Fixed in the patched gogdl `1.4.1-gamelib.2` (2ff66e2251). Published, pinned (3408965492), and live check H11 passed.

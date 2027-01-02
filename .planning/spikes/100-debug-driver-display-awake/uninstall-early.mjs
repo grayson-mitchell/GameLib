@@ -28,7 +28,7 @@ const parts = {
       return b && !b.disabled && /free of [\d.]+ [GT]iB/.test(d.innerText) ? (b.click(), d.innerText.replace(/\s*\n\s*/g, ' | ').slice(0, 300)) : null
     }))
     log({ dialog: got })
-    const { ms } = await until('the install', 900, async () => (await info()).installed && !(await page(async (id) => (await window.api.getDMQueueInformation()).elements.some((e) => e.params.appName === id), id)))
+    const { ms } = await until('the install', 3600, async () => (await info()).installed && !(await page(async (id) => (await window.api.getDMQueueInformation()).elements.some((e) => e.params.appName === id), id)))
     const g = await info()
     check('installed', files(g.folder) > 0, { ms, ...g, files: files(g.folder), notices: await notices() })
   },
