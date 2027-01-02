@@ -284,8 +284,8 @@ describe('resolvePatchedLegendary', () => {
     )
   })
 
-  it('downloadTags(null, null) is RELEASE_TAGS', () => {
-    expect(downloadTags(null, null)).toEqual(RELEASE_TAGS)
+  it('downloadTags(null, null, null) is RELEASE_TAGS', () => {
+    expect(downloadTags(null, null, null)).toEqual(RELEASE_TAGS)
     expect(Object.keys(downloadTags())).toEqual(Object.keys(RELEASE_TAGS))
   })
 })

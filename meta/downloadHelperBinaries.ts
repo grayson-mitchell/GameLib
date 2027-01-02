@@ -12,6 +12,7 @@ import { setGlobalDispatcher, ProxyAgent } from 'undici'
 import {
   RELEASE_TAGS,
   downloadTags,
+  resolvePatchedGogdl,
   resolvePatchedLegendary,
   resolvePatchedNile,
   resolveRunnerTargetPlatform,
@@ -399,7 +400,7 @@ async function downloadGithubAssets(
   return Promise.all(downloadPromises)
 }
 
-type PatchedRunnerName = 'legendary' | 'nile'
+type PatchedRunnerName = 'legendary' | 'gogdl' | 'nile'
 
 /** The single-file assets of GameLib's patched runners. */
 const PATCHED_FLAT_ASSETS: Record<
@@ -411,6 +412,12 @@ const PATCHED_FLAT_ASSETS: Record<
     ['arm64', 'linux', 'legendary_linux_arm64'],
     ['x64', 'win32', 'legendary_windows_x64.exe'],
     ['arm64', 'win32', 'legendary_windows_arm64.exe']
+  ],
+  gogdl: [
+    ['x64', 'linux', 'gogdl_linux_x86_64'],
+    ['arm64', 'linux', 'gogdl_linux_arm64'],
+    ['x64', 'win32', 'gogdl_windows_x86_64.exe'],
+    ['arm64', 'win32', 'gogdl_windows_arm64.exe']
   ],
   nile: [
     ['x64', 'linux', 'nile_linux_x86_64'],
@@ -472,6 +479,10 @@ export async function downloadLegendary() {
 // Exported for test -- see downloadLegendary()'s comment above.
 export async function downloadGogdl() {
   const targetPlatform = resolveRunnerTargetPlatform()
+  const patched = resolvePatchedGogdl()
+  if (patched) {
+    return downloadPatchedRunner('gogdl', patched, targetPlatform)
+  }
   const promises: Promise<unknown>[] = [
     downloadGithubAssets(
       'gogdl',

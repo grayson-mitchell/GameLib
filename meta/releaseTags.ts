@@ -17,6 +17,7 @@
  * change.
  */
 
+import gogdlRelease from './gogdl/release.json'
 import legendaryRelease from './legendary/release.json'
 import nileRelease from './nile/release.json'
 
@@ -66,7 +67,7 @@ interface PatchedRelease {
  * digests pinned are the switch. Anything in between throws.
  */
 function resolvePatched(
-  runner: 'legendary' | 'nile',
+  runner: 'legendary' | 'gogdl' | 'nile',
   release: PatchedRelease,
   count: number
 ): PatchedRunner | null {
@@ -104,20 +105,30 @@ export function resolvePatchedLegendary(
   return resolvePatched('legendary', release, 5)
 }
 
+/** GameLib's patched gogdl (meta/gogdl/). */
+export function resolvePatchedGogdl(
+  release: PatchedRelease = gogdlRelease
+): PatchedRunner | null {
+  return resolvePatched('gogdl', release, 5)
+}
+
 /**
  * What public/bin/.release_tags holds after a download: RELEASE_TAGS, with
- * nile's and legendary's replaced by the patched version once that is pinned.
+ * nile's, legendary's and gogdl's replaced by the patched version once that is
+ * pinned.
  * RELEASE_TAGS itself stays upstream's versions: buildRunnersOnedir.ts,
  * pinRunnerDigests.ts and runnerBuildInvocations.ts build and check against it.
  */
 export function downloadTags(
   nile: PatchedRunner | null = resolvePatchedNile(),
-  legendary: PatchedRunner | null = resolvePatchedLegendary()
+  legendary: PatchedRunner | null = resolvePatchedLegendary(),
+  gogdl: PatchedRunner | null = resolvePatchedGogdl()
 ): Record<DownloadedBinary, string> {
   return {
     ...RELEASE_TAGS,
     ...(nile && { nile: nile.version }),
-    ...(legendary && { legendary: legendary.version })
+    ...(legendary && { legendary: legendary.version }),
+    ...(gogdl && { gogdl: gogdl.version })
   }
 }
 

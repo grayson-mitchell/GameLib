@@ -1,0 +1,17 @@
+{
+  "_comment": "The patched gogdl: upstream's commit plus meta/gogdl/resume-downloads.patch. While all five digests are null, GameLib ships upstream's gogdl. python3 meta/gogdl/build.py pin fills them and runId from the published release.",
+  "upstream": {
+    "repo": "Heroic-Games-Launcher/heroic-gogdl",
+    "tag": "v1.4.1",
+    "commit": "e72f6912da043a6e11f35ec0c7c111c00ad94015"
+  },
+  "version": "v1.4.1-gamelib.1",
+  "runId": null,
+  "digests": {
+    "gogdl_linux_x86_64": null,
+    "gogdl_linux_arm64": null,
+    "gogdl_windows_x86_64.exe": null,
+    "gogdl_windows_arm64.exe": null,
+    "gogdl_macOS_arm64_onedir.tar.gz": null
+  }
+}

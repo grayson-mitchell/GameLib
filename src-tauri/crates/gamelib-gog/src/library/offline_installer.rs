@@ -131,6 +131,14 @@ fn rewrite_manifest_dlcs(ctx: &GogCtx, app_name: &str, dlcs: &[String]) {
     }
 }
 
+/// Whether a download into `install` was stopped: gogdl's list of finished files is there, or the patched gogdl's of
+/// half-written ones (`meta/gogdl/`), which is the only one while no file is finished.
+fn is_unfinished(install: &Path) -> bool {
+    [".gogdl-resume", ".gogdl-resume.partial"]
+        .iter()
+        .any(|list| install.join(list).exists())
+}
+
 /// `checkForOfflineInstallerChanges`, into the pass's `changed`: the caller commits it.
 pub(crate) async fn check_into(
     ctx: &GogCtx,
@@ -149,7 +157,7 @@ pub(crate) async fn check_into(
         return;
     };
     let install = Path::new(install_path);
-    if !install.exists() || install.join(".gogdl-resume").exists() {
+    if !install.exists() || is_unfinished(install) {
         return;
     }
 
@@ -223,7 +231,19 @@ pub async fn check_for_offline_installer_changes(ctx: &GogCtx, host: &RunnerHost
 
 #[cfg(test)]
 mod tests {
-    use super::product_id_of;
+    use super::{is_unfinished, product_id_of};
+
+    #[test]
+    fn either_list_of_gogdl_says_that_a_download_is_unfinished() {
+        let install = tempfile::tempdir().expect("a folder");
+        assert!(!is_unfinished(install.path()));
+        for list in [".gogdl-resume", ".gogdl-resume.partial"] {
+            let file = install.path().join(list);
+            std::fs::write(&file, "").expect("write the list");
+            assert!(is_unfinished(install.path()), "{list}");
+            std::fs::remove_file(&file).expect("remove the list");
+        }
+    }
 
     #[test]
     fn a_product_id_is_the_digits_between_goggame_dash_and_dot_info() {

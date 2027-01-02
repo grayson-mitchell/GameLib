@@ -152,7 +152,8 @@ fn js_max(a: f64, b: f64) -> f64 {
     }
 }
 
-/// What gogdl 1.4.1 logs, before its first report, when it found the `.gogdl-resume` file of an interrupted download.
+/// What gogdl 1.4.1 logs, before its first report, when it found the `.gogdl-resume` file of an interrupted download. The
+/// patched gogdl (`meta/gogdl/`) also logs it for its list of half-written files alone.
 const CONTINUING: &str = "Attempting to continue the download";
 
 /// `createGogResumeBaselines()` (resumeProgress.ts): the largest download total seen per game, so a resumed
