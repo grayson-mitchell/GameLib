@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2027-01-02 — Quick task 270102-iwh: a patch lets a stopped GOG download go on inside a part-written file (live check C11 owed)
+Last activity: 2027-01-02 — Quick task 270102-kgx: the four rule tests that kept the Test workflow red pass
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3238,6 +3238,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 270102-idd | The launch arguments say that Steam may ask about them when a game started without Steam calls Steam | 2027-01-02 | c57781a1c0 | live check F21 owed | [270102-idd-warn-that-steam-may-ask-about-launch-arg](./quick/270102-idd-warn-that-steam-may-ask-about-launch-arg/) |
 | 270102-i7p | Amazon: a Verify stopped by too little disk space says so, and how much the store needs | 2027-01-02 | fb9a96e1b6 | live check H10 owed on Windows | [270102-i7p-amazon-verify-names-missing-disk-space](./quick/270102-i7p-amazon-verify-names-missing-disk-space/) |
 | 270102-iwh | Patch gogdl to resume inside a part-written GOG file | 2027-01-02 | 4f932ac278 | live check C11 owed | [270102-iwh-patch-gogdl-to-resume-inside-a-part-writ](./quick/270102-iwh-patch-gogdl-to-resume-inside-a-part-writ/) |
+| 270102-kgx | Fix the four failing rule tests on main | 2027-01-02 | 1abd7a4340 | — | [270102-kgx-fix-the-four-failing-rule-tests-on-main](./quick/270102-kgx-fix-the-four-failing-rule-tests-on-main/) |
 
 ## Session Continuity
 
