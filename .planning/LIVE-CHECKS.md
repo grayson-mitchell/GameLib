@@ -170,6 +170,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | H8 | Verify a game Mac Steam owns, with Steam closed | A notification says Steam is checking; judge whether it is welcome | open | – | – | eyes | eq7 5 |
 | H9 | Steam Deck game mode, if at hand | The Verify notice shows | – | – | open | eyes | hqh 9 |
 | H10 | Amazon: Verify a game with a damaged file and less free space than the whole game, on a build with `fb9a96e1b6` | In the app and in the notification: "There isn't enough free disk space to verify this game. The store needs ... free, the size of the whole game." The Version row says it is the space, with Retry. With that much free, "Repaired 1 damaged file" | – | pass | – | auto | i7p |
+| H11 | After gogdl `1.4.1-gamelib.2` is pinned: install a GOG game whose setup changes files of the download (Alan Wake) and Verify it at once | "All files verified"; `unins000.dat` and `Launch Alan Wake.lnk` name the folder of the game | – | open | – | auto | t41 |
 
 ## I. Other stores and the game page
 

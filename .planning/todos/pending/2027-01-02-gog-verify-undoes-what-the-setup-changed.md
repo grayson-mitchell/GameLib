@@ -33,3 +33,7 @@ Evidence: `.planning/spikes/100-debug-driver-display-awake/resume-file-windows-g
 Not decided. The gogdl GameLib ships is its own patched build, so its repair can leave such files alone: after a setup has run, an existing `unins000.*`
 and a `.lnk` at the top of the game's folder are right as they are. One that is missing should still come back. Running the setup again after a repair would
 also put them right, but asks for permission each time.
+
+## Update 2027-01-02 (quick 270102-t41)
+
+Fixed in the patched gogdl `1.4.1-gamelib.2` (2ff66e2251). Left: publish it, pin it, and live check H11.
