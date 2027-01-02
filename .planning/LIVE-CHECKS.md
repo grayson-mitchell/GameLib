@@ -34,7 +34,7 @@ summaries still owed. **New live checks become rows here, not new todo files.**
 | A13 | Open a store page, go to the Library, close to the tray; then tray Show, tray icon, tray About, and a second start | Each brings the window back | open | pass | – | click | fx4 |
 | A14 | After a store page, open a sign-in window | It opens over the main window and gives the focus back | open | pass | – | eyes | fx4 |
 | A15 | Stay signed in to GOG for over two hours | No blocks of 401 errors in `gamelib.log` | – | pass | – | auto | hqf |
-| A16 | Stay signed in to GOG for over 70 minutes, on a build with `783ab27127` | No 401 at all in `gamelib.log`; a presence report about every 5 minutes, also as the token is renewed | – | open | – | auto | hoe |
+| A16 | Stay signed in to GOG for over 70 minutes, on a build with `783ab27127` | No 401 at all in `gamelib.log`; a presence report about every 5 minutes, also as the token is renewed | – | pass | – | auto | hoe |
 
 ## B. Full disk and failed updates
 
@@ -186,7 +186,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
 | I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | pass | – | click | dm2 |
-| I12 | Open the page of an installed Amazon game whose page was not opened since the last refresh and press Uninstall at once, on a build with `5e1b36f4e5` | It is uninstalled, no "Uninstall failed" | – | open | – | auto | hxn |
+| I12 | Open the page of an installed Amazon game whose details are not in `store_cache/nile_install_info.json` (kept 6 hours) and press Uninstall at once, on a build with `5e1b36f4e5` | It is uninstalled, no "Uninstall failed" | – | pass | – | auto | hxn |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -291,6 +291,10 @@ Windows, 2027-01-01, by script (spike 100, `startup-windows.jsonl` and `d6-windo
 - A13: pass, 2027-01-02, after GOG's store page (Epic's is not shown inside GameLib on Windows), with `exitToTray` turned on for it. Closed with the X, the window went to the
   tray and came back each time: Show 14 s later, the icon, About, and a second start, which ended itself at once. The times are those of the operator's clicks; a log of
   the window's state agrees. Once a store page has been open, the driver (`dev_drive.rs`, `get_webview_window`) gets no answer from the page any more, so start afresh after one.
+- A16: pass, 2027-01-02 (`gog-presence-windows.jsonl`), open and signed in from 17:07 to 18:24. 16 presence reports, one every 5 minutes, and no 401. The token was renewed at 18:07:26, just
+  as a report was due, and that report went out a second later.
+- I12: pass, 2027-01-02 (`uninstall-windows-amazon-page-loading.jsonl`), with Squirrel with a Gun. GameLib read its details from 18:25:42 to 18:25:45, and the uninstall ran and ended within
+  that time, without "Uninstall failed". A first run proved nothing: the details came from the cache, which a library refresh does not clear. So the saved entry was taken out first.
 - F15: failed, fixed and passed, 2027-01-02 (`launch-windows-other-account.jsonl`), with WazHack and Steam on the operator's second account. Steam refused at once (`AppError_5`), and after 90 s the plain
   "WazHack doesn't seem to have started" came, not the different-account notice. Cause: `loginusers.vdf` no longer has `MostRecent`; the current account has `AutoLogin` "1". With
   two accounts `read_loginusers_current_id64` then answers none. No account name or id was in `gamelib.log`.

@@ -80,7 +80,7 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 - **E13 on Windows:** `node uninstall-watch.mjs watch <appId> <minutes>`, with a very large game.
 - **F8 on Windows:** `node needs-steam.mjs <appId> ...`, with Steam open or closed.
 - **I11:** `node wrong-date.mjs <runner> <app id> <minutes>`, started before a person changes the date. Claude is cut off while the date is wrong.
-- **I5:** `node amazon.mjs play|stop|uninstall|install <app id> <folder>`. `uninstall` really deletes the game.
+- **I5:** `node amazon.mjs play|stop|uninstall|install <app id> <folder>`. `uninstall` really deletes the game. `early` is I12: it uninstalls while the details are read, so take the game out of `store_cache/nile_install_info.json` first, with GameLib closed.
 - **C9 on Windows:** `node client-update.mjs <appId> <name> <minutes>`, while a person runs, pauses and resumes an update in Steam.
 - **F11 on Windows:** `node args-watch.mjs set <appId> <arguments>` and `watch <appId> <minutes>`, while a person presses Play and answers Steam.
 - **E1 to E4, E7, E10, E11:** `node uninstall-watch.mjs prepare <appId>` and `watch <appId> <minutes>`, while a person uninstalls the game.
@@ -138,6 +138,8 @@ The driver needed no change. The scripts did: `drive.mjs` now lists a game's pro
 | `needs-steam-windows.jsonl` | F8 pass on Windows |
 | `wrong-date-windows.jsonl` | I11 pass; its script did not catch the sentence yet, the log lines at its end have it |
 | `amazon-windows.jsonl` | I5 pass |
+| `uninstall-windows-amazon-page-loading.jsonl` | I12: a run that proved nothing, as the details were cached, and the pass |
+| `gog-presence-windows.jsonl` | A16 pass: the times of the presence reports and of the token |
 | `client-update-windows.jsonl` | C9 pass on Windows, but for the percent |
 | `uninstall-windows-setting-off.jsonl` | E10 pass |
 | `launch-windows-arguments.jsonl` | F11 pass on Windows |

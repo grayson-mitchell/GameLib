@@ -1,6 +1,8 @@
 // LIVE-CHECKS I5 on Windows: play, uninstall and install an Amazon game, and read what GameLib shows and what nile logs.
-// Usage: node amazon.mjs play | stop | uninstall | install <app id> <folder of the game>
-// `uninstall` REALLY DELETES the game, `install` downloads it again into the folder that holds it.
+// Usage: node amazon.mjs play | stop | uninstall | early | install <app id> <folder of the game>
+// `early` is I12: it uninstalls within moments of the page opening, while GameLib still reads the details.
+// They are kept for 6 hours in store_cache/nile_install_info.json: take the game's entry out while GameLib is closed.
+// `uninstall` and `early` REALLY DELETE the game, `install` downloads it again into the folder that holds it.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { go, logFolder, page, running, sleep, until } from './drive.mjs'
@@ -70,6 +72,42 @@ const parts = {
     const { ms } = await until('the uninstall', 120, async () => !files().length && !nileLists().includes(id) && /^install/i.test(await main()))
     await sleep(2000)
     check('I5 uninstalled', !files().length && !nileLists().includes(id), { ms, box, folderLeft: existsSync(folder), button: await main(), notices: await notices(), othersSame: readdirSync(dirname(folder)).filter((n) => join(dirname(folder), n) !== folder).join('|') === others, ...nileSaid(from) })
+  },
+  early: async () => {
+    if (alive().length) throw new Error('the game runs')
+    log({ before: { files: files().length, bytes: size(), listed: nileLists().includes(id) } })
+    const from = nileLog().length
+    markLog()
+    // All in the page, so that no time goes by between the steps.
+    const steps = await page(async (i) => {
+      const t0 = performance.now()
+      const at = {}
+      const click = async (name, find) => {
+        for (;;) {
+          const el = find()
+          if (el && !el.disabled) return (at[name] = Math.round(performance.now() - t0)), el.click()
+          if (performance.now() - t0 > 9000) throw `no ${name}; done: ${JSON.stringify(at)}`
+          await new Promise((r) => setTimeout(r, 20))
+        }
+      }
+      const seen = (selector, text) => [...document.querySelectorAll(selector)].find((x) => x.offsetParent && text.test(x.innerText.trim()))
+      location.hash = `#/gamepage/nile/${i}`
+      await click('tab', () => location.hash.endsWith(i) && seen('[role=tab]', /^install/i))
+      await click('uninstall', () => seen('.dangerButton', /^uninstall/i))
+      await click('confirm', () => seen('[role=dialog] button, dialog button', /^(yes|uninstall)/i))
+      return at
+    }, id)
+    log({ steps })
+    const said = []
+    const done = await until('the uninstall', 120, async () => {
+      const n = await notices()
+      if (n?.length && JSON.stringify(n) !== JSON.stringify(said.at(-1))) said.push(n)
+      return !files().length && !nileLists().includes(id) && /^install/i.test(await main())
+    }).catch((e) => ({ error: String(e) }))
+    await sleep(2000)
+    const text = logLines(/nile|amazon/i).map((l) => l.slice(0, 220))
+    const read = text.some((l) => /Getting more details/.test(l)) // With cached details nothing is being read, and the run proves nothing.
+    check('I12 uninstalled while the page loads', read && !done.error && !/uninstall failed/i.test(JSON.stringify(said)), { ...done, read, notices: said, button: await main(), ...nileSaid(from), log: text.slice(0, 14) })
   },
   install: async () => {
     if (files().length) throw new Error('the folder is not empty')
