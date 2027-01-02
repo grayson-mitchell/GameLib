@@ -1,5 +1,5 @@
 // LIVE-CHECKS I13 on Windows: a GOG game is uninstalled within moments of its page opening, while GameLib still reads its details.
-// Usage: node uninstall-early.mjs install <appId>    installs it in the default folder; a person answers Windows' question
+// Usage: node uninstall-early.mjs install <appId> [runner]    installs it in the default folder; a person answers Windows' question
 //        node uninstall-early.mjs forget <appId>     with GameLib CLOSED: takes the game's saved details out (GameLib reads them again)
 //        node uninstall-early.mjs early <appId>      after a fresh start. REALLY DELETES the game; Windows may ask for permission
 // For Amazon (I12) see amazon.mjs.
@@ -9,16 +9,16 @@ import { join } from 'node:path'
 import { go, page, sleep, until } from './drive.mjs'
 import { check, finish, log, logLines, main, markLog, notices } from './games.mjs'
 
-const [part, id] = process.argv.slice(2)
-if (!/^\d+$/.test(id ?? '')) throw new Error('see the usage at the top')
+const [part, id, runner = 'gog'] = process.argv.slice(2)
+if (!/^\w+$/.test(id ?? '')) throw new Error('see the usage at the top')
 const CACHE = join(process.env.APPDATA, 'gamelib', 'store_cache', 'gog_install_info.json')
-const info = () => page(async (id) => { const g = await window.api.getGameInfo(id, 'gog'); return { title: g.title, installed: !!g.is_installed, folder: g.install?.install_path } }, id)
+const info = () => page(async (id, runner) => { const g = await window.api.getGameInfo(id, runner); return { title: g.title, installed: !!g.is_installed, folder: g.install?.install_path } }, id, runner)
 const files = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).length : 0)
 const lines = () => logLines(new RegExp(`${id}|\\[Gog\\]|uninstall`, 'i')).filter((l) => !/Progress for|presence/.test(l)).map((l) => l.slice(0, 200))
 const parts = {
   install: async () => {
     markLog()
-    await go(`#/gamepage/gog/${id}`)
+    await go(`#/gamepage/${runner}/${id}`)
     await until('the page', 20, async () => (await page((i) => location.hash.endsWith(i), id)) && /^install/i.test(await main()))
     await sleep(1500)
     await page(() => document.querySelector('button.mainBtn').click())

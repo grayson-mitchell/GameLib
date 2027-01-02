@@ -3243,7 +3243,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | 270102-fast | Steam: the account marked `AutoLogin` counts as the current one when `loginusers.vdf` has no `MostRecent` (live check F15) | 2027-01-02 | 46666960cd | F15 passed on Windows; Mac not looked at | — |
 | 270102-sl3 | GOG: an uninstall right after opening the game's page is run, not refused | 2027-01-02 | 47b6600306 | live check I13 passed on Windows | [270102-sl3-fix-todo-gog-uninstall-refused-while-its](./quick/270102-sl3-fix-todo-gog-uninstall-refused-while-its/) |
 | 270102-t41 | GOG: a Verify leaves alone the uninstaller and shortcuts that the game's setup wrote | 2027-01-02 | 2ff66e2251 | gogdl `1.4.1-gamelib.2` published and pinned (3408965492); live check H11 passed on Windows | [270102-t41-leave-the-files-alone-that-gog-s-setup-c](./quick/270102-t41-leave-the-files-alone-that-gog-s-setup-c/) |
-| 270102-ukr | Newer certifi, urllib3, filelock and setuptools in the patched legendary (GitHub alerts) | 2027-01-02 | a8c07cbc72 | legendary `0.21.0-gamelib.2` not published yet; a live Epic check owed | [270102-ukr-update-certifi-urllib3-filelock-and-setu](./quick/270102-ukr-update-certifi-urllib3-filelock-and-setu/) |
+| 270102-ukr | Newer certifi, urllib3, filelock and setuptools in the patched legendary (GitHub alerts) | 2027-01-02 | a8c07cbc72 | legendary `0.21.0-gamelib.2` published and pinned (f2e8cd8b92); live Epic check passed on Windows | [270102-ukr-update-certifi-urllib3-filelock-and-setu](./quick/270102-ukr-update-certifi-urllib3-filelock-and-setu/) |
 
 ## Session Continuity
 
