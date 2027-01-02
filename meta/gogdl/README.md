@@ -1,7 +1,7 @@
 # GameLib's patched gogdl
 
 [gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) is the program
-GameLib ships to download GOG games. This folder holds one change to it, and how
+GameLib ships to download GOG games. This folder holds two changes to it, and how
 to build it. It works as [`meta/legendary`](../legendary/README.md) does.
 
 ## What the patch changes, and why
@@ -26,12 +26,19 @@ files loses almost everything on each pause.
 
 What was downloaded but not yet written (up to 1 GiB, in memory) is still lost.
 
+The same patch also changes `repair`, which is GameLib's Verify. GOG's setup
+runs after the download and writes its own uninstaller and shortcuts over the
+ones from the download. Upstream's calls those damaged and puts the old ones
+back, with paths of the PC the game was packed on. The patched one leaves
+`unins000.*` and `.lnk` files at the top of the game's folder alone, unless they
+are missing or empty. So it does not find damage in them either.
+
 The lines GameLib reads are upstream's
 (`src-tauri/crates/gamelib-core/src/helper_output.rs` and
 `gamelib-gog/src/parse/progress.rs`). The line "Attempting to continue the
 download" now also comes when only the new list is there.
 
-`gogdl --version` names the patch: `1.4.1-gamelib.1`. What gogdl calls itself
+`gogdl --version` names the patch: `1.4.1-gamelib.2`. What gogdl calls itself
 to GOG stays `1.4.1`.
 
 ## Licence and source

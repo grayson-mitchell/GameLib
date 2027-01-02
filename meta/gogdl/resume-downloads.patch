@@ -1,5 +1,5 @@
 diff --git a/gogdl/__init__.py b/gogdl/__init__.py
-index 0c1a3f5..d03948a 100644
+index 0c1a3f5..aa84de4 100644
 --- a/gogdl/__init__.py
 +++ b/gogdl/__init__.py
 @@ -8,3 +8,5 @@
@@ -7,7 +7,7 @@ index 0c1a3f5..d03948a 100644
  
  version = "1.4.1"
 +# GameLib changed this file on 2027-01-02: names GameLib's patch, in what --version prints.
-+patch = "gamelib.1"
++patch = "gamelib.2"
 diff --git a/gogdl/cli.py b/gogdl/cli.py
 index 4216284..6808ce9 100755
 --- a/gogdl/cli.py
@@ -28,6 +28,38 @@ index 4216284..6808ce9 100755
  
  
  def match_lang(arguments, unknown_arguments):
+diff --git a/gogdl/dl/dl_utils.py b/gogdl/dl/dl_utils.py
+index 83b77a7..70f8be4 100755
+--- a/gogdl/dl/dl_utils.py
++++ b/gogdl/dl/dl_utils.py
+@@ -1,5 +1,7 @@
++# GameLib changed this file on 2027-01-02: a repair leaves alone what the game's setup wrote.
+ import json
+ import os
++import re
+ import shutil
+ import time
+ import zlib
+@@ -12,6 +14,19 @@ from gogdl.dl.objects import v1, v2
+ 
+ PATH_SEPARATOR = os.sep
+ TIMEOUT = 10
++# What a game's Windows setup writes into the top folder: its uninstaller and shortcuts
++SETUP_FILE = re.compile(r"(?:unins\d{3}\.(?:exe|dat|ini|msg)|[^/\\]+\.lnk)", re.IGNORECASE)
++
++
++def is_left_to_setup(file, file_path):
++    """Whether `file`, which is at `file_path`, is right as it is. The setup runs
++    after the download and writes its own over the depot's, which hold paths of
++    the PC the game was packed on."""
++    return (
++        "support" not in file.flags
++        and SETUP_FILE.fullmatch(file.path) is not None
++        and os.path.getsize(file_path) > 0
++    )
+ 
+ 
+ def get_json(api_handler, url):
 diff --git a/gogdl/dl/managers/task_executor.py b/gogdl/dl/managers/task_executor.py
 index f5adec7..11b3bee 100644
 --- a/gogdl/dl/managers/task_executor.py
@@ -328,6 +360,43 @@ index f5adec7..11b3bee 100644
                      self.writer_queue.put(writer_task, timeout=1)
                      if task.flags & generic.TaskFlag.OPEN_FILE:
                          current_file = task.path
+diff --git a/gogdl/dl/managers/v1.py b/gogdl/dl/managers/v1.py
+index 4320fed..7fe3b7e 100644
+--- a/gogdl/dl/managers/v1.py
++++ b/gogdl/dl/managers/v1.py
+@@ -1,3 +1,4 @@
++# GameLib changed this file on 2027-01-02: a repair leaves alone what the game's setup wrote.
+ # Handle old games downloading via V1 depot system
+ # V1 is there since GOG 1.0 days, it has no compression and relies on downloading chunks from big main.bin file
+ import hashlib
+@@ -237,6 +238,9 @@ class Manager:
+                     new_diff.new.append(file)
+                     continue
+ 
++                if dl_utils.is_left_to_setup(file, file_path):
++                    continue
++
+                 with open(file_path, 'rb') as fh:
+                     file_sum  = hashlib.md5()
+                     
+diff --git a/gogdl/dl/managers/v2.py b/gogdl/dl/managers/v2.py
+index da50b40..69b0120 100644
+--- a/gogdl/dl/managers/v2.py
++++ b/gogdl/dl/managers/v2.py
+@@ -1,3 +1,4 @@
++# GameLib changed this file on 2027-01-02: a repair leaves alone what the game's setup wrote.
+ # Handle newer depots download
+ # This was introduced in GOG Galaxy 2.0, it features compression and files split by chunks
+ import hashlib
+@@ -208,6 +209,8 @@ class Manager:
+                     invalid += 1
+                     new_diff.new.append(file)
+                     continue
++                if dl_utils.is_left_to_setup(file, file_path):
++                    continue
+                 valid = True
+                 with open(file_path, 'rb') as fh:
+                     for chunk in file.chunks:
 diff --git a/gogdl/dl/objects/generic.py b/gogdl/dl/objects/generic.py
 index dfd6802..5f7f320 100644
 --- a/gogdl/dl/objects/generic.py

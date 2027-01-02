@@ -4,8 +4,8 @@ against a real HTTP server on 127.0.0.1.
 Usage: PYTHONPATH=<gogdl source folder> python test_resume.py
 
 build.py runs this with the locked packages, on the patched source, and with
---unpatched on upstream's, where every test of ResumeTests must fail and every
-test of ControlTests must pass.
+--unpatched on upstream's, where every test of ResumeTests and SetupFileTests
+must fail and every test of ControlTests must pass.
 
 A download runs in a process of its own (this file with --download), because a
 stop is a kill of that process and its children, as GameLib's Pause does it.
@@ -31,11 +31,13 @@ import unittest
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
+from unittest import mock
 
 sys.dont_write_bytecode = True
 os.environ["NO_PROXY"] = os.environ["no_proxy"] = "127.0.0.1"
 
 import gogdl  # noqa: E402
+from gogdl.dl.managers import v1 as manager_v1, v2 as manager_v2  # noqa: E402
 from gogdl.dl.managers.task_executor import ExecutingManager  # noqa: E402
 from gogdl.dl.objects import generic, linux, v1, v2  # noqa: E402
 from gogdl.dl.workers import task_executor as workers  # noqa: E402
@@ -445,6 +447,100 @@ class Case(unittest.TestCase):
         self.assertEqual(found, sorted(files))
 
 
+# What GOG packed, and what may be there after the setup ran
+PACKED = {
+    "unins000.dat": b"D:\\Games\\GOG_games",
+    "Launch Game.lnk": b"D:\\Games\\GOG_games",
+    "game.exe": b"game",
+    "Data/Extra.lnk": b"a file of the game",
+}
+
+
+def verify(generation, there, support=()):
+    """Runs the repair of one generation's manager over a game that has the files
+    `there`, with no network. Returns the names it downloads again, or None when
+    it says that all is good."""
+    module, objects = {1: (manager_v1, v1), 2: (manager_v2, v2)}[generation]
+    diff = objects.ManifestDiff()
+    for name, content in PACKED.items():
+        if generation == 1:
+            data = {"path": f"/{name}", "size": len(content)}
+            data.update(hash=hashlib.md5(content).hexdigest(), support=name in support)
+            diff.new.append(v1.File(data, "game"))
+        else:
+            flags = ["support"] if name in support else []
+            diff.new.append(depot_file(name, [content], flags=flags))
+
+    with tempfile.TemporaryDirectory() as folder:
+        for name, content in there.items():
+            at = os.path.join(folder, "support", "game") if name in support else folder
+            path = os.path.join(at, *name.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as file:
+                file.write(content)
+        with open(os.path.join(folder, "game-id"), "w") as file:
+            file.write("{}")  # the manifest of the installed game
+        manager = object.__new__(module.Manager)
+        manager.__dict__.update(
+            game_id="game-id",
+            path=folder,
+            # generation 1 has no folder of its own for each product in it
+            support=os.path.join(folder, "support", *["game"] * (generation == 1)),
+            platform="windows",
+            arguments=SimpleNamespace(workers_count=1),
+            allowed_threads=1,
+            api_handler=None,
+            dlc_only=False,
+            is_verifying=True,
+            logger=logging.getLogger("test"),
+        )
+        # An executor that has no space ends the repair before any download
+        executor = mock.Mock()
+        executor.return_value.setup.return_value = False
+        # where the module has DependenciesManager from
+        holder = module if generation == 1 else module.dependencies
+        with (
+            mock.patch.object(module, "ExecutingManager", executor),
+            mock.patch.object(module.constants, "MANIFESTS_DIR", folder),
+            mock.patch.object(module.dl_utils, "create_manifest_class"),
+            mock.patch.object(module.dl_utils, "get_secure_link"),
+            mock.patch.object(module.dl_utils, "get_dependency_link"),
+            mock.patch.object(objects.ManifestDiff, "compare", return_value=diff),
+            mock.patch.object(holder, "DependenciesManager") as redist,
+            mock.patch("builtins.print"),
+        ):
+            manifest = module.dl_utils.create_manifest_class.return_value
+            manifest.dlcs = []
+            manifest.dependencies = []
+            manifest.data = {"product": {"timestamp": 1}}
+            redist.return_value.get.return_value = []
+            try:
+                manager.download()
+            except SystemExit:
+                pass
+        if not executor.called:
+            return None
+        again = executor.call_args.args[4].new
+        return sorted(file.path.replace(os.sep, "/") for file in again)
+
+
+class SetupFileTests(unittest.TestCase):
+    """Upstream's repair puts back what the setup changed. Each fails on 1.4.1."""
+
+    def test_what_the_setup_wrote_is_no_damage(self):
+        written = dict(PACKED)
+        written["unins000.dat"] = written["Launch Game.lnk"] = b"C:\\Games\\Game"
+        for generation in (1, 2):
+            with self.subTest(generation=generation):
+                self.assertIsNone(verify(generation, written))
+
+    def test_only_the_damaged_file_is_repaired(self):
+        written = dict(PACKED, **{"unins000.dat": b"C:\\Games", "game.exe": b"gane"})
+        for generation in (1, 2):
+            with self.subTest(generation=generation):
+                self.assertEqual(verify(generation, written), ["game.exe"])
+
+
 class ResumeTests(Case):
     """What upstream's gogdl does not do. Each of these fails on 1.4.1."""
 
@@ -611,6 +707,22 @@ class ResumeTests(Case):
 
 class ControlTests(Case):
     """What upstream's gogdl does right. These pass before and after."""
+
+    def test_a_repair_finds_missing_empty_and_damaged_files(self):
+        for generation in (1, 2):
+            with self.subTest(generation=generation):
+                self.assertIsNone(verify(generation, PACKED))
+                there = {"unins000.dat": b"", "game.exe": b"gane"}
+                self.assertEqual(
+                    verify(generation, dict(there, **{"Data/Extra.lnk": b"x"})),
+                    ["Data/Extra.lnk", "Launch Game.lnk", "game.exe", "unins000.dat"],
+                )
+
+    def test_a_repair_checks_the_support_files(self):
+        name = "unins000.dat"
+        there = dict(PACKED, **{name: b"damaged"})
+        self.assertEqual(verify(1, there, [name]), [name])
+        self.assertEqual(verify(2, there, [name]), [f"game/{name}"])
 
     def test_a_fresh_download(self):
         self.set_up("v2")
