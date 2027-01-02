@@ -183,6 +183,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
 | I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | pass | – | click | dm2 |
+| I12 | Open the page of an installed Amazon game whose page was not opened since the last refresh and press Uninstall at once, on a build with `5e1b36f4e5` | It is uninstalled, no "Uninstall failed" | – | open | – | auto | hxn |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -404,6 +405,7 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 |---|---|
 | hqe, hqf, hqg, hqh | Summaries 261227-hqe to 261227-hqh; todo `2026-12-27-live-checks-of-batch-261227-hqd.md` |
 | hoe | Summary 270102-hoe |
+| hxn | Summary 270102-hxn |
 | c3e to c3k, fx4 | Summaries 261229-c3e to 261229-c3k and 261229-fx4; todo `2026-12-29-live-checks-of-batch-261229-c3d.md` |
 | 8i2 | `2026-12-28-live-checks-of-failed-installs-and-updates.md` |
 | ue7 | `2026-12-29-live-checks-of-the-steam-uninstall-fixes.md` |

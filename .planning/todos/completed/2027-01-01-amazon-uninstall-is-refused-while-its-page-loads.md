@@ -30,3 +30,7 @@ they may be refused in the same way.
 - Log the fixed error text in `run_store`, and prove the cause with it.
 - Give the details read an id of its own, or let the uninstall wait for it or end it. `claim_abort_id` must go on refusing a real second op.
 - A test: an uninstall that starts while the details are read is run and not refused.
+
+## Done 2027-01-02 (`5e1b36f4e5`)
+
+Quick 270102-hxn: the details read has an id of its own, and the log names the reason. Live check I12 in `LIVE-CHECKS.md` is owed.
