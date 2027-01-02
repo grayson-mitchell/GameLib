@@ -4,7 +4,7 @@ title: In-app notices are hidden behind an open store page
 area: ui
 severity: medium
 platform: any
-ready: live-gate
+ready: blocked
 files:
   - src/frontend/components/UI/NoticeStack/index.tsx
   - src/frontend/components/UI/NoticeStack/index.scss
@@ -48,6 +48,8 @@ Done on 2027-01-02 (quick 270102-ff3), tested in jsdom only, which has no layout
 
 Windows: passed live on 2027-01-02, by the operator with one run of `notices.mjs` (below): the notices could be read under every
 store page, and the store page stayed off the About box. That run does not open the tour or shrink the window.
+
+`ready: blocked` since then: nothing is left to do on Windows, and the rest needs a Mac or a Linux machine.
 
 What remains is looking at it live on macOS, with the frameless window on and off, and on Linux. Do each item on both:
 
